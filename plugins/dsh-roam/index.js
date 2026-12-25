@@ -14,6 +14,7 @@
  * 零依赖：不 import 任何 @deepseek-ai/* 包，避免 profile 侧解析差异；
  * 工具定义直接使用注册表要求的原始 JSON Schema（与 defineTool 编译产物同形）。
  */
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -471,6 +472,95 @@ const UPDATE_PARAMETERS = {
   required: ['taskId', 'action'],
 };
 
+// ---------------------------------------------------------------- HTTP 面（模式 L）
+
+const HTTP_PREFIX = '/api/roam/v1/';
+
+function httpMeta() {
+  return {
+    requestId: `req_${randomUUID().replaceAll('-', '').slice(0, 20)}`,
+    traceId: `trace_${randomUUID().replaceAll('-', '').slice(0, 20)}`,
+    serverTime: new Date().toISOString(),
+    schemaVersion: '1.0',
+  };
+}
+
+function sendJson(res, status, body, method) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-length': Buffer.byteLength(payload),
+  });
+  res.end(method === 'HEAD' ? undefined : payload);
+}
+
+const httpFail = (status, code, message) => ({ error: { code, message, retryable: false }, meta: httpMeta() });
+
+/**
+ * 只读 HTTP 面：让"DSH 当服务端"有可验证的事实（模式 L）。
+ * 只有 GET/HEAD，没有写操作，因此不存在跨站改数据的风险；不发送 CORS 头，
+ * 浏览器跨源读不到响应体。绑定地址由 webServer 的 host 配置决定（本机回环）。
+ */
+export async function handleHttpRequest(req, res) {
+  const method = req.method ?? 'GET';
+  const url = new URL(req.url ?? '/', 'http://x');
+  const path = url.pathname;
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(httpFail(405, 'METHOD_NOT_ALLOWED', 'Roam HTTP 面只提供只读接口。')));
+    return;
+  }
+
+  if (path === `${HTTP_PREFIX}healthz`) {
+    sendJson(res, 200, {
+      status: 'ok',
+      component: 'dsh-roam',
+      transport: 'dsh-webServer',
+      schemaVersion: '1.0',
+      serverTime: new Date().toISOString(),
+    }, method);
+    return;
+  }
+
+  if (path === `${HTTP_PREFIX}tasks`) {
+    const limitRaw = url.searchParams.get('limit');
+    const stateRaw = url.searchParams.get('state');
+    const args = {};
+    if (limitRaw !== null) args.limit = Number(limitRaw);
+    if (stateRaw !== null) args.state = stateRaw;
+    const result = await listTasks(args);
+    if (result.code !== undefined) {
+      sendJson(res, 400, { error: { code: result.code, message: result.message, retryable: false }, meta: httpMeta() }, method);
+      return;
+    }
+    sendJson(res, 200, { data: result, meta: httpMeta() }, method);
+    return;
+  }
+
+  if (path.startsWith(`${HTTP_PREFIX}tasks/`)) {
+    const taskId = decodeURIComponent(path.slice(`${HTTP_PREFIX}tasks/`.length));
+    if (taskId.includes('/')) {
+      sendJson(res, 404, httpFail(404, 'RESOURCE_NOT_FOUND', '未知的 Roam 路由。'), method);
+      return;
+    }
+    const result = await viewTask({ taskId });
+    if (result.code === 'not_found') {
+      sendJson(res, 404, httpFail(404, 'RESOURCE_NOT_FOUND', result.message), method);
+      return;
+    }
+    if (result.code !== undefined) {
+      sendJson(res, 400, { error: { code: result.code, message: result.message, retryable: false }, meta: httpMeta() }, method);
+      return;
+    }
+    sendJson(res, 200, { data: result, meta: httpMeta() }, method);
+    return;
+  }
+
+  sendJson(res, 404, httpFail(404, 'RESOURCE_NOT_FOUND', '未知的 Roam 路由。'), method);
+}
+
 /** 与 defineTool 等价的最小封装：参数已由注册表按 schema 校验，这里只补齐错误兜底 */
 function tool(definition) {
   return {
@@ -483,6 +573,22 @@ function tool(definition) {
       }
     },
   };
+}
+
+async function recordDiagnostic(entry) {
+  try {
+    const file = join(dirname(ledgerPath()), 'diagnostics.json');
+    await mkdir(dirname(file), { recursive: true });
+    let previous = {};
+    try {
+      previous = JSON.parse(await readFile(file, 'utf8'));
+    } catch {
+      previous = {};
+    }
+    await writeFile(file, `${JSON.stringify({ ...previous, ...entry, updatedAt: new Date().toISOString() }, null, 2)}\n`, 'utf8');
+  } catch {
+    /* 诊断失败不能影响主功能 */
+  }
 }
 
 export function apply(ctx) {
@@ -559,4 +665,52 @@ export function apply(ctx) {
       presentCall: () => present('Current Roam task', 'read'),
     }),
   );
+
+  // 只读 HTTP 面：webServer 服务在 headless 部署里可能不存在，因此用可选注入
+  const httpState = { phase: 'idle' };
+  if (typeof ctx.inject === 'function') {
+    const timer = setTimeout(() => {
+      if (httpState.phase === 'idle') {
+        void recordDiagnostic({
+          http: {
+            status: 'inject-timed-out',
+            waitedMs: 5000,
+            hint: 'webServer 未解析到本插件作用域；路由未注册',
+          },
+        });
+      }
+    }, 5000);
+    timer.unref?.();
+    try {
+      ctx.inject(['webServer'], (scope) => {
+        httpState.phase = 'injected';
+        try {
+          scope.effect(() => {
+            const disposers = [
+              scope.webServer.register({ kind: 'prefix', path: HTTP_PREFIX, handler: handleHttpRequest }),
+              // 诊断用：与 /api 前缀完全无关的路径，用来区分"路由没注册"和"被上游鉴权拦掉"
+              scope.webServer.register({ kind: 'exact', path: '/roam/healthz', handler: handleHttpRequest }),
+            ];
+            return () => {
+              for (const off of disposers) off();
+            };
+          }, 'roam.http()');
+          httpState.phase = 'registered';
+          void recordDiagnostic({
+            http: { status: 'registered', paths: [HTTP_PREFIX, '/roam/healthz'], service: 'webServer' },
+          });
+        } catch (error) {
+          httpState.phase = 'failed';
+          void recordDiagnostic({
+            http: { status: 'registration-failed', message: String(error?.message ?? error) },
+          });
+        }
+      });
+    } catch (error) {
+      httpState.phase = 'failed';
+      void recordDiagnostic({ http: { status: 'inject-failed', message: String(error?.message ?? error) } });
+    }
+  } else {
+    void recordDiagnostic({ http: { status: 'no-inject-api' } });
+  }
 }

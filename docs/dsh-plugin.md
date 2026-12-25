@@ -41,16 +41,37 @@ Roam 不是一个新的 Agent Runtime（说明书 ADR-01/ADR-02）。它拆成�
 
 存储：`$DSH_HOME/roam-ledger/tasks.json`，原子写（tmp + rename）。无网络请求、无遥测、不写 Session 事件。
 
-## 3. 验证到哪一步
+## 3. 激活与验证（重要更正）
+
+**安装 ≠ 激活。** 实测（2026-12-25）：`install_bundle` 返回 `application: applied`、`list_plugins` 显示
+`include:dsh-roam` / `enabled: true` / `fiberPhase: active`，但加在模块顶层的启动探针**没有任何输出**——
+说明当前进程根本没有 `import()` 这个模块，`apply()` 也没执行。
+
+结论与操作口径：
+
+| 事实 | 含义 |
+|---|---|
+| `application: applied` | profile 的组合配置已更新，指向新 generation |
+| `fiberPhase: active` | 组合状态里的行是启用的，不代表模块已加载 |
+| 模块探针无输出 | 运行中的宿主进程没有加载新模块 → **必须重启 DSH** 才会生效 |
+| 插件数据目录不存在 | 同理：`apply()` 没跑过，账本与诊断文件都不会出现 |
+
+因此：**装完要重启 DSH**，然后看两处证据——
+① 新会话的工具表里有 `roam_task_*`；②`%APPDATA%\dsh-desktop\harness\roam-ledger\diagnostics.json` 里
+`http.status` 是 `registered` 还是 `inject-timed-out`（后者说明 `webServer` 服务没有暴露给插件作用域）。
+
+改代码后同样要重启：装进去的是副本，热重载不会换已有 bundle 的模块代。
+
+## 4. 验证到哪一步
 
 | 项 | 证据 |
 |---|---|
-| 插件加载 | `list_plugins` 显示 `include:dsh-roam` → `@local/dsh-roam`，`enabled: true`，`fiberPhase: active` |
+| 插件组合 | `list_plugins` 显示 `include:dsh-roam` → `@local/dsh-roam`，`enabled: true`，`fiberPhase: active`（**不等于已加载**，见第 3 节） |
 | 安装结果 | `install_bundle` → `application: applied`，`warnings: []` |
 | 工具定义合法 | 冒烟测试校验每个工具有 `output.schema` + `render`，`parameters` 是 object 根且 `additionalProperties: false`（注册表硬性要求） |
 | 行为 | `node plugins/dsh-roam/test/smoke.mjs` → 30 项全过（状态机、守卫、幂等、版本冲突、终态拒绝、持久化） |
 | 图标 | 36×36 与 288×288 栅格化目视检查；未在 Plugin Manager 页面实机确认渲染 |
-| **未验证** | 三个工具在会话里被模型实际调用的效果（需要新一轮对话或新会话）；Plugin Manager 里的标题/描述显示 |
+| **未验证** | 模块是否被加载、工具是否真的出现在会话里、HTTP 路由是否注册（都需要重启 DSH 后才能看）；Plugin Manager 里的标题/描述显示 |
 
 ## 4. 怎么改、怎么重装
 

@@ -14,7 +14,22 @@ process.env.DSH_HOME = home;
 const mod = await import('../index.js');
 
 const registered = new Map();
-const ctx = { tools: { register: (definition) => registered.set(definition.name, definition) } };
+const routes = new Map();
+const ctx = {
+  tools: { register: (definition) => registered.set(definition.name, definition) },
+  inject: (services, callback) => {
+    if (!services.includes('webServer')) return;
+    callback({
+      effect: (factory) => factory(),
+      webServer: {
+        register: (route) => {
+          routes.set(route.path, route.handler);
+          return () => routes.delete(route.path);
+        },
+      },
+    });
+  },
+};
 mod.apply(ctx);
 
 const call = (tool, args, sessionId = 'sess_test') =>
@@ -222,6 +237,100 @@ check('绑定不存在的任务返回 not_found', async () => {
 check('view 空 id 返回 invalid_input', async () => {
   const res = await call('roam_task_view', { taskId: '   ' });
   assert.equal(res.code, 'invalid_input');
+});
+
+// ---------------------------------------------------------------- HTTP 面
+
+console.log('HTTP 面（模式 L：DSH 自己提供只读接口）');
+
+function fakeRes() {
+  const chunks = [];
+  return {
+    status: 0,
+    headers: {},
+    writeHead(status, headers) {
+      this.status = status;
+      this.headers = headers ?? {};
+      return this;
+    },
+    end(chunk) {
+      if (chunk !== undefined) chunks.push(String(chunk));
+      this.body = chunks.join('');
+    },
+    get json() {
+      return JSON.parse(this.body);
+    },
+  };
+}
+
+async function request(method, url) {
+  const res = fakeRes();
+  await routes.get('/api/roam/v1/')({ method, url }, res);
+  return res;
+}
+
+check('注册了 prefix 路由 /api/roam/v1/', () => {
+  assert.ok(routes.has('/api/roam/v1/'), '路由未注册');
+});
+
+const health = await request('GET', '/api/roam/v1/healthz');
+check('GET healthz 返回 200 与传输标识', () => {
+  assert.equal(health.status, 200);
+  assert.equal(health.json.status, 'ok');
+  assert.equal(health.json.transport, 'dsh-webServer');
+  assert.match(health.headers['content-type'], /application\/json/);
+});
+
+const listHttp = await request('GET', '/api/roam/v1/tasks');
+check('GET tasks 返回 data/meta 包络', () => {
+  assert.equal(listHttp.status, 200);
+  assert.ok(Array.isArray(listHttp.json.data.items));
+  assert.equal(listHttp.json.data.total, 3);
+  assert.deepEqual(Object.keys(listHttp.json.meta).sort(), ['requestId', 'schemaVersion', 'serverTime', 'traceId']);
+  assert.match(listHttp.json.meta.requestId, /^req_/);
+});
+
+const filteredHttp = await request('GET', '/api/roam/v1/tasks?state=QUEUED');
+check('GET tasks 支持 state 过滤', () => {
+  assert.equal(filteredHttp.status, 200);
+  assert.ok(filteredHttp.json.data.items.every((t) => t.state === 'QUEUED'));
+});
+
+const badLimit = await request('GET', '/api/roam/v1/tasks?limit=999');
+check('非法 limit 返回 400 错误包络', () => {
+  assert.equal(badLimit.status, 400);
+  assert.equal(badLimit.json.error.code, 'invalid_input');
+});
+
+const oneHttp = await request('GET', `/api/roam/v1/tasks/${openTask.taskId}`);
+check('GET tasks/:id 返回单个任务', () => {
+  assert.equal(oneHttp.status, 200);
+  assert.equal(oneHttp.json.data.taskId, openTask.taskId);
+});
+
+const missingHttp = await request('GET', '/api/roam/v1/tasks/task_nope');
+check('未知任务返回 404 RESOURCE_NOT_FOUND', () => {
+  assert.equal(missingHttp.status, 404);
+  assert.equal(missingHttp.json.error.code, 'RESOURCE_NOT_FOUND');
+  assert.equal(missingHttp.json.error.retryable, false);
+});
+
+const unknownRoute = await request('GET', '/api/roam/v1/nope');
+check('未知子路由返回 404', () => {
+  assert.equal(unknownRoute.status, 404);
+});
+
+const writeAttempt = await request('POST', '/api/roam/v1/tasks');
+check('写方法一律 405（只读面）', () => {
+  assert.equal(writeAttempt.status, 405);
+  assert.equal(writeAttempt.headers.allow, 'GET, HEAD');
+});
+
+const headRequest = await request('HEAD', '/api/roam/v1/tasks');
+check('HEAD 返回头部但不带响应体', () => {
+  assert.equal(headRequest.status, 200);
+  assert.equal(headRequest.body, '');
+  assert.ok(Number(headRequest.headers['content-length']) > 0);
 });
 
 await rm(home, { recursive: true, force: true });
