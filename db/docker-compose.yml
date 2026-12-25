@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dsh-roam-pg
+    environment:
+      POSTGRES_USER: roam
+      POSTGRES_PASSWORD: roam
+      POSTGRES_DB: roam
+    ports:
+      - "55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roam -d roam"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - roam-pg-data:/var/lib/postgresql/data
+
+volumes:
+  roam-pg-data:

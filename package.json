@@ -1,0 +1,37 @@
+{
+  "name": "dsh-roam",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DSH Roam control plane - Sprint 0 skeleton (contract gate, kernel, state machines, DDL, DSH verification)",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "gate": "node --experimental-strip-types tools/contract-gate/src/cli.ts",
+    "gate:update": "node --experimental-strip-types tools/contract-gate/src/cli.ts --update-snapshot",
+    "verify:dsh": "node --experimental-strip-types tools/dsh-verify/src/cli.ts",
+    "test": "node --experimental-strip-types --test",
+    "test:api": "node --experimental-strip-types --test apps/roam-api/test/api.test.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "node --experimental-strip-types apps/roam-api/src/server.ts",
+    "db:up": "docker compose -f db/docker-compose.yml up -d",
+    "db:migrate": "node db/migrate.mjs",
+    "db:down": "docker compose -f db/docker-compose.yml down"
+  },
+  "dependencies": {
+    "fastify": "^5.2.1",
+    "yaml": "^2.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.11.10",
+    "pg": "^8.13.1",
+    "typescript": "^5.7.3"
+  }
+}

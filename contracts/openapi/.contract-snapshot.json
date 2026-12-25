@@ -1,0 +1,2531 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-25T04:45:53.031Z",
+  "operations": {
+    "getSessionEvents": {
+      "method": "GET",
+      "path": "/sessions/{sessionId}/events",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "afterSeq:query:optional",
+        "limit:query:optional",
+        "sessionId:path:required"
+      ],
+      "enums": {}
+    },
+    "submitSessionInput": {
+      "method": "POST",
+      "path": "/sessions/{sessionId}/input",
+      "source": "paths",
+      "requestProps": [
+        "clientSequence",
+        "content",
+        "deviceId",
+        "expectedSessionVersion",
+        "inputId",
+        "inputType"
+      ],
+      "requestRequired": [
+        "clientSequence",
+        "content",
+        "deviceId",
+        "expectedSessionVersion",
+        "inputId",
+        "inputType"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "sessionId:path:required"
+      ],
+      "enums": {}
+    },
+    "respondToInteraction": {
+      "method": "POST",
+      "path": "/interactions/{requestId}/respond",
+      "source": "paths",
+      "requestProps": [
+        "comment",
+        "decision",
+        "inputData",
+        "requestVersion",
+        "responseNonce",
+        "targetOperationDigest"
+      ],
+      "requestRequired": [
+        "comment",
+        "decision",
+        "inputData",
+        "requestVersion",
+        "responseNonce",
+        "targetOperationDigest"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "requestId:path:required"
+      ],
+      "enums": {}
+    },
+    "authorizeInteractionOperation": {
+      "method": "POST",
+      "path": "/interactions/{requestId}/authorize",
+      "source": "paths",
+      "requestProps": [
+        "delegationContextId",
+        "requestVersion",
+        "requestedScopes",
+        "requestedTtlSeconds",
+        "targetOperation",
+        "targetOperationDigest"
+      ],
+      "requestRequired": [
+        "delegationContextId",
+        "requestVersion",
+        "requestedScopes",
+        "requestedTtlSeconds",
+        "targetOperation",
+        "targetOperationDigest"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "requestId:path:required"
+      ],
+      "enums": {}
+    },
+    "getWorkspaceHierarchy": {
+      "method": "GET",
+      "path": "/workspaces/{workspaceId}/hierarchy",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "moveWorkspace": {
+      "method": "PUT",
+      "path": "/workspaces/{workspaceId}/hierarchy",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "parentWorkspaceId"
+      ],
+      "requestRequired": [
+        "expectedVersion",
+        "parentWorkspaceId"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "listWorkspaceTemplates": {
+      "method": "GET",
+      "path": "/workspace-templates",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional"
+      ],
+      "enums": {}
+    },
+    "createWorkspaceTemplate": {
+      "method": "POST",
+      "path": "/workspace-templates",
+      "source": "paths",
+      "requestProps": [
+        "configuration",
+        "name",
+        "policyRef",
+        "resourceRefs",
+        "schemaVersion",
+        "workspaceType"
+      ],
+      "requestRequired": [
+        "configuration",
+        "name",
+        "policyRef",
+        "resourceRefs",
+        "schemaVersion",
+        "workspaceType"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "getWorkspaceTemplate": {
+      "method": "GET",
+      "path": "/workspace-templates/{templateId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "templateId:path:required"
+      ],
+      "enums": {}
+    },
+    "applyWorkspaceTemplate": {
+      "method": "POST",
+      "path": "/workspace-templates/{templateId}/apply",
+      "source": "paths",
+      "requestProps": [
+        "name",
+        "resourceFailurePolicy",
+        "targetParentWorkspaceId",
+        "templateVersion"
+      ],
+      "requestRequired": [
+        "name",
+        "resourceFailurePolicy",
+        "targetParentWorkspaceId",
+        "templateVersion"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "templateId:path:required"
+      ],
+      "enums": {}
+    },
+    "cloneWorkspace": {
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/clone",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "includeConfiguration",
+        "includeResourceRefs",
+        "missingResourcePolicy",
+        "name"
+      ],
+      "requestRequired": [
+        "expectedVersion",
+        "includeConfiguration",
+        "includeResourceRefs",
+        "missingResourcePolicy",
+        "name"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "getWorkspaceCloneJob": {
+      "method": "GET",
+      "path": "/workspace-clone-jobs/{jobId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "jobId:path:required"
+      ],
+      "enums": {}
+    },
+    "archiveWorkspace": {
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/archive",
+      "source": "paths",
+      "requestProps": [
+        "activeTaskPolicy",
+        "expectedVersion",
+        "retentionUntil"
+      ],
+      "requestRequired": [
+        "activeTaskPolicy",
+        "expectedVersion",
+        "retentionUntil"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "restoreWorkspace": {
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/restore",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "restoreMode"
+      ],
+      "requestRequired": [
+        "expectedVersion",
+        "restoreMode"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "getWorkspaceLifecycle": {
+      "method": "GET",
+      "path": "/workspaces/{workspaceId}/lifecycle",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "createWorkspaceExport": {
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/exports",
+      "source": "paths",
+      "requestProps": [
+        "format",
+        "includeConfiguration",
+        "includeResourceRefs"
+      ],
+      "requestRequired": [
+        "format",
+        "includeConfiguration",
+        "includeResourceRefs"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "getWorkspaceExportJob": {
+      "method": "GET",
+      "path": "/workspace-export-jobs/{jobId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "jobId:path:required"
+      ],
+      "enums": {}
+    },
+    "createWorkspaceImport": {
+      "method": "POST",
+      "path": "/workspace-imports",
+      "source": "paths",
+      "requestProps": [
+        "conflictPolicy",
+        "format",
+        "packageDigest",
+        "packageObjectRef",
+        "signature"
+      ],
+      "requestRequired": [
+        "conflictPolicy",
+        "format",
+        "packageDigest",
+        "packageObjectRef",
+        "signature"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "getWorkspaceImportJob": {
+      "method": "GET",
+      "path": "/workspace-import-jobs/{jobId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "jobId:path:required"
+      ],
+      "enums": {}
+    },
+    "listResourceTypeSchemas": {
+      "method": "GET",
+      "path": "/resource-type-schemas",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional"
+      ],
+      "enums": {}
+    },
+    "registerResourceTypeSchema": {
+      "method": "POST",
+      "path": "/resource-type-schemas",
+      "source": "paths",
+      "requestProps": [
+        "compatibilityMode",
+        "jsonSchema",
+        "resourceType",
+        "schemaVersion"
+      ],
+      "requestRequired": [
+        "compatibilityMode",
+        "jsonSchema",
+        "resourceType",
+        "schemaVersion"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "getResourceTypeSchemaVersion": {
+      "method": "GET",
+      "path": "/resource-type-schemas/{schemaId}/versions/{schemaVersion}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "schemaId:path:required",
+        "schemaVersion:path:required"
+      ],
+      "enums": {}
+    },
+    "publishResourceTypeSchemaVersion": {
+      "method": "POST",
+      "path": "/resource-type-schemas/{schemaId}/versions",
+      "source": "paths",
+      "requestProps": [
+        "compatibilityMode",
+        "expectedVersion",
+        "jsonSchema",
+        "schemaVersion"
+      ],
+      "requestRequired": [
+        "compatibilityMode",
+        "expectedVersion",
+        "jsonSchema",
+        "schemaVersion"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "schemaId:path:required"
+      ],
+      "enums": {}
+    },
+    "getResourceLifecycle": {
+      "method": "GET",
+      "path": "/resources/{resourceId}/lifecycle",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "resourceId:path:required"
+      ],
+      "enums": {}
+    },
+    "transitionResourceLifecycle": {
+      "method": "POST",
+      "path": "/resources/{resourceId}/lifecycle/transitions",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "migrationPolicy",
+        "reason",
+        "targetLifecycle"
+      ],
+      "requestRequired": [
+        "expectedVersion",
+        "migrationPolicy",
+        "reason",
+        "targetLifecycle"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "resourceId:path:required"
+      ],
+      "enums": {}
+    },
+    "listWorkspaceResourceBindings": {
+      "method": "GET",
+      "path": "/workspaces/{workspaceId}/resource-bindings",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "attachWorkspaceResource": {
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/resource-bindings",
+      "source": "paths",
+      "requestProps": [
+        "alias",
+        "expectedWorkspaceVersion",
+        "resourceId",
+        "resourceVersion",
+        "scope"
+      ],
+      "requestRequired": [
+        "alias",
+        "expectedWorkspaceVersion",
+        "resourceId",
+        "resourceVersion",
+        "scope"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "detachWorkspaceResource": {
+      "method": "DELETE",
+      "path": "/workspaces/{workspaceId}/resource-bindings/{bindingId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "bindingId:path:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "resolveWorkspaceResource": {
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/resource-bindings/{bindingId}/resolve",
+      "source": "paths",
+      "requestProps": [
+        "requestedOperation",
+        "runtimeId",
+        "taskId"
+      ],
+      "requestRequired": [
+        "requestedOperation",
+        "runtimeId",
+        "taskId"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "bindingId:path:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "queryResourceUsage": {
+      "method": "GET",
+      "path": "/resource-usage",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional"
+      ],
+      "enums": {}
+    },
+    "recordResourceUsage": {
+      "method": "POST",
+      "path": "/resource-usage",
+      "source": "paths",
+      "requestProps": [
+        "occurredAt",
+        "operation",
+        "resourceId",
+        "resourceVersion",
+        "result",
+        "runtimeId",
+        "taskId",
+        "traceId"
+      ],
+      "requestRequired": [
+        "occurredAt",
+        "operation",
+        "resourceId",
+        "resourceVersion",
+        "result",
+        "runtimeId",
+        "taskId",
+        "traceId"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "listHostFiles": {
+      "method": "GET",
+      "path": "/hosts/{hostId}/files",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "hostId:path:required",
+        "limit:query:optional"
+      ],
+      "enums": {}
+    },
+    "createHostFileTransfer": {
+      "method": "POST",
+      "path": "/hosts/{hostId}/file-transfers",
+      "source": "paths",
+      "requestProps": [
+        "contentType",
+        "relativePath",
+        "sha256",
+        "sizeBytes"
+      ],
+      "requestRequired": [
+        "contentType",
+        "relativePath",
+        "sha256",
+        "sizeBytes"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "hostId:path:required"
+      ],
+      "enums": {}
+    },
+    "putHostFileChunk": {
+      "method": "PUT",
+      "path": "/hosts/{hostId}/file-transfers/{transferId}/chunks/{chunkIndex}",
+      "source": "paths",
+      "requestProps": [
+        "body",
+        "chunkDigest",
+        "contentRange"
+      ],
+      "requestRequired": [
+        "body",
+        "chunkDigest",
+        "contentRange"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "chunkIndex:path:required",
+        "hostId:path:required",
+        "transferId:path:required"
+      ],
+      "enums": {}
+    },
+    "completeHostFileTransfer": {
+      "method": "POST",
+      "path": "/hosts/{hostId}/file-transfers/{transferId}/complete",
+      "source": "paths",
+      "requestProps": [
+        "expectedSha256"
+      ],
+      "requestRequired": [
+        "expectedSha256"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "hostId:path:required",
+        "transferId:path:required"
+      ],
+      "enums": {}
+    },
+    "downloadHostFile": {
+      "method": "GET",
+      "path": "/hosts/{hostId}/files/{fileId}/download",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "fileId:path:required",
+        "hostId:path:required"
+      ],
+      "enums": {}
+    },
+    "createRemoteTerminal": {
+      "method": "POST",
+      "path": "/hosts/{hostId}/terminals",
+      "source": "paths",
+      "requestProps": [
+        "authorizationRef",
+        "cols",
+        "cwd",
+        "rows",
+        "shellProfile",
+        "taskId"
+      ],
+      "requestRequired": [
+        "authorizationRef",
+        "cols",
+        "cwd",
+        "rows",
+        "shellProfile",
+        "taskId"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "hostId:path:required"
+      ],
+      "enums": {}
+    },
+    "closeRemoteTerminal": {
+      "method": "DELETE",
+      "path": "/terminals/{terminalId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "terminalId:path:required"
+      ],
+      "enums": {}
+    },
+    "queryRuntimeTelemetry": {
+      "method": "GET",
+      "path": "/runtimes/{runtimeId}/telemetry",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional",
+        "runtimeId:path:required"
+      ],
+      "enums": {}
+    },
+    "getTaskDeadline": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/deadline",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "setTaskDeadline": {
+      "method": "PUT",
+      "path": "/tasks/{taskId}/deadline",
+      "source": "paths",
+      "requestProps": [
+        "deadlineAt",
+        "expectedVersion",
+        "onDeadline"
+      ],
+      "requestRequired": [
+        "deadlineAt",
+        "expectedVersion",
+        "onDeadline"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "cancelTaskDeadline": {
+      "method": "DELETE",
+      "path": "/tasks/{taskId}/deadline",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "retryTask": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/retry",
+      "source": "paths",
+      "requestProps": [
+        "expectedTaskVersion",
+        "reason",
+        "retryPolicy"
+      ],
+      "requestRequired": [
+        "expectedTaskVersion",
+        "reason",
+        "retryPolicy"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "listTaskAttempts": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/attempts",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "recordSideEffectIntent": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/side-effects",
+      "source": "paths",
+      "requestProps": [
+        "idempotencyKey",
+        "operation",
+        "payloadDigest",
+        "reconcileStrategy",
+        "targetRef"
+      ],
+      "requestRequired": [
+        "idempotencyKey",
+        "operation",
+        "payloadDigest",
+        "reconcileStrategy",
+        "targetRef"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "getSideEffect": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/side-effects/{sideEffectId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "sideEffectId:path:required",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "reconcileSideEffect": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/side-effects/{sideEffectId}/reconcile",
+      "source": "paths",
+      "requestProps": [
+        "evidenceRef",
+        "observedOutcome"
+      ],
+      "requestRequired": [
+        "evidenceRef",
+        "observedOutcome"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "sideEffectId:path:required",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "listResourceAclGrants": {
+      "method": "GET",
+      "path": "/resources/{resourceId}/acl/grants",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional",
+        "resourceId:path:required"
+      ],
+      "enums": {}
+    },
+    "grantResourceAccess": {
+      "method": "POST",
+      "path": "/resources/{resourceId}/acl/grants",
+      "source": "paths",
+      "requestProps": [
+        "deny",
+        "expiresAt",
+        "permissions",
+        "scope",
+        "subjectPrincipalId",
+        "validFrom"
+      ],
+      "requestRequired": [
+        "deny",
+        "expiresAt",
+        "permissions",
+        "scope",
+        "subjectPrincipalId",
+        "validFrom"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "resourceId:path:required"
+      ],
+      "enums": {}
+    },
+    "updateResourceAclGrant": {
+      "method": "PATCH",
+      "path": "/resources/{resourceId}/acl/grants/{grantId}",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "expiresAt",
+        "permissions",
+        "scope"
+      ],
+      "requestRequired": [
+        "expectedVersion",
+        "expiresAt",
+        "permissions",
+        "scope"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "grantId:path:required",
+        "resourceId:path:required"
+      ],
+      "enums": {}
+    },
+    "revokeResourceAccess": {
+      "method": "DELETE",
+      "path": "/resources/{resourceId}/acl/grants/{grantId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "grantId:path:required",
+        "resourceId:path:required"
+      ],
+      "enums": {}
+    },
+    "receiveBpmCallback": {
+      "method": "POST",
+      "path": "/integrations/bpm/callback",
+      "source": "paths",
+      "requestProps": [
+        "bpmInstanceId",
+        "businessStatus",
+        "eventId",
+        "nonce",
+        "occurredAt",
+        "payloadDigest",
+        "signature"
+      ],
+      "requestRequired": [
+        "bpmInstanceId",
+        "businessStatus",
+        "eventId",
+        "nonce",
+        "occurredAt",
+        "payloadDigest",
+        "signature"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "createMediaUploadSession": {
+      "method": "POST",
+      "path": "/media/upload-sessions",
+      "source": "paths",
+      "requestProps": [
+        "chunkSize",
+        "contentType",
+        "fileName",
+        "sha256",
+        "sizeBytes",
+        "taskId"
+      ],
+      "requestRequired": [
+        "chunkSize",
+        "contentType",
+        "fileName",
+        "sha256",
+        "sizeBytes",
+        "taskId"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "putMediaChunk": {
+      "method": "PUT",
+      "path": "/media/upload-sessions/{uploadSessionId}/chunks/{chunkIndex}",
+      "source": "paths",
+      "requestProps": [
+        "body",
+        "chunkDigest",
+        "contentRange"
+      ],
+      "requestRequired": [
+        "body",
+        "chunkDigest",
+        "contentRange"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "chunkIndex:path:required",
+        "uploadSessionId:path:required"
+      ],
+      "enums": {}
+    },
+    "completeMediaUpload": {
+      "method": "POST",
+      "path": "/media/upload-sessions/{uploadSessionId}/complete",
+      "source": "paths",
+      "requestProps": [
+        "expectedSha256"
+      ],
+      "requestRequired": [
+        "expectedSha256"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "uploadSessionId:path:required"
+      ],
+      "enums": {}
+    },
+    "getMediaStatus": {
+      "method": "GET",
+      "path": "/media/{mediaId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "mediaId:path:required"
+      ],
+      "enums": {}
+    },
+    "previewMedia": {
+      "method": "GET",
+      "path": "/media/{mediaId}/preview",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "mediaId:path:required"
+      ],
+      "enums": {}
+    },
+    "cancelMediaUpload": {
+      "method": "DELETE",
+      "path": "/media/upload-sessions/{uploadSessionId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "uploadSessionId:path:required"
+      ],
+      "enums": {}
+    },
+    "registerWidgetSchema": {
+      "method": "POST",
+      "path": "/ui/widget-schemas",
+      "source": "paths",
+      "requestProps": [
+        "clientCapabilities",
+        "jsonSchema",
+        "schemaVersion",
+        "widgetType"
+      ],
+      "requestRequired": [
+        "clientCapabilities",
+        "jsonSchema",
+        "schemaVersion",
+        "widgetType"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "getWidgetSchema": {
+      "method": "GET",
+      "path": "/ui/widget-schemas/{schemaId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "schemaId:path:required"
+      ],
+      "enums": {}
+    },
+    "publishWidgetSchema": {
+      "method": "POST",
+      "path": "/ui/widget-schemas/{schemaId}/publish",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion"
+      ],
+      "requestRequired": [
+        "expectedVersion"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "schemaId:path:required"
+      ],
+      "enums": {}
+    },
+    "getWorkspaceLayout": {
+      "method": "GET",
+      "path": "/workspaces/{workspaceId}/layouts/{layoutId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "layoutId:path:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "putWorkspaceLayout": {
+      "method": "PUT",
+      "path": "/workspaces/{workspaceId}/layouts/{layoutId}",
+      "source": "paths",
+      "requestProps": [
+        "clientCapabilities",
+        "expectedVersion",
+        "layoutTree"
+      ],
+      "requestRequired": [
+        "clientCapabilities",
+        "expectedVersion",
+        "layoutTree"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "layoutId:path:required",
+        "workspaceId:path:required"
+      ],
+      "enums": {}
+    },
+    "getSessionUiState": {
+      "method": "GET",
+      "path": "/sessions/{sessionId}/ui-state",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "sessionId:path:required"
+      ],
+      "enums": {}
+    },
+    "patchSessionUiState": {
+      "method": "PATCH",
+      "path": "/sessions/{sessionId}/ui-state",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "statePatch"
+      ],
+      "requestRequired": [
+        "expectedVersion",
+        "statePatch"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "sessionId:path:required"
+      ],
+      "enums": {}
+    },
+    "listNotificationSubscriptions": {
+      "method": "GET",
+      "path": "/notification-subscriptions",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional"
+      ],
+      "enums": {}
+    },
+    "createNotificationSubscription": {
+      "method": "POST",
+      "path": "/notification-subscriptions",
+      "source": "paths",
+      "requestProps": [
+        "channels",
+        "escalationPolicy",
+        "eventTypes",
+        "filters",
+        "quietHours"
+      ],
+      "requestRequired": [
+        "channels",
+        "escalationPolicy",
+        "eventTypes",
+        "filters",
+        "quietHours"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "updateNotificationSubscription": {
+      "method": "PATCH",
+      "path": "/notification-subscriptions/{subscriptionId}",
+      "source": "paths",
+      "requestProps": [
+        "channels",
+        "escalationPolicy",
+        "eventTypes",
+        "expectedVersion",
+        "filters",
+        "quietHours"
+      ],
+      "requestRequired": [
+        "channels",
+        "escalationPolicy",
+        "eventTypes",
+        "expectedVersion",
+        "filters",
+        "quietHours"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "subscriptionId:path:required"
+      ],
+      "enums": {}
+    },
+    "deleteNotificationSubscription": {
+      "method": "DELETE",
+      "path": "/notification-subscriptions/{subscriptionId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "subscriptionId:path:required"
+      ],
+      "enums": {}
+    },
+    "scheduleNotificationReminder": {
+      "method": "POST",
+      "path": "/notification-reminders",
+      "source": "paths",
+      "requestProps": [
+        "dedupeKey",
+        "reminderAt",
+        "targetRef"
+      ],
+      "requestRequired": [
+        "dedupeKey",
+        "reminderAt",
+        "targetRef"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "getNotificationReminder": {
+      "method": "GET",
+      "path": "/notification-reminders/{reminderId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "reminderId:path:required"
+      ],
+      "enums": {}
+    },
+    "cancelNotificationReminder": {
+      "method": "DELETE",
+      "path": "/notification-reminders/{reminderId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "reminderId:path:required"
+      ],
+      "enums": {}
+    },
+    "issueCredentialLease": {
+      "method": "POST",
+      "path": "/credential-broker/leases",
+      "source": "paths",
+      "requestProps": [
+        "credentialRef",
+        "delegationContextId",
+        "scopes",
+        "targetAudience",
+        "taskId",
+        "ttlSeconds"
+      ],
+      "requestRequired": [
+        "credentialRef",
+        "delegationContextId",
+        "scopes",
+        "targetAudience",
+        "taskId",
+        "ttlSeconds"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "refreshCredentialLease": {
+      "method": "POST",
+      "path": "/credential-broker/leases/{leaseId}/refresh",
+      "source": "paths",
+      "requestProps": [
+        "requestedTtlSeconds"
+      ],
+      "requestRequired": [
+        "requestedTtlSeconds"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "leaseId:path:required"
+      ],
+      "enums": {}
+    },
+    "revokeCredentialLease": {
+      "method": "DELETE",
+      "path": "/credential-broker/leases/{leaseId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "leaseId:path:required"
+      ],
+      "enums": {}
+    },
+    "registerDevice": {
+      "method": "POST",
+      "path": "/devices/registrations",
+      "source": "paths",
+      "requestProps": [
+        "appInstanceId",
+        "attestation",
+        "deviceProof",
+        "devicePublicKey",
+        "platform"
+      ],
+      "requestRequired": [
+        "appInstanceId",
+        "attestation",
+        "deviceProof",
+        "devicePublicKey",
+        "platform"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "listPrincipalDevices": {
+      "method": "GET",
+      "path": "/devices",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional"
+      ],
+      "enums": {}
+    },
+    "revokeDevice": {
+      "method": "POST",
+      "path": "/devices/{deviceId}/revoke",
+      "source": "paths",
+      "requestProps": [
+        "reason"
+      ],
+      "requestRequired": [
+        "reason"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "deviceId:path:required"
+      ],
+      "enums": {}
+    },
+    "evaluateDeviceRisk": {
+      "method": "POST",
+      "path": "/devices/{deviceId}/risk-evaluations",
+      "source": "paths",
+      "requestProps": [
+        "riskSignals"
+      ],
+      "requestRequired": [
+        "riskSignals"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "deviceId:path:required"
+      ],
+      "enums": {}
+    },
+    "createPolicy": {
+      "method": "POST",
+      "path": "/policies",
+      "source": "paths",
+      "requestProps": [
+        "policyDocument",
+        "policyType",
+        "priority",
+        "schemaVersion"
+      ],
+      "requestRequired": [
+        "policyDocument",
+        "policyType",
+        "priority",
+        "schemaVersion"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "validatePolicy": {
+      "method": "POST",
+      "path": "/policies/{policyId}/validate",
+      "source": "paths",
+      "requestProps": [
+        "schemaVersion"
+      ],
+      "requestRequired": [
+        "schemaVersion"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "policyId:path:required"
+      ],
+      "enums": {}
+    },
+    "publishPolicy": {
+      "method": "POST",
+      "path": "/policies/{policyId}/publish",
+      "source": "paths",
+      "requestProps": [
+        "approvalRef",
+        "expectedVersion",
+        "rollout"
+      ],
+      "requestRequired": [
+        "approvalRef",
+        "expectedVersion",
+        "rollout"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "policyId:path:required"
+      ],
+      "enums": {}
+    },
+    "listPolicyVersions": {
+      "method": "GET",
+      "path": "/policies/{policyId}/versions",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional",
+        "policyId:path:required"
+      ],
+      "enums": {}
+    },
+    "rollbackPolicy": {
+      "method": "POST",
+      "path": "/policies/{policyId}/rollback",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "reason",
+        "rollbackToVersion"
+      ],
+      "requestRequired": [
+        "expectedVersion",
+        "reason",
+        "rollbackToVersion"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "policyId:path:required"
+      ],
+      "enums": {}
+    },
+    "simulatePolicy": {
+      "method": "POST",
+      "path": "/policies/{policyId}/simulate",
+      "source": "paths",
+      "requestProps": [
+        "action",
+        "context",
+        "resource",
+        "subject"
+      ],
+      "requestRequired": [
+        "action",
+        "context",
+        "resource",
+        "subject"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "policyId:path:required"
+      ],
+      "enums": {}
+    },
+    "createNativeSession": {
+      "method": "INTERNAL",
+      "path": "SessionProvider.create",
+      "source": "internal",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "restoreNativeSession": {
+      "method": "INTERNAL",
+      "path": "SessionProvider.restore",
+      "source": "internal",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "archiveNativeSession": {
+      "method": "INTERNAL",
+      "path": "SessionProvider.archive",
+      "source": "internal",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "getNativeSessionVersion": {
+      "method": "INTERNAL",
+      "path": "SessionProvider.getVersion",
+      "source": "internal",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "submitBusinessApproval": {
+      "method": "INTERNAL",
+      "path": "BpmAdapter.submit",
+      "source": "internal",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "queryBusinessApproval": {
+      "method": "INTERNAL",
+      "path": "BpmAdapter.query",
+      "source": "internal",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "cancelBusinessApproval": {
+      "method": "INTERNAL",
+      "path": "BpmAdapter.cancel",
+      "source": "internal",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "streamSessionEvents": {
+      "method": "SSE",
+      "path": "/sessions/{sessionId}/stream",
+      "source": "stream",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "streamRemoteTerminal": {
+      "method": "WS",
+      "path": "/terminals/{terminalId}/stream",
+      "source": "stream",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    },
+    "streamRuntimeTelemetry": {
+      "method": "SSE",
+      "path": "/runtimes/{runtimeId}/telemetry/stream",
+      "source": "stream",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [],
+      "params": [],
+      "enums": {}
+    }
+  }
+}

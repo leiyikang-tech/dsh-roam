@@ -1,0 +1,136 @@
+{
+  "generatedFor": "DSH Roam Sprint 0 / S0-5",
+  "reference": "设计说明书 3.7（DSH 原生扩展点）、12.2（Q-01~Q-04）、11.3（G2 门禁）",
+  "seams": [
+    {
+      "id": "session-provider",
+      "name": "Session Provider（创建/恢复/归档/版本）",
+      "blocksContracts": ["API-SS-SESSION", "API-SS-001"],
+      "blocksRequirements": ["SS-01", "SS-02", "SS-14"],
+      "questions": [
+        "Session 的创建、恢复、归档、版本查询是否有稳定 Provider seam？签名与错误语义是什么？",
+        "Session Event 是否可持久回放？分页/游标接口是 afterSeq 还是 eventId？保留窗口多长？",
+        "Session fork 是否存在？边界语义（上下文、事件、运行态）是什么？"
+      ],
+      "owner": "DSH 平台负责人",
+      "evidence": {
+        "repoUrl": "",
+        "branch": "",
+        "commitSha": "",
+        "filePath": "",
+        "symbol": "",
+        "testFile": "",
+        "runCommand": "",
+        "result": "",
+        "capturedAt": "",
+        "reviewer": "",
+        "status": "PENDING",
+        "notes": ""
+      }
+    },
+    {
+      "id": "session-stream-input",
+      "name": "事件流与输入注入通道",
+      "blocksContracts": ["API-SS-STREAM", "API-SS-003"],
+      "blocksRequirements": ["SS-04", "SS-05", "SS-06", "SS-08", "MB-13"],
+      "questions": [
+        "事件流是 SSE/WS/内部 Event Bus？是否支持 Last-Event-ID 与断线续传？",
+        "输入注入走哪个 seam？是否保证同一 Session 内顺序？并发注入的行为是什么？",
+        "dispatch 结果未知时如何查询（幂等查询接口是否存在）？"
+      ],
+      "owner": "DSH 平台负责人",
+      "evidence": {
+        "repoUrl": "",
+        "branch": "",
+        "commitSha": "",
+        "filePath": "",
+        "symbol": "",
+        "testFile": "",
+        "runCommand": "",
+        "result": "",
+        "capturedAt": "",
+        "reviewer": "",
+        "status": "PENDING",
+        "notes": ""
+      }
+    },
+    {
+      "id": "tool-guard-approval",
+      "name": "工具拦截点与 Approval/Interaction 扩展",
+      "blocksContracts": ["API-MB-003", "API-MB-004", "API-SG-POLICY-ADMIN"],
+      "blocksRequirements": ["MB-07", "MB-08", "SG-05", "SG-09", "SG-12"],
+      "questions": [
+        "tools/pre-execute 类拦截点是否支持单调策略与自定义判定（委托/策略/风险）？",
+        "Approval/Interaction 是否支持跨设备持久等待、过期与幂等响应？",
+        "能否在工具执行前取得稳定的操作摘要（operation digest）用于绑定授权？"
+      ],
+      "owner": "DSH 平台负责人 + 安全架构师",
+      "evidence": {
+        "repoUrl": "",
+        "branch": "",
+        "commitSha": "",
+        "filePath": "",
+        "symbol": "",
+        "testFile": "",
+        "runCommand": "",
+        "result": "",
+        "capturedAt": "",
+        "reviewer": "",
+        "status": "PENDING",
+        "notes": ""
+      }
+    },
+    {
+      "id": "ui-slot",
+      "name": "Web UI / RPC / Stream 与 UI Slot",
+      "blocksContracts": ["API-PL-UI"],
+      "blocksRequirements": ["PL-10", "PL-11", "PL-12", "PL-13", "MB-20"],
+      "questions": [
+        "UI Slot 是否允许第三方声明式组件（无脚本）？支持哪些渲染约束？",
+        "跨端（Desktop/Web/Mobile）是否能共享同一份 UI State 定义？",
+        "动态布局的持久化位置与版本语义是什么？"
+      ],
+      "owner": "DSH 前端负责人",
+      "evidence": {
+        "repoUrl": "",
+        "branch": "",
+        "commitSha": "",
+        "filePath": "",
+        "symbol": "",
+        "testFile": "",
+        "runCommand": "",
+        "result": "",
+        "capturedAt": "",
+        "reviewer": "",
+        "status": "PENDING",
+        "notes": ""
+      }
+    },
+    {
+      "id": "host-sandbox-pty",
+      "name": "Desktop Host / Sandbox / PTY 远程执行面",
+      "blocksContracts": ["API-RM-FS", "API-RM-PTY", "API-RM-TELEMETRY"],
+      "blocksRequirements": ["RM-02", "RM-06", "RM-07", "RM-11"],
+      "questions": [
+        "Desktop Host 是否可作为常驻节点注册并上报心跳（不依赖窗口生命周期）？",
+        "Sandbox 的边界（文件根、进程、网络）是什么？PTY 是否受同一沙箱约束？",
+        "远程文件读写与 PTY 是否已有 Provider seam，或必须新增 Host Agent？"
+      ],
+      "owner": "DSH 平台负责人 + 运维",
+      "evidence": {
+        "repoUrl": "",
+        "branch": "",
+        "commitSha": "",
+        "filePath": "",
+        "symbol": "",
+        "testFile": "",
+        "runCommand": "",
+        "result": "",
+        "capturedAt": "",
+        "reviewer": "",
+        "status": "PENDING",
+        "notes": ""
+      }
+    }
+  ]
+}

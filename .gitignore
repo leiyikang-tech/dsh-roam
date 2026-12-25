@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# 本地数据库卷与临时文件
+db/.data/
+*.tsbuildinfo
+
+# 生成的报告不忽略，便于评审追溯
+!docs/dsh-verification.md
+!docs/gate-report.md
