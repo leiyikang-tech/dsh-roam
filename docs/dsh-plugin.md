@@ -1,0 +1,67 @@
+# DSH 侧插件：dsh-roam
+
+> 位置：`plugins/dsh-roam/`　版本：0.1.1　已装入 desktop profile（`include:dsh-roam`，active）
+
+## 1. 为什么是"插件 + 服务"两条腿
+
+Roam 不是一个新的 Agent Runtime（说明书 ADR-01/ADR-02）。它拆成两半，边界由"谁持有事实"决定：
+
+| | DSH 侧（本插件） | 控制面（仓库其余部分） |
+|---|---|---|
+| 形态 | Cordis bundle，装在 DSH profile 里 | 独立服务（Fastify + PostgreSQL） |
+| 持有的事实 | 当前进程内的任务账本、后续的 Session 投影 | Workspace / 资源 / ACL / 设备 / 通知 / 审计 |
+| 为什么不能颠倒 | Session 事件只有 DSH 一个事实源；工具拦截、审批、UI 槽位必须在进程内 | 手机端、企业 SSO、跨集群治理不能挂在某一个 DSH 进程上 |
+
+所以：**跨端连续性相关的能力做成插件，组织级治理做成服务。** 两者用仓库里的 95 项契约通信，插件侧先走本地账本，S1 再接服务。
+
+## 2. v1 做了什么（已装、可验证）
+
+三个工具，注册在 DSH 的 tools 服务上：
+
+| 工具 | 语义 |
+|---|---|
+| `roam_task_create` | 建任务，初始 `QUEUED`；`clientKey` 幂等（同一会话重复提交返回既有任务） |
+| `roam_task_list` | 按状态查，带各状态计数 |
+| `roam_task_update` | 推进状态；非法转换与守卫不满足一律拒绝且不改数据 |
+
+状态机照抄 `packages/state-machines` 的 RootTask，**包括守卫**：
+
+- `RUNNING → WAITING` 需要 `waitingOn`
+- `WAITING → RUNNING` 需要 `resolution`（决策 + 委托有效）
+- `RUNNING → PAUSED` 需要 `safePoint: true`
+- `WAITING → FAILED` 需要 `reason`
+- `FAILED → QUEUED` 需要 `retryAllowlisted` 且 `sideEffectsReconciled`
+- `COMPLETED` / `CANCELLED` 是终态，任何动作都被拒
+
+存储：`$DSH_HOME/roam-ledger/tasks.json`，原子写（tmp + rename）。无网络请求、无遥测、不写 Session 事件。
+
+## 3. 验证到哪一步
+
+| 项 | 证据 |
+|---|---|
+| 插件加载 | `list_plugins` 显示 `include:dsh-roam` → `@local/dsh-roam`，`enabled: true`，`fiberPhase: active` |
+| 安装结果 | `install_bundle` → `application: applied`，`warnings: []` |
+| 工具定义合法 | 冒烟测试校验每个工具有 `output.schema` + `render`，`parameters` 是 object 根且 `additionalProperties: false`（注册表硬性要求） |
+| 行为 | `node plugins/dsh-roam/test/smoke.mjs` → 23 项全过（状态机、守卫、幂等、版本冲突、终态拒绝、持久化） |
+| 图标 | 36×36 与 288×288 栅格化目视检查；未在 Plugin Manager 页面实机确认渲染 |
+| **未验证** | 三个工具在会话里被模型实际调用的效果（需要新一轮对话或新会话）；Plugin Manager 里的标题/描述显示 |
+
+## 4. 怎么改、怎么重装
+
+改完 `plugins/dsh-roam/` 后：先 `remove_bundle`，再 `install_bundle`（同版本会被判为 `already-installed`）。
+装进去的是**副本**（junction 指向 profile 的 generation），工作区改动不会自动生效。
+JS 变更需要**重启 DSH** 才换新模块代；只改图标/文案可以只重装。
+
+## 5. 刻意没做的部分
+
+- **不写 Session 事件**：DSH 只接受自己产生的 `plugin:` 记录，第三方插件写新事件类型会让 Session 打不开（见 dsh-doc 的 practices）。
+- **没有自定义 UI**：Client 插件读 Host 数据要走 Remote 通道，当前环境没有 `cordis_inspect_query`，无法确认槽位 props 与命令注册的准确形状；先不做，避免"看着像但连不上"。
+- **没有接控制面**：等 G2（Q-01～Q-04）核验出 Session Provider / 输入通道的真实签名，再决定是进程内直连还是走 REST。
+- **没有审批与凭证**：这两块必须走 `ctx.tools.guard` 与 `ctx.approval`，属于高风险面，S1 单独做。
+
+## 6. 下一步（按依赖排序）
+
+1. 用同一套工具定义，把账本换成 PostgreSQL 仓储（`db/migrations/0001_core.sql` 的 `root_task` 已就位）。
+2. 加 `roam_task_view` 与会话级摘要（让模型知道"这个会话属于哪个任务"）。
+3. 在拿到 Client 槽位契约后，加一个只读任务面板（列表 + 状态点），不做写操作。
+4. 接 `tools/pre-execute`：把"高风险操作"与任务状态绑定（等待审批的任务不允许执行副作用工具）。

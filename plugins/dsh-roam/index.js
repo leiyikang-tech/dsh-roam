@@ -1,0 +1,434 @@
+/**
+ * @local/dsh-roam — DSH Roam 任务板（Host 插件，Sprint 0 可运行切片）
+ *
+ * 设计依据：DSH Roam 系统设计说明书 5.5（任务状态机）、7.6（幂等）、
+ * ADR-01（Session 事件只有一个事实源：本插件不写任何 session 事件）。
+ *
+ * 职责边界（刻意收窄，避免"骨架冒充实现"）：
+ *   - 提供跨 Session、跨设备的任务账本：创建 / 查询 / 推进状态
+ *   - 状态转换严格照抄 packages/state-machines 的 RootTask 机器，守卫 fail-closed
+ *   - 数据落在 $DSH_HOME/roam-ledger/tasks.json（v1 本地账本；S1 换 PostgreSQL 仓储，
+ *     表结构见仓库 db/migrations/0001_core.sql 的 root_task / task_attempt）
+ *   - 不做：Session 事件投影、审批、凭证、媒体（等 G2 核验后再接）
+ *
+ * 零依赖：不 import 任何 @deepseek-ai/* 包，避免 profile 侧解析差异；
+ * 工具定义直接使用注册表要求的原始 JSON Schema（与 defineTool 编译产物同形）。
+ */
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+export const name = 'dsh-roam';
+export const inject = ['tools'];
+
+const SCHEMA_VERSION = 1;
+const MAX_HISTORY = 50;
+const DEFAULT_LIST_LIMIT = 20;
+const MAX_LIST_LIMIT = 50;
+
+/** RootTask 机器：与 packages/state-machines/src/machines.ts 保持一致 */
+const TASK_STATES = ['QUEUED', 'RUNNING', 'WAITING', 'PAUSED', 'COMPLETED', 'FAILED', 'CANCELLED'];
+const TERMINAL_STATES = new Set(['COMPLETED', 'CANCELLED']);
+
+/** action -> [{from, to, guard?}] */
+const TRANSITIONS = {
+  start: [{ from: 'QUEUED', to: 'RUNNING' }],
+  wait: [{ from: 'RUNNING', to: 'WAITING', guard: 'interactionPendingOrExternalDep' }],
+  resume: [
+    { from: 'WAITING', to: 'RUNNING', guard: 'decisionApprovedAndDelegationValid' },
+    { from: 'PAUSED', to: 'RUNNING' },
+  ],
+  pause: [
+    { from: 'RUNNING', to: 'PAUSED', guard: 'safePointReached' },
+    { from: 'WAITING', to: 'PAUSED' },
+  ],
+  requeue: [{ from: 'PAUSED', to: 'QUEUED' }],
+  complete: [{ from: 'RUNNING', to: 'COMPLETED' }],
+  fail: [
+    { from: 'RUNNING', to: 'FAILED' },
+    { from: 'WAITING', to: 'FAILED', guard: 'decisionRejectedOrExpired' },
+  ],
+  retry: [{ from: 'FAILED', to: 'QUEUED', guard: 'retryAllowlistedAndSideEffectsReconciled' }],
+  cancel: [
+    { from: 'QUEUED', to: 'CANCELLED' },
+    { from: 'RUNNING', to: 'CANCELLED' },
+    { from: 'WAITING', to: 'CANCELLED' },
+    { from: 'PAUSED', to: 'CANCELLED' },
+  ],
+};
+
+/** 守卫判定：缺少证据一律拒绝（fail-closed） */
+const GUARDS = {
+  interactionPendingOrExternalDep: (args) => nonEmpty(args.waitingOn),
+  decisionApprovedAndDelegationValid: (args) => nonEmpty(args.resolution),
+  safePointReached: (args) => args.safePoint === true,
+  decisionRejectedOrExpired: (args) => nonEmpty(args.reason),
+  retryAllowlistedAndSideEffectsReconciled: (args) =>
+    args.retryAllowlisted === true && args.sideEffectsReconciled === true,
+};
+
+const ERROR_CODES = [
+  'invalid_input',
+  'not_found',
+  'invalid_transition',
+  'guard_rejected',
+  'version_conflict',
+  'internal_error',
+];
+
+const TASK_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string' },
+    title: { type: 'string' },
+    goal: { type: 'string' },
+    priority: { type: 'string', enum: ['low', 'normal', 'high'] },
+    state: { type: 'string', enum: TASK_STATES },
+    version: { type: 'integer' },
+    createdAt: { type: 'string' },
+    updatedAt: { type: 'string' },
+    dueAt: { type: 'string' },
+    waitingOn: { type: 'string' },
+    lastNote: { type: 'string' },
+  },
+  required: ['taskId', 'title', 'state', 'version', 'createdAt', 'updatedAt'],
+};
+
+const errorSchema = (codes = ERROR_CODES) => ({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    code: { type: 'string', enum: codes },
+    message: { type: 'string' },
+    from: { type: 'string' },
+    to: { type: 'string' },
+    guard: { type: 'string' },
+  },
+  required: ['code', 'message'],
+});
+
+const TASK_OUTPUT = { oneOf: [TASK_SCHEMA, errorSchema()] };
+const LIST_OUTPUT = {
+  oneOf: [
+    {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        items: { type: 'array', items: TASK_SCHEMA },
+        total: { type: 'integer' },
+        counts: { type: 'object', additionalProperties: true },
+      },
+      required: ['items', 'total', 'counts'],
+    },
+    errorSchema(['invalid_input', 'internal_error']),
+  ],
+};
+
+const render = (_args, value) => [{ type: 'text', text: JSON.stringify(value) }];
+const present = (title, kind, rawInput) => ({ card: 'generic', title, kind, rawInput });
+
+const nonEmpty = (value) => typeof value === 'string' && value.trim().length > 0;
+
+// ---------------------------------------------------------------- 账本存储
+
+function ledgerPath() {
+  const home = process.env.DSH_HOME ?? join(homedir(), '.dsh');
+  return join(home, 'roam-ledger', 'tasks.json');
+}
+
+let writeChain = Promise.resolve();
+
+async function loadLedger() {
+  const file = ledgerPath();
+  try {
+    const raw = await readFile(file, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed?.schemaVersion !== SCHEMA_VERSION || typeof parsed.tasks !== 'object' || parsed.tasks === null) {
+      return { schemaVersion: SCHEMA_VERSION, tasks: {}, clientKeys: {} };
+    }
+    return { schemaVersion: SCHEMA_VERSION, tasks: parsed.tasks, clientKeys: parsed.clientKeys ?? {} };
+  } catch {
+    return { schemaVersion: SCHEMA_VERSION, tasks: {}, clientKeys: {} };
+  }
+}
+
+/** 原子写：先写临时文件再 rename，避免半截 JSON */
+function saveLedger(ledger) {
+  writeChain = writeChain.then(async () => {
+    const file = ledgerPath();
+    await mkdir(dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    await writeFile(tmp, `${JSON.stringify(ledger, null, 2)}\n`, 'utf8');
+    await rename(tmp, file);
+  }).catch(() => {});
+  return writeChain;
+}
+
+/** task_x + Crockford 时间戳 + 计数器，保证同毫秒内也不撞 */
+let counter = 0;
+function newTaskId(now) {
+  counter = (counter + 1) % 1296;
+  const time = now.toString(32).toUpperCase().padStart(9, '0');
+  const suffix = counter.toString(32).toUpperCase().padStart(2, '0');
+  return `task_${time}${suffix}`;
+}
+
+function modelTask(task) {
+  return {
+    taskId: task.taskId,
+    title: task.title,
+    ...(task.goal === undefined ? {} : { goal: task.goal }),
+    priority: task.priority,
+    state: task.state,
+    version: task.version,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+    ...(task.dueAt === undefined ? {} : { dueAt: task.dueAt }),
+    ...(task.waitingOn === undefined ? {} : { waitingOn: task.waitingOn }),
+    ...(task.lastNote === undefined ? {} : { lastNote: task.lastNote }),
+  };
+}
+
+// ---------------------------------------------------------------- 操作实现
+
+async function createTask(args, exec) {
+  const title = typeof args.title === 'string' ? args.title.trim() : '';
+  if (title.length === 0) return { code: 'invalid_input', message: 'title 不能为空。' };
+  if (title.length > 120) return { code: 'invalid_input', message: 'title 最多 120 个字符。' };
+
+  const priority = args.priority ?? 'normal';
+  if (!['low', 'normal', 'high'].includes(priority)) {
+    return { code: 'invalid_input', message: 'priority 只能是 low / normal / high。' };
+  }
+  if (args.dueAt !== undefined && Number.isNaN(Date.parse(args.dueAt))) {
+    return { code: 'invalid_input', message: 'dueAt 必须是可解析的 ISO 时间。' };
+  }
+
+  const ledger = await loadLedger();
+
+  // 幂等：同一 clientKey 重复创建返回既有任务，不产生第二条
+  const clientKey = nonEmpty(args.clientKey) ? `${exec?.agent?.session?.id ?? 'host'}:${args.clientKey}` : undefined;
+  if (clientKey !== undefined) {
+    const existingId = ledger.clientKeys[clientKey];
+    if (existingId !== undefined && ledger.tasks[existingId] !== undefined) {
+      return modelTask(ledger.tasks[existingId]);
+    }
+  }
+
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const task = {
+    taskId: newTaskId(nowMs),
+    title,
+    ...(nonEmpty(args.goal) ? { goal: args.goal.trim() } : {}),
+    priority,
+    state: 'QUEUED',
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    ...(args.dueAt === undefined ? {} : { dueAt: args.dueAt }),
+    history: [{ at: now, action: 'create', from: null, to: 'QUEUED' }],
+  };
+  ledger.tasks[task.taskId] = task;
+  if (clientKey !== undefined) ledger.clientKeys[clientKey] = task.taskId;
+  await saveLedger(ledger);
+  return modelTask(task);
+}
+
+async function listTasks(args) {
+  const limit = args.limit ?? DEFAULT_LIST_LIMIT;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIST_LIMIT) {
+    return { code: 'invalid_input', message: `limit 必须是 1..${MAX_LIST_LIMIT} 的整数。` };
+  }
+  if (args.state !== undefined && !TASK_STATES.includes(args.state)) {
+    return { code: 'invalid_input', message: `state 必须是 ${TASK_STATES.join(' / ')} 之一。` };
+  }
+
+  const ledger = await loadLedger();
+  const all = Object.values(ledger.tasks);
+  const counts = {};
+  for (const task of all) counts[task.state] = (counts[task.state] ?? 0) + 1;
+
+  const filtered = all
+    .filter((task) => (args.state === undefined ? true : task.state === args.state))
+    .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+
+  return { items: filtered.slice(0, limit).map(modelTask), total: filtered.length, counts };
+}
+
+async function updateTask(args) {
+  const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+  if (taskId.length === 0) return { code: 'invalid_input', message: 'taskId 必填。' };
+
+  const candidates = TRANSITIONS[args.action];
+  if (candidates === undefined) {
+    return {
+      code: 'invalid_input',
+      message: `action 必须是 ${Object.keys(TRANSITIONS).join(' / ')} 之一。`,
+    };
+  }
+
+  const ledger = await loadLedger();
+  const task = ledger.tasks[taskId];
+  if (task === undefined) return { code: 'not_found', message: `任务 ${taskId} 不存在。` };
+
+  if (TERMINAL_STATES.has(task.state)) {
+    return {
+      code: 'invalid_transition',
+      message: `${task.state} 是终态，不接受 ${args.action}。`,
+      from: task.state,
+    };
+  }
+  if (args.expectedVersion !== undefined && args.expectedVersion !== task.version) {
+    return {
+      code: 'version_conflict',
+      message: `任务版本已变化：期望 ${args.expectedVersion}，实际 ${task.version}。`,
+    };
+  }
+
+  const transition = candidates.find((t) => t.from === task.state);
+  if (transition === undefined) {
+    return {
+      code: 'invalid_transition',
+      message: `${task.state} 状态不允许 ${args.action}；允许的操作见 state 与 transition 表。`,
+      from: task.state,
+    };
+  }
+  if (transition.guard !== undefined) {
+    const guard = GUARDS[transition.guard];
+    if (!guard(args)) {
+      return {
+        code: 'guard_rejected',
+        message: `守卫未满足：${transition.guard}。需要提供对应证据参数。`,
+        from: task.state,
+        to: transition.to,
+        guard: transition.guard,
+      };
+    }
+  }
+
+  const now = new Date().toISOString();
+  task.state = transition.to;
+  task.version += 1;
+  task.updatedAt = now;
+  if (args.action === 'wait' && nonEmpty(args.waitingOn)) task.waitingOn = args.waitingOn.trim();
+  if (args.action === 'resume') delete task.waitingOn;
+  if (nonEmpty(args.note)) task.lastNote = args.note.trim();
+  task.history.push({
+    at: now,
+    action: args.action,
+    from: transition.from,
+    to: transition.to,
+    ...(nonEmpty(args.note) ? { note: args.note.trim() } : {}),
+  });
+  if (task.history.length > MAX_HISTORY) task.history = task.history.slice(-MAX_HISTORY);
+  await saveLedger(ledger);
+  return modelTask(task);
+}
+
+// ---------------------------------------------------------------- 工具注册
+
+const CREATE_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    title: { type: 'string', description: '任务名（动作 + 对象），最多 120 字。' },
+    goal: { type: 'string', description: '完成标准：什么结果算完成。' },
+    priority: { type: 'string', enum: ['low', 'normal', 'high'], description: '缺省 normal。' },
+    dueAt: { type: 'string', description: '截止时间，ISO 8601；早于当前时间不拒绝，但会在列表中显示。' },
+    clientKey: {
+      type: 'string',
+      description: '调用方生成的幂等键。同一会话内重复提交同一 clientKey 返回既有任务，不会重复创建。',
+    },
+  },
+  required: ['title'],
+};
+
+const LIST_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    state: { type: 'string', enum: TASK_STATES, description: '只返回该状态的任务；省略返回全部。' },
+    limit: { type: 'integer', description: `返回条数 1..${MAX_LIST_LIMIT}，缺省 ${DEFAULT_LIST_LIMIT}。` },
+  },
+  required: [],
+};
+
+const UPDATE_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string', description: '任务 id。' },
+    action: {
+      type: 'string',
+      enum: Object.keys(TRANSITIONS),
+      description: '状态动作。start=开始；wait=等待人工或外部依赖；resume=恢复；pause=暂停；requeue=重新排队；complete=完成；fail=失败；retry=重试；cancel=取消。',
+    },
+    note: { type: 'string', description: '写入任务的进度说明，可选。' },
+    expectedVersion: {
+      type: 'integer',
+      description: '乐观并发版本：与当前版本不一致时返回 version_conflict，不做任何修改。',
+    },
+    waitingOn: { type: 'string', description: 'wait 必填：在等谁/等什么。' },
+    resolution: { type: 'string', description: 'resume（从 WAITING）必填：谁基于什么决定恢复。' },
+    safePoint: { type: 'boolean', description: 'pause（从 RUNNING）必填且为 true：已到安全点。' },
+    reason: { type: 'string', description: 'fail（从 WAITING）必填：拒绝或过期的原因。' },
+    retryAllowlisted: { type: 'boolean', description: 'retry 必填且为 true：该失败在白名单内。' },
+    sideEffectsReconciled: { type: 'boolean', description: 'retry 必填且为 true：副作用已对账。' },
+  },
+  required: ['taskId', 'action'],
+};
+
+/** 与 defineTool 等价的最小封装：参数已由注册表按 schema 校验，这里只补齐错误兜底 */
+function tool(definition) {
+  return {
+    ...definition,
+    async execute(args, exec) {
+      try {
+        return await definition.run(args ?? {}, exec);
+      } catch (error) {
+        return { code: 'internal_error', message: `Roam 任务操作失败：${error?.message ?? 'unknown'}` };
+      }
+    },
+  };
+}
+
+export function apply(ctx) {
+  ctx.tools.register(
+    tool({
+      name: 'roam_task_create',
+      description:
+        'Create a task on the DSH Roam board. Tasks live outside any single session, so they survive context compaction, restarts, and a change of device; use one whenever work must continue after this session ends or needs a shared state the user can check later. Returns the task id and its initial state QUEUED.',
+      parameters: CREATE_PARAMETERS,
+      output: { schema: TASK_OUTPUT, render },
+      run: createTask,
+      presentCall: (args) => present('Create Roam task', 'other', args.title),
+    }),
+  );
+
+  ctx.tools.register(
+    tool({
+      name: 'roam_task_list',
+      description:
+        'List DSH Roam tasks, newest activity first, with a per-state count. Use it to find work left unfinished by an earlier session or by another device before starting new work.',
+      parameters: LIST_PARAMETERS,
+      output: { schema: LIST_OUTPUT, render },
+      run: listTasks,
+      isConcurrencySafe: () => true,
+      presentCall: (args) => present('List Roam tasks', 'read', args.state ?? 'all'),
+    }),
+  );
+
+  ctx.tools.register(
+    tool({
+      name: 'roam_task_update',
+      description:
+        'Move one DSH Roam task through its lifecycle: start, wait, resume, pause, requeue, complete, fail, retry, or cancel. The transition must be legal from the current state and some transitions require evidence parameters; a rejected call changes nothing and returns the reason.',
+      parameters: UPDATE_PARAMETERS,
+      output: { schema: TASK_OUTPUT, render },
+      run: updateTask,
+      presentCall: (args) => present('Update Roam task', 'other', args.taskId),
+    }),
+  );
+}

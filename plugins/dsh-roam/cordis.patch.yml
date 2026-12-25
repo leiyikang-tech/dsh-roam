@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-roam
+      name: '@local/dsh-roam'
+      config: {}

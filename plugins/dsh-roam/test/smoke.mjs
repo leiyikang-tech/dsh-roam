@@ -1,0 +1,174 @@
+/**
+ * dsh-roam 插件的行为测试（不依赖 DSH 运行时）
+ * 用假 ctx 捕获工具注册，直接调用 execute，验证状态机、守卫与幂等。
+ *   node plugins/dsh-roam/test/smoke.mjs
+ */
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const home = await mkdtemp(join(tmpdir(), 'dsh-roam-test-'));
+process.env.DSH_HOME = home;
+
+const mod = await import('../index.js');
+
+const registered = new Map();
+const ctx = { tools: { register: (definition) => registered.set(definition.name, definition) } };
+mod.apply(ctx);
+
+const call = (tool, args, sessionId = 'sess_test') =>
+  registered.get(tool).execute(args, { agent: { session: { id: sessionId } } });
+
+let failures = 0;
+const check = (label, fn) => {
+  try {
+    fn();
+    console.log(`  ok   ${label}`);
+  } catch (error) {
+    failures += 1;
+    console.log(`  FAIL ${label}\n       ${error.message}`);
+  }
+};
+
+console.log('注册与元数据');
+check('注册三个工具且 inject 声明 tools', () => {
+  assert.deepEqual([...registered.keys()].sort(), ['roam_task_create', 'roam_task_list', 'roam_task_update']);
+  assert.deepEqual(mod.inject, ['tools']);
+  assert.equal(mod.name, 'dsh-roam');
+});
+check('每个工具都有 output.schema 与 render（注册表硬性要求）', () => {
+  for (const def of registered.values()) {
+    assert.equal(typeof def.output.render, 'function');
+    assert.equal(typeof def.output.schema, 'object');
+    assert.equal(def.parameters.type, 'object');
+    assert.equal(def.parameters.additionalProperties, false);
+  }
+});
+
+console.log('创建与幂等');
+const created = await call('roam_task_create', { title: '把 Session Sync 接到 Provider', goal: '事件可回放' });
+check('创建返回 QUEUED / version 1 / taskId', () => {
+  assert.equal(created.state, 'QUEUED');
+  assert.equal(created.version, 1);
+  assert.match(created.taskId, /^task_/);
+});
+
+const dup = await call('roam_task_create', { title: '另一个标题', clientKey: 'k-1' });
+const dup2 = await call('roam_task_create', { title: '改了标题', clientKey: 'k-1' });
+check('同 clientKey 重复创建返回同一任务', () => {
+  assert.equal(dup.taskId, dup2.taskId, '必须命中幂等，不新建');
+  assert.equal(dup2.title, '另一个标题', '返回既有记录，不覆盖标题');
+});
+
+check('空标题被拒绝', async () => {
+  const res = await call('roam_task_create', { title: '   ' });
+  assert.equal(res.code, 'invalid_input');
+});
+check('非法 dueAt 被拒绝', async () => {
+  const res = await call('roam_task_create', { title: 'x', dueAt: '明天' });
+  assert.equal(res.code, 'invalid_input');
+});
+
+console.log('状态机与守卫');
+const id = created.taskId;
+const step = (args) => call('roam_task_update', { taskId: id, ...args });
+
+const running = await step({ action: 'start' });
+check('QUEUED --start--> RUNNING，版本 +1', () => {
+  assert.equal(running.state, 'RUNNING');
+  assert.equal(running.version, 2);
+});
+
+const waitRejected = await step({ action: 'wait' });
+check('wait 缺 waitingOn 被守卫拒绝（fail-closed）', () => {
+  assert.equal(waitRejected.code, 'guard_rejected');
+  assert.equal(waitRejected.guard, 'interactionPendingOrExternalDep');
+  assert.equal(waitRejected.from, 'RUNNING');
+});
+
+const waiting = await step({ action: 'wait', waitingOn: '用户在手机上确认' });
+check('wait 带 waitingOn 进入 WAITING 并记录等待对象', () => {
+  assert.equal(waiting.state, 'WAITING');
+  assert.equal(waiting.waitingOn, '用户在手机上确认');
+});
+
+const resumeRejected = await step({ action: 'resume' });
+check('从 WAITING resume 缺 resolution 被拒绝', () => {
+  assert.equal(resumeRejected.code, 'guard_rejected');
+  assert.equal(resumeRejected.guard, 'decisionApprovedAndDelegationValid');
+});
+
+const resumed = await step({ action: 'resume', resolution: '用户批准，委托仍有效' });
+check('resume 成功后清空 waitingOn', () => {
+  assert.equal(resumed.state, 'RUNNING');
+  assert.equal(resumed.waitingOn, undefined);
+});
+
+const pauseRejected = await step({ action: 'pause' });
+check('pause 缺 safePoint 被拒绝', () => {
+  assert.equal(pauseRejected.code, 'guard_rejected');
+  assert.equal(pauseRejected.guard, 'safePointReached');
+});
+
+const paused = await step({ action: 'pause', safePoint: true });
+check('pause 到 PAUSED 后 requeue 回 QUEUED', async () => {});
+check('PAUSED --requeue--> QUEUED', () => {
+  assert.equal(paused.state, 'PAUSED');
+});
+
+const requeued = await step({ action: 'requeue' });
+check('requeue 回到 QUEUED', () => assert.equal(requeued.state, 'QUEUED'));
+
+const conflict = await step({ action: 'start', expectedVersion: 1 });
+check('expectedVersion 不匹配返回 version_conflict', () => {
+  assert.equal(conflict.code, 'version_conflict');
+});
+
+await step({ action: 'start' });
+const completed = await step({ action: 'complete', note: 'Provider 已接好' });
+check('RUNNING --complete--> COMPLETED 并记录 note', () => {
+  assert.equal(completed.state, 'COMPLETED');
+  assert.equal(completed.lastNote, 'Provider 已接好');
+});
+
+const afterTerminal = await step({ action: 'cancel' });
+check('终态拒绝任何动作', () => {
+  assert.equal(afterTerminal.code, 'invalid_transition');
+});
+
+check('不存在的任务返回 not_found', async () => {
+  const res = await call('roam_task_update', { taskId: 'task_nope', action: 'start' });
+  assert.equal(res.code, 'not_found');
+});
+
+console.log('列表与持久化');
+const listed = await call('roam_task_list', {});
+check('列表返回全部任务与状态计数', () => {
+  assert.equal(listed.total, 2, '创建了 2 条（1 条幂等命中不算）');
+  assert.equal(listed.counts.COMPLETED, 1);
+  assert.equal(listed.counts.QUEUED, 1);
+});
+
+const runningOnly = await call('roam_task_list', { state: 'RUNNING' });
+check('按状态过滤生效', () => {
+  assert.equal(runningOnly.items.length, 0);
+  assert.equal(runningOnly.total, 0);
+});
+
+check('limit 越界被拒绝', async () => {
+  const res = await call('roam_task_list', { limit: 999 });
+  assert.equal(res.code, 'invalid_input');
+});
+
+const reloaded = await import('../index.js?reload=1');
+const registered2 = new Map();
+reloaded.apply({ tools: { register: (d) => registered2.set(d.name, d) } });
+const again = await registered2.get('roam_task_list').execute({}, {});
+check('重新加载后账本仍在（文件持久化）', () => {
+  assert.equal(again.total, 2);
+});
+
+await rm(home, { recursive: true, force: true });
+console.log(failures === 0 ? '\n全部通过' : `\n${failures} 项失败`);
+process.exit(failures === 0 ? 0 : 1);

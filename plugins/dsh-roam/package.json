@@ -1,0 +1,24 @@
+{
+  "name": "@local/dsh-roam",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "DSH Roam 任务板：跨会话、跨设备存活的任务状态机与工具",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

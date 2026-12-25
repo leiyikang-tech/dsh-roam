@@ -17,6 +17,8 @@ DSH Roam 是围绕 DSH Agent Runtime 的**跨端访问、远程执行、移动�
 
 另有 `apps/roam-api`：把内核串成可跑的 HTTP 骨架（包络/幂等/仲裁/SSE/交互响应/任务状态机），20 个端到端用例。
 
+以及 `plugins/dsh-roam`：**已装进 DSH 的插件**（Cordis bundle），提供 `roam_task_create / list / update` 三个工具与跨会话任务状态机。详见 [docs/dsh-plugin.md](docs/dsh-plugin.md)。
+
 ```
 164 tests / 30 suites / 0 fail   （node --test，零测试框架依赖）
 78 页设计说明书 → 95 项操作 → 29 契约 → 12 状态机 → 30 张表  全链可机械核对
@@ -48,10 +50,11 @@ packages/kernel/          幂等 · Outbox/Inbox · 游标 · 输入仲裁 · �
 packages/state-machines/  12 个状态机（Workspace/Resource/Host/Runtime/Task/Interaction/
                           BpmApproval/SideEffect/Media/Delegation/CredentialLease/Device）
 apps/roam-api/            Fastify 骨架：可信上下文、幂等插件、SSE、八步交互校验、状态机端点
+plugins/dsh-roam/         DSH 插件（bundle）：跨会话任务账本 + 三个工具，已装入 desktop profile
 db/                       migrations（核心表 + 平台表）、migrate.mjs、docker-compose、DDL 校验
 tools/contract-gate/      契约门禁（规则 + 快照 diff）
 tools/dsh-verify/         DSH 源码核验表（六要素 + 阻塞契约）
-docs/                     Sprint 0 计划、核验表、门禁说明
+docs/                     Sprint 0 计划、DSH 插件说明、核验表、门禁说明
 ```
 
 ## 三条不可违反的工程约束
