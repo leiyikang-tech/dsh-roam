@@ -8,7 +8,12 @@ DSH Roam 的 DSH 侧插件（Host bundle）。提供跨会话、跨设备的任�
 |---|---|
 | `roam_task_create` | 创建任务，初始状态 `QUEUED`；`clientKey` 保证同一会话内重复提交不产生第二条 |
 | `roam_task_list` | 按状态列出任务，附带各状态计数 |
+| `roam_task_view` | 读取单个任务（状态、版本、最后一条进度说明） |
 | `roam_task_update` | 推进状态；非法转换与守卫不满足都会被拒绝且不修改任何数据 |
+| `roam_task_bind` | 把当前会话绑定到某个任务（重新绑定覆盖旧值） |
+| `roam_task_current` | 读回本会话绑定的任务；重启、压缩上下文、换设备后用它接上原来那件事 |
+
+绑定是按 `sessionId` 存的，所以"这个会话在做哪件事"是可查询的事实，不依赖对话记忆。
 
 ## 状态机
 
@@ -33,12 +38,14 @@ QUEUED --start--> RUNNING --wait--> WAITING --resume--> RUNNING
 
 ## 数据
 
-`$DSH_HOME/roam-ledger/tasks.json`，原子写（临时文件 + rename）。v1 是本机账本；
-S1 换成 PostgreSQL 仓储，表结构见仓库 `db/migrations/0001_core.sql` 的 `root_task` / `task_attempt`。
+`$DSH_HOME/roam-ledger/tasks.json`（`tasks` + `clientKeys` + `bindings`），原子写（临时文件 + rename）。
+v1 是本机账本（对应 ADR-001 的模式 L）；S1 换成 PostgreSQL 仓储（模式 S），表结构见仓库
+`db/migrations/0001_core.sql` 的 `root_task` / `task_attempt`。
 
 ## 边界
 
 - 不写任何 Session 事件（ADR-01：Session 事件只有 DSH 一个事实源）
 - 不涉及审批、凭证、媒体、跨设备传输（等 G2 核验结论）
 - 无网络请求，无遥测
-- 关闭插件即卸载三个工具；任务文件保留
+- 关闭插件即卸载六个工具；数据文件保留
+- DSH 是 Host 节点而不是 Roam 控制面，理由见 `docs/adr-001-dsh-as-host.md`

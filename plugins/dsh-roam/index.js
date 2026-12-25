@@ -70,6 +70,7 @@ const GUARDS = {
 const ERROR_CODES = [
   'invalid_input',
   'not_found',
+  'not_bound',
   'invalid_transition',
   'guard_rejected',
   'version_conflict',
@@ -109,6 +110,20 @@ const errorSchema = (codes = ERROR_CODES) => ({
 });
 
 const TASK_OUTPUT = { oneOf: [TASK_SCHEMA, errorSchema()] };
+
+const CURRENT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    ...TASK_SCHEMA.properties,
+    boundAt: { type: 'string' },
+    sessionId: { type: 'string' },
+  },
+  required: [...TASK_SCHEMA.required, 'boundAt', 'sessionId'],
+};
+const CURRENT_OUTPUT = {
+  oneOf: [CURRENT_SCHEMA, errorSchema(['invalid_input', 'not_bound', 'not_found', 'internal_error'])],
+};
 const LIST_OUTPUT = {
   oneOf: [
     {
@@ -139,17 +154,24 @@ function ledgerPath() {
 
 let writeChain = Promise.resolve();
 
+const emptyLedger = () => ({ schemaVersion: SCHEMA_VERSION, tasks: {}, clientKeys: {}, bindings: {} });
+
 async function loadLedger() {
   const file = ledgerPath();
   try {
     const raw = await readFile(file, 'utf8');
     const parsed = JSON.parse(raw);
     if (parsed?.schemaVersion !== SCHEMA_VERSION || typeof parsed.tasks !== 'object' || parsed.tasks === null) {
-      return { schemaVersion: SCHEMA_VERSION, tasks: {}, clientKeys: {} };
+      return emptyLedger();
     }
-    return { schemaVersion: SCHEMA_VERSION, tasks: parsed.tasks, clientKeys: parsed.clientKeys ?? {} };
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      tasks: parsed.tasks,
+      clientKeys: parsed.clientKeys ?? {},
+      bindings: parsed.bindings ?? {},
+    };
   } catch {
-    return { schemaVersion: SCHEMA_VERSION, tasks: {}, clientKeys: {} };
+    return emptyLedger();
   }
 }
 
@@ -257,6 +279,50 @@ async function listTasks(args) {
   return { items: filtered.slice(0, limit).map(modelTask), total: filtered.length, counts };
 }
 
+async function viewTask(args) {
+  const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+  if (taskId.length === 0) return { code: 'invalid_input', message: 'taskId 必填。' };
+  const ledger = await loadLedger();
+  const task = ledger.tasks[taskId];
+  if (task === undefined) return { code: 'not_found', message: `任务 ${taskId} 不存在。` };
+  return modelTask(task);
+}
+
+/** 会话与任务的绑定：让"这个会话在做哪件事"成为可查询的事实，而不是靠上下文记忆 */
+async function bindTask(args, exec) {
+  const sessionId = exec?.agent?.session?.id;
+  if (!nonEmpty(sessionId)) {
+    return { code: 'invalid_input', message: '当前调用没有会话上下文，无法绑定。' };
+  }
+  const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+  if (taskId.length === 0) return { code: 'invalid_input', message: 'taskId 必填。' };
+
+  const ledger = await loadLedger();
+  const task = ledger.tasks[taskId];
+  if (task === undefined) return { code: 'not_found', message: `任务 ${taskId} 不存在。` };
+
+  ledger.bindings[sessionId] = { taskId, boundAt: new Date().toISOString() };
+  await saveLedger(ledger);
+  return modelTask(task);
+}
+
+async function currentTask(_args, exec) {
+  const sessionId = exec?.agent?.session?.id;
+  if (!nonEmpty(sessionId)) {
+    return { code: 'invalid_input', message: '当前调用没有会话上下文。' };
+  }
+  const ledger = await loadLedger();
+  const binding = ledger.bindings[sessionId];
+  if (binding === undefined) {
+    return { code: 'not_bound', message: '当前会话还没有绑定 Roam 任务。' };
+  }
+  const task = ledger.tasks[binding.taskId];
+  if (task === undefined) {
+    return { code: 'not_found', message: `绑定的任务 ${binding.taskId} 已不存在。` };
+  }
+  return { ...modelTask(task), boundAt: binding.boundAt, sessionId };
+}
+
 async function updateTask(args) {
   const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
   if (taskId.length === 0) return { code: 'invalid_input', message: 'taskId 必填。' };
@@ -355,6 +421,31 @@ const LIST_PARAMETERS = {
   required: [],
 };
 
+const VIEW_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string', description: '任务 id。' },
+  },
+  required: ['taskId'],
+};
+
+const BIND_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string', description: '要把当前会话绑定到的任务 id。重新绑定会覆盖旧绑定。' },
+  },
+  required: ['taskId'],
+};
+
+const CURRENT_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {},
+  required: [],
+};
+
 const UPDATE_PARAMETERS = {
   type: 'object',
   additionalProperties: false,
@@ -429,6 +520,43 @@ export function apply(ctx) {
       output: { schema: TASK_OUTPUT, render },
       run: updateTask,
       presentCall: (args) => present('Update Roam task', 'other', args.taskId),
+    }),
+  );
+
+  ctx.tools.register(
+    tool({
+      name: 'roam_task_view',
+      description: 'Read one DSH Roam task by id, including its current state, version, and the last progress note.',
+      parameters: VIEW_PARAMETERS,
+      output: { schema: TASK_OUTPUT, render },
+      run: viewTask,
+      isConcurrencySafe: () => true,
+      presentCall: (args) => present('View Roam task', 'read', args.taskId),
+    }),
+  );
+
+  ctx.tools.register(
+    tool({
+      name: 'roam_task_bind',
+      description:
+        'Bind the current session to one DSH Roam task, so later turns can recover which task this conversation belongs to without relying on context. Binding again replaces the previous binding for this session and leaves the task state unchanged.',
+      parameters: BIND_PARAMETERS,
+      output: { schema: TASK_OUTPUT, render },
+      run: bindTask,
+      presentCall: (args) => present('Bind session to Roam task', 'other', args.taskId),
+    }),
+  );
+
+  ctx.tools.register(
+    tool({
+      name: 'roam_task_current',
+      description:
+        'Read the DSH Roam task bound to this session. Use it after a restart, a context compaction, or a device switch to resume the right work instead of guessing from conversation memory.',
+      parameters: CURRENT_PARAMETERS,
+      output: { schema: CURRENT_OUTPUT, render },
+      run: currentTask,
+      isConcurrencySafe: () => true,
+      presentCall: () => present('Current Roam task', 'read'),
     }),
   );
 }

@@ -32,8 +32,18 @@ const check = (label, fn) => {
 };
 
 console.log('注册与元数据');
-check('注册三个工具且 inject 声明 tools', () => {
-  assert.deepEqual([...registered.keys()].sort(), ['roam_task_create', 'roam_task_list', 'roam_task_update']);
+check('注册六个工具且 inject 声明 tools', () => {
+  assert.deepEqual(
+    [...registered.keys()].sort(),
+    [
+      'roam_task_bind',
+      'roam_task_create',
+      'roam_task_current',
+      'roam_task_list',
+      'roam_task_update',
+      'roam_task_view',
+    ],
+  );
   assert.deepEqual(mod.inject, ['tools']);
   assert.equal(mod.name, 'dsh-roam');
 });
@@ -167,6 +177,51 @@ reloaded.apply({ tools: { register: (d) => registered2.set(d.name, d) } });
 const again = await registered2.get('roam_task_list').execute({}, {});
 check('重新加载后账本仍在（文件持久化）', () => {
   assert.equal(again.total, 2);
+});
+
+console.log('会话绑定');
+const unbound = await registered2.get('roam_task_current').execute({}, { agent: { session: { id: 'sess_other' } } });
+check('未绑定的会话返回 not_bound', () => {
+  assert.equal(unbound.code, 'not_bound');
+});
+
+const openTask = await call('roam_task_create', { title: '待绑定的任务' });
+const bound = await call('roam_task_bind', { taskId: openTask.taskId });
+check('绑定返回任务本身且状态不变', () => {
+  assert.equal(bound.taskId, openTask.taskId);
+  assert.equal(bound.state, 'QUEUED');
+  assert.equal(bound.version, 1);
+});
+
+const current = await call('roam_task_current', {});
+check('current 返回绑定任务、会话 id 与绑定时间', () => {
+  assert.equal(current.taskId, openTask.taskId);
+  assert.equal(current.sessionId, 'sess_test');
+  assert.equal(typeof current.boundAt, 'string');
+  assert.equal(current.state, 'QUEUED');
+});
+
+const currentOther = await registered2
+  .get('roam_task_current')
+  .execute({}, { agent: { session: { id: 'sess_other2' } } });
+check('绑定是按会话隔离的', () => {
+  assert.equal(currentOther.code, 'not_bound');
+});
+
+const viewed = await call('roam_task_view', { taskId: openTask.taskId });
+check('view 能单独读取任务', () => {
+  assert.equal(viewed.taskId, openTask.taskId);
+  assert.equal(viewed.title, '待绑定的任务');
+});
+
+check('绑定不存在的任务返回 not_found', async () => {
+  const res = await call('roam_task_bind', { taskId: 'task_missing' });
+  assert.equal(res.code, 'not_found');
+});
+
+check('view 空 id 返回 invalid_input', async () => {
+  const res = await call('roam_task_view', { taskId: '   ' });
+  assert.equal(res.code, 'invalid_input');
 });
 
 await rm(home, { recursive: true, force: true });

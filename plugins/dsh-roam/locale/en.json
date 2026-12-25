@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Roam task board",
-    "description": "Keeps a task ledger outside any single session, so work survives context compaction, restarts, and a change of device. Adds three tools: roam_task_create, roam_task_list, and roam_task_update. State changes follow a fixed lifecycle (QUEUED, RUNNING, WAITING, PAUSED, COMPLETED, FAILED, CANCELLED); illegal transitions and unmet preconditions are rejected without changing anything. Tasks are stored as JSON under DSH_HOME/roam-ledger and stay on this machine; nothing is sent to a network service. Turn the plugin off and the tools disappear; existing tasks remain in that file and reappear when it is enabled again."
+    "description": "Keeps a task ledger and per-session task binding outside any single session, so work survives context compaction, restarts, and a change of device. Adds six tools: roam_task_create, roam_task_list, roam_task_view, roam_task_update, roam_task_bind, and roam_task_current. State changes follow a fixed lifecycle (QUEUED, RUNNING, WAITING, PAUSED, COMPLETED, FAILED, CANCELLED); illegal transitions and unmet preconditions are rejected without changing anything. roam_task_bind attaches the current session to one task, and roam_task_current reads that binding back after a restart or on another device. Tasks and bindings are stored as JSON under DSH_HOME/roam-ledger and stay on this machine; nothing is sent to a network service. Turn the plugin off and the tools disappear; existing data remains in that file and reappears when it is enabled again."
   }
 }

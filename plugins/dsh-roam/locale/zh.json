@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Roam 任务板",
-    "description": "把任务账本放在单个会话之外，让工作能跨上下文压缩、进程重启和设备切换继续。提供三个工具：roam_task_create、roam_task_list、roam_task_update。状态流转遵循固定生命周期（QUEUED、RUNNING、WAITING、PAUSED、COMPLETED、FAILED、CANCELLED）；非法转换与未满足的前置条件会被拒绝且不改变任何状态。任务以 JSON 存放在 DSH_HOME/roam-ledger 下，只留在本机，不向任何网络服务发送。关闭插件后工具消失，已有任务仍在该文件中，重新启用即恢复可见。"
+    "description": "把任务账本与会话绑定放在单个会话之外，让工作能跨上下文压缩、进程重启和设备切换继续。提供六个工具：roam_task_create、roam_task_list、roam_task_view、roam_task_update、roam_task_bind、roam_task_current。状态流转遵循固定生命周期（QUEUED、RUNNING、WAITING、PAUSED、COMPLETED、FAILED、CANCELLED）；非法转换与未满足的前置条件会被拒绝且不改变任何状态。roam_task_bind 把当前会话绑定到一个任务，roam_task_current 在重启或换设备后读回它。任务与绑定以 JSON 存放在 DSH_HOME/roam-ledger 下，只留在本机，不向任何网络服务发送。关闭插件后工具消失，数据仍在该文件中，重新启用即恢复。"
   }
 }
