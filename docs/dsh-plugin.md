@@ -1,6 +1,6 @@
 # DSH 侧插件：dsh-roam
 
-> 位置：`plugins/dsh-roam/`　版本：0.2.0　已装入 desktop profile（`include:dsh-roam`，active）
+> 位置：`plugins/dsh-roam/`　版本：0.4.0　已装入 desktop profile（`include:dsh-roam`，active）
 > 相关决策：`docs/adr-001-dsh-as-host.md`（DSH 是 Host 节点，不是控制面）
 
 ## 1. 为什么是"插件 + 服务"两条腿
@@ -15,9 +15,9 @@ Roam 不是一个新的 Agent Runtime（说明书 ADR-01/ADR-02）。它拆成�
 
 所以：**跨端连续性相关的能力做成插件，组织级治理做成服务。** 两者用仓库里的 95 项契约通信，插件侧先走本地账本，S1 再接服务。
 
-## 2. v0.2.0 做了什么（已装、可验证）
+## 2. 工具清单（已装、已实测可用）
 
-六个工具，注册在 DSH 的 tools 服务上：
+七个工具，注册在 DSH 的 tools 服务上：
 
 | 工具 | 语义 |
 |---|---|
@@ -27,6 +27,7 @@ Roam 不是一个新的 Agent Runtime（说明书 ADR-01/ADR-02）。它拆成�
 | `roam_task_update` | 推进状态；非法转换与守卫不满足一律拒绝且不改数据 |
 | `roam_task_bind` | 把当前会话绑定到某任务（按 `sessionId` 存，重绑覆盖） |
 | `roam_task_current` | 读回本会话绑定的任务；重启/压缩/换设备后用它接上原来那件事 |
+| `roam_diagnostics` | 报告插件在本进程的运行状态：HTTP 面是否注册、webServer 的 host/port、自检结果、账本汇总 |
 
 绑定是这一版的重点：**"这个会话在做哪件事"变成可查询的事实**，不再依赖对话记忆——这是跨设备连续性的最小可行底座，也是后续做任务面板与守卫的前置条件。
 
@@ -41,26 +42,35 @@ Roam 不是一个新的 Agent Runtime（说明书 ADR-01/ADR-02）。它拆成�
 
 存储：`$DSH_HOME/roam-ledger/tasks.json`，原子写（tmp + rename）。无网络请求、无遥测、不写 Session 事件。
 
-## 3. 激活与验证（重要更正）
+## 3. 激活与验证（2026-12-27 实测结论）
 
-**安装 ≠ 激活。** 实测（2026-12-25）：`install_bundle` 返回 `application: applied`、`list_plugins` 显示
-`include:dsh-roam` / `enabled: true` / `fiberPhase: active`，但加在模块顶层的启动探针**没有任何输出**——
-说明当前进程根本没有 `import()` 这个模块，`apply()` 也没执行。
+**安装 ≠ 激活，重启才激活。** 这一条已被两次实测钉死：
 
-结论与操作口径：
+| 时间点 | 现象 | 结论 |
+|---|---|---|
+| 安装后未重启 | 模块级探针无输出；诊断文件不存在 | 宿主不 import 新 bundle 的模块 |
+| 重启后（05:59） | `diagnostics.json` 出现，`http.status = registered` | 模块已加载，`apply()` 已执行 |
+| 重启后调用工具 | `roam_task_create` 返回 `task_1KAQ63L4701`，`bind`/`current`/`update` 全通 | **七个工具真实可用** |
 
-| 事实 | 含义 |
-|---|---|
-| `application: applied` | profile 的组合配置已更新，指向新 generation |
-| `fiberPhase: active` | 组合状态里的行是启用的，不代表模块已加载 |
-| 模块探针无输出 | 运行中的宿主进程没有加载新模块 → **必须重启 DSH** 才会生效 |
-| 插件数据目录不存在 | 同理：`apply()` 没跑过，账本与诊断文件都不会出现 |
+已验证可用（2026-12-27 实机）：
 
-因此：**装完要重启 DSH**，然后看两处证据——
-① 新会话的工具表里有 `roam_task_*`；②`%APPDATA%\dsh-desktop\harness\roam-ledger\diagnostics.json` 里
-`http.status` 是 `registered` 还是 `inject-timed-out`（后者说明 `webServer` 服务没有暴露给插件作用域）。
+```
+roam_task_create  → task_1KAQ63L4701 / QUEUED / v1
+roam_task_list    → total 1, counts {QUEUED:1}
+roam_task_bind    → 绑定到本会话 session-2d4ee695…
+roam_task_update  → RUNNING / v2 / lastNote
+roam_task_current → 返回任务 + boundAt + sessionId
+roam_task_update  → COMPLETED / v3
+```
 
-改代码后同样要重启：装进去的是副本，热重载不会换已有 bundle 的模块代。
+**为什么"看起来什么都没发生"**：这七个工具是**给模型用的**，不是界面。DSH 的插件列表里只有一行条目，
+不会在聊天窗口里多出按钮或面板。要"看得见"，必须做一个 Client 插件（Web 槽位渲染），那是另一件事。
+
+**HTTP 面（仍未打通）**：`register()` 返回成功（诊断文件记 `registered`），但
+`http://127.0.0.1:54035/roam/healthz` → 404，`/api/roam/v1/healthz` → 401。
+推断：插件作用域里的 `webServer` 实例与 GUI 监听的 54035 不是同一个（或前者未 listen）。
+0.4.0 起加了自检：加载后 1.5 秒向自己的 `getOrigin()` 发一次请求，把 `port`/`origin`/`selfRequestStatus`
+写进诊断文件，并提供 `roam_diagnostics` 工具直接读——**下次重启即可定位**。
 
 ## 4. 验证到哪一步
 

@@ -591,6 +591,36 @@ async function recordDiagnostic(entry) {
   }
 }
 
+/** 最近一次 HTTP 面自检结果，供 roam_diagnostics 工具读取 */
+let lastHttp = { status: 'not-attempted' };
+
+async function selfCheckHttp(webServer) {
+  const detail = {
+    status: 'registered',
+    pid: process.pid,
+    host: webServer.host,
+    port: webServer.port,
+  };
+  try {
+    const origin = webServer.getOrigin();
+    detail.origin = origin;
+    const response = await fetch(`${origin}/roam/healthz`, { signal: AbortSignal.timeout(2000) });
+    detail.selfRequestStatus = response.status;
+    detail.reachable = response.status === 200;
+    try {
+      const body = await response.json();
+      detail.selfRequestBody = body;
+    } catch {
+      /* 非 JSON 响应不解析 */
+    }
+  } catch (error) {
+    detail.selfRequestError = String(error?.message ?? error);
+    detail.reachable = false;
+  }
+  lastHttp = detail;
+  await recordDiagnostic({ http: detail });
+}
+
 export function apply(ctx) {
   ctx.tools.register(
     tool({
@@ -666,6 +696,55 @@ export function apply(ctx) {
     }),
   );
 
+  ctx.tools.register(
+    tool({
+      name: 'roam_diagnostics',
+      description:
+        'Report how the DSH Roam plugin is running in this process: the HTTP surface state (whether its routes registered, which host and port the webServer object belongs to, and whether a self-request reached them), plus ledger totals. Use it when the plugin seems inactive or when an HTTP endpoint does not answer.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {},
+        required: [],
+      },
+      output: {
+        schema: {
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                pid: { type: 'integer' },
+                http: { type: 'object', additionalProperties: true },
+                ledger: { type: 'object', additionalProperties: true },
+              },
+              required: ['pid', 'http', 'ledger'],
+            },
+            errorSchema(['internal_error']),
+          ],
+        },
+        render,
+      },
+      run: async () => {
+        const ledger = await loadLedger();
+        const tasks = Object.values(ledger.tasks);
+        const states = {};
+        for (const task of tasks) states[task.state] = (states[task.state] ?? 0) + 1;
+        return {
+          pid: process.pid,
+          http: lastHttp,
+          ledger: {
+            tasks: tasks.length,
+            bindings: Object.keys(ledger.bindings).length,
+            states,
+          },
+        };
+      },
+      isConcurrencySafe: () => true,
+      presentCall: () => present('Roam diagnostics', 'read'),
+    }),
+  );
+
   // 只读 HTTP 面：webServer 服务在 headless 部署里可能不存在，因此用可选注入
   const httpState = { phase: 'idle' };
   if (typeof ctx.inject === 'function') {
@@ -696,9 +775,18 @@ export function apply(ctx) {
             };
           }, 'roam.http()');
           httpState.phase = 'registered';
-          void recordDiagnostic({
-            http: { status: 'registered', paths: [HTTP_PREFIX, '/roam/healthz'], service: 'webServer' },
-          });
+          lastHttp = {
+            status: 'registered',
+            pid: process.pid,
+            host: scope.webServer.host,
+            port: scope.webServer.port,
+            paths: [HTTP_PREFIX, '/roam/healthz'],
+          };
+          void recordDiagnostic({ http: lastHttp });
+          const probe = setTimeout(() => {
+            void selfCheckHttp(scope.webServer);
+          }, 1500);
+          probe.unref?.();
         } catch (error) {
           httpState.phase = 'failed';
           void recordDiagnostic({

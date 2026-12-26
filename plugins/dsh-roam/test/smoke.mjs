@@ -47,10 +47,11 @@ const check = (label, fn) => {
 };
 
 console.log('注册与元数据');
-check('注册六个工具且 inject 声明 tools', () => {
+check('注册七个工具且 inject 声明 tools', () => {
   assert.deepEqual(
     [...registered.keys()].sort(),
     [
+      'roam_diagnostics',
       'roam_task_bind',
       'roam_task_create',
       'roam_task_current',
@@ -331,6 +332,16 @@ check('HEAD 返回头部但不带响应体', () => {
   assert.equal(headRequest.status, 200);
   assert.equal(headRequest.body, '');
   assert.ok(Number(headRequest.headers['content-length']) > 0);
+});
+
+console.log('诊断工具');
+const diag = await call('roam_diagnostics', {});
+check('roam_diagnostics 返回 http 状态与账本汇总', () => {
+  assert.equal(typeof diag.pid, 'number');
+  assert.ok(diag.http, 'http 字段缺失');
+  assert.equal(typeof diag.ledger.tasks, 'number');
+  assert.equal(diag.ledger.bindings, 1);
+  assert.equal(diag.ledger.tasks, 3);
 });
 
 await rm(home, { recursive: true, force: true });

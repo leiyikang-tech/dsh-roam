@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-roam",
-  "version": "0.3.5",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "DSH Roam 任务板：跨会话、跨设备存活的任务状态机与工具",
