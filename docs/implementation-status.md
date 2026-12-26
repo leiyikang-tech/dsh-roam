@@ -9,7 +9,7 @@
 | REST 操作 | 85 | **全部注册并实现**（方法/路径/契约标注与 spec 逐条比对） |
 | 内部契约（INTERNAL） | 7 | 端口 + 进程内 Fake 实现；真实绑定等 G2 |
 | SSE 流 | 2 | 已实现（`/sessions/{id}/stream`、`/runtimes/{id}/telemetry/stream`） |
-| WS 流 | 1 | **未实现**（`/terminals/{id}/stream`，需 `@fastify/websocket`） |
+| WS 流 | 1 | **已实现**（零依赖 RFC 6455：101 握手、terminal.opened、ping/pong、close） |
 | 契约包 | 29 | REST 覆盖 25；其余 4 由内部契约与流承担 |
 
 ## 2. 按契约包的实现深度
@@ -46,7 +46,7 @@
 
 | 项 | 阻塞原因 | 替代方案 |
 |---|---|---|
-| WS 终端流 | 未装 `@fastify/websocket` | 先走 SSE 轮询接口，或补依赖 |
+| ~~WS 终端流~~ | 已完成（零依赖实现，5 项测试） | — |
 | BPM 回调签名/重放窗口 | Q-06 协议未定 | 当前只做幂等，不验签——**生产禁用** |
 | ADAS 设备证明 | Q-05 协议未定 | 风险等级基于客户端上报信号 |
 | Vault 租约 | Q-07 协议未定 | 只存 `vault://` 引用，不换取真实凭证 |
@@ -65,7 +65,7 @@ npm run typecheck  0 error
 
 ## 5. 下一步
 
-1. WS 终端流（补 `@fastify/websocket`）。
-2. DSH 插件：`tools/pre-execute` 守卫 —— 有等待中审批的会话禁止执行副作用工具。
+1. ~~WS 终端流~~ 已完成（pps/roam-api/src/ws.ts）。
+2. ~~插件 	ools/pre-execute 守卫~~ 已完成（v0.5.0，重启后生效）。
 3. 插件可见面板：Client 插件渲染当前 Roam 任务（需确认槽位数据通道）。
 4. PostgreSQL 集成测试：`docker compose up` 后跑 `db:migrate` + 同一套 173 项测试。
