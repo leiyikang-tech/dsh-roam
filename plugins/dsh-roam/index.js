@@ -621,7 +621,67 @@ async function selfCheckHttp(webServer) {
   await recordDiagnostic({ http: detail });
 }
 
+/** 有副作用、需要"任务处于等人的决定"时拦住的工具 */
+const GUARDED_TOOLS = new Set(['pwsh', 'bash', 'write', 'edit', 'run_code']);
+
+/**
+ * tools/pre-execute 权限门（契约见 DSH 扩展手册"permission-gate"）：
+ * 本会话绑定的任务处于 WAITING（等人回答/等外部依赖）时，拒绝副作用工具，
+ * 避免"审批还没下来就先动手"。没有绑定任务、或任务不在 WAITING 时一律放行。
+ */
+function installGuard(ctx) {
+  if (typeof ctx?.on !== 'function') {
+    void recordDiagnostic({ guard: { status: 'unsupported', reason: 'ctx.on 不存在' } });
+    return;
+  }
+  try {
+    ctx.on('tools/pre-execute', async (exec, next) => {
+      const decision = await guardDecision(exec);
+      if (decision) return decision;
+      return next();
+    });
+    void recordDiagnostic({ guard: { status: 'registered', tools: [...GUARDED_TOOLS] } });
+  } catch (error) {
+    void recordDiagnostic({ guard: { status: 'failed', error: String(error?.message ?? error) } });
+  }
+}
+
+function sessionIdOf(exec) {
+  const agent = exec?.agent;
+  return (
+    agent?.sessionId ??
+    agent?.session?.id ??
+    agent?.session?.sessionId ??
+    exec?.sessionId ??
+    null
+  );
+}
+
+async function guardDecision(exec) {
+  const name = String(exec?.name ?? '');
+  if (!GUARDED_TOOLS.has(name)) return null;
+
+  const sessionId = sessionIdOf(exec);
+  if (!sessionId) return null;
+
+  const ledger = await loadLedger();
+  const binding = ledger.bindings[sessionId];
+  if (!binding) return null;
+
+  const task = ledger.tasks[binding.taskId];
+  if (!task || task.state !== 'WAITING') return null;
+
+  return {
+    kind: 'deny',
+    reason:
+      `任务「${task.title}」处于 WAITING（等待：${task.waitingOn ?? '未注明'}）。` +
+      '在人的决定落地前不要执行有副作用的操作：先用 roam_task_update 记录进展，' +
+      '或等对方回答后再继续。',
+  };
+}
+
 export function apply(ctx) {
+  installGuard(ctx);
   ctx.tools.register(
     tool({
       name: 'roam_task_create',

@@ -15,7 +15,9 @@ const mod = await import('../index.js');
 
 const registered = new Map();
 const routes = new Map();
+const hooks = new Map();
 const ctx = {
+  on: (event, handler) => hooks.set(event, handler),
   tools: { register: (definition) => registered.set(definition.name, definition) },
   inject: (services, callback) => {
     if (!services.includes('webServer')) return;
@@ -342,6 +344,54 @@ check('roam_diagnostics 返回 http 状态与账本汇总', () => {
   assert.equal(typeof diag.ledger.tasks, 'number');
   assert.equal(diag.ledger.bindings, 1);
   assert.equal(diag.ledger.tasks, 3);
+});
+
+console.log('工具守卫（tools/pre-execute）');
+const guard = hooks.get('tools/pre-execute');
+check('守卫已注册', () => {
+  assert.equal(typeof guard, 'function');
+});
+
+let nextCalls = 0;
+const next = async () => {
+  nextCalls += 1;
+  return { kind: 'allow' };
+};
+
+const guardTask = await call('roam_task_create', { title: '等审批的任务', goal: 'x' });
+await call('roam_task_bind', { taskId: guardTask.taskId });
+await call('roam_task_update', { taskId: guardTask.taskId, action: 'start', note: '开工' });
+await call('roam_task_update', { taskId: guardTask.taskId, action: 'wait', waitingOn: '等安全评审' });
+
+const denied = await guard({ name: 'pwsh', agent: { session: { id: 'sess_test' } } }, next);
+check('WAITING 时副作用工具被拒，并说明在等什么', () => {
+  assert.equal(denied.kind, 'deny');
+  assert.ok(denied.reason.includes('等安全评审'));
+});
+
+const readOnly = await guard({ name: 'roam_task_view', agent: { session: { id: 'sess_test' } } }, next);
+check('只读工具放行', () => {
+  assert.equal(readOnly.kind, 'allow');
+  assert.equal(nextCalls, 1);
+});
+
+const otherSession = await guard({ name: 'write', agent: { sessionId: 'session-other' } }, next);
+check('未绑定任务的会话放行', () => {
+  assert.equal(otherSession.kind, 'allow');
+  assert.equal(nextCalls, 2);
+});
+
+const anonymous = await guard({ name: 'write' }, next);
+check('无会话信息时放行（不误伤）', () => {
+  assert.equal(anonymous.kind, 'allow');
+  assert.equal(nextCalls, 3);
+});
+
+await call('roam_task_update', { taskId: guardTask.taskId, action: 'resume', resolution: '评审通过' });
+const afterResume = await guard({ name: 'write', agent: { session: { id: 'sess_test' } } }, next);
+check('恢复后放行', () => {
+  assert.equal(afterResume.kind, 'allow');
+  assert.equal(nextCalls, 4);
 });
 
 await rm(home, { recursive: true, force: true });

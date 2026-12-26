@@ -4,6 +4,7 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildRuntime, type RuntimeOptions } from './runtime.ts';
+import { attachTerminalStream } from './ws.ts';
 import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
 
 const PREFIX = '/api/roam/v1';
@@ -34,6 +35,9 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   app.decorate('roam', bundle);
 
   app.get('/healthz', async () => ({ status: 'ok', routes: bundle.runtime.routeCount }));
+
+  // WS：远程终端流（契约 API-RM-PTY）
+  app.ready().then(() => attachTerminalStream(app.server, { store: bundle.store }));
 
   // SSE：Session 事件流
   app.get(`${PREFIX}/sessions/:sessionId/stream`, async (req, reply) => {
