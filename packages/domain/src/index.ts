@@ -1,0 +1,1222 @@
+/**
+ * 领域处理器：把 85 项 REST 操作映射到文档存储 + 状态机 + 幂等/租户/审计。
+ * 约定：id 由服务端生成；data 里不保存 tenantId/id/version（存于文档行）；
+ *       状态迁移一律经 packages/state-machines 的 apply()，非法迁移抛 STATE_CONFLICT。
+ */
+import { randomUUID } from 'node:crypto';
+import { RoamError } from '../../kernel/src/index.ts';
+import { MACHINES, apply as applyTransition, type Machine } from '../../state-machines/src/index.ts';
+import type { Document } from '../../store/src/index.ts';
+import type { Handler, HandlerInput, Route } from '../../api-runtime/src/index.ts';
+
+const nowIso = (deps: HandlerInput['deps']): string => deps.clock.now().toISOString();
+const newId = (prefix: string): string => `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
+
+const MANAGED_KEYS = new Set(['id', 'version', 'tenantId', 'createdAt', 'updatedAt', 'tenant_id']);
+
+function cleanBody(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new RoamError('INVALID_ARGUMENT', '请求体必须是 JSON 对象');
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
+    if (MANAGED_KEYS.has(key) || value === undefined) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+function requireString(body: Record<string, unknown>, field: string): string {
+  const value = body[field];
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new RoamError('INVALID_ARGUMENT', `${field} 必填且必须是非空字符串`);
+  }
+  return value.trim();
+}
+
+function param(input: HandlerInput, name: string): string {
+  const value = input.params[name];
+  if (!value) throw new RoamError('INVALID_ARGUMENT', `缺少路径参数 ${name}`);
+  return value;
+}
+
+function present(doc: Document): Record<string, unknown> {
+  return { id: doc.id, ...doc.data, version: doc.version, createdAt: doc.createdAt, updatedAt: doc.updatedAt };
+}
+
+async function load(input: HandlerInput, collection: string, id: string): Promise<Document> {
+  const doc = await input.deps.store.get(input.ctx.tenantId, collection, id);
+  if (!doc) throw new RoamError('RESOURCE_NOT_FOUND', `${collection} ${id} 不存在`);
+  return doc;
+}
+
+interface CreateOptions {
+  prefix: string;
+  collection: string;
+  required?: string[];
+  defaults?: Record<string, unknown>;
+  status?: number;
+  decorate?: (body: Record<string, unknown>, input: HandlerInput) => Record<string, unknown>;
+}
+
+function createHandler(options: CreateOptions): Handler {
+  return async (input) => {
+    const body = cleanBody(input.body);
+    for (const field of options.required ?? []) requireString(body, field);
+    const id = newId(options.prefix);
+    const data = {
+      ...options.defaults,
+      ...body,
+      ...(options.decorate ? options.decorate(body, input) : {}),
+      createdBy: input.ctx.principalId,
+    };
+    const doc = await input.deps.store.put({
+      id,
+      tenantId: input.ctx.tenantId,
+      collection: options.collection,
+      data,
+    });
+    return { status: options.status ?? 201, data: present(doc) };
+  };
+}
+
+function getHandler(collection: string, idParam = 'id'): Handler {
+  return async (input) => present(await load(input, collection, param(input, idParam)));
+}
+
+function listHandler(collection: string, options: { filterKeys?: string[] } = {}): Handler {
+  return async (input) => {
+    const filter: Record<string, unknown> = {};
+    for (const key of options.filterKeys ?? []) {
+      const value = input.query[key];
+      if (value !== undefined) filter[key] = value;
+    }
+    const result = await input.deps.store.list(input.ctx.tenantId, collection, {
+      limit: Number(input.query.limit ?? undefined) || undefined,
+      cursor: input.query.cursor ?? undefined,
+      filter,
+    });
+    return {
+      data: {
+        items: result.items.map(present),
+        nextCursor: result.nextCursor ?? null,
+        hasMore: Boolean(result.nextCursor),
+      },
+    };
+  };
+}
+
+function patchHandler(collection: string, idParam = 'id'): Handler {
+  return async (input) => {
+    const id = param(input, idParam);
+    const current = await load(input, collection, id);
+    const body = cleanBody(input.body);
+    const expected = Number(input.body?.expectedVersion ?? input.query.expectedVersion ?? NaN);
+    const doc = await input.deps.store.put({
+      id,
+      tenantId: input.ctx.tenantId,
+      collection,
+      data: { ...current.data, ...body },
+      ...(Number.isFinite(expected) ? { expectedVersion: expected } : {}),
+    });
+    return { data: present(doc) };
+  };
+}
+
+function deleteHandler(collection: string, idParam = 'id'): Handler {
+  return async (input) => {
+    const id = param(input, idParam);
+    await load(input, collection, id);
+    await input.deps.store.delete(input.ctx.tenantId, collection, id);
+    return { status: 200, data: { id, deleted: true } };
+  };
+}
+
+function transitionHandler<S extends string>(
+  collection: string,
+  machine: Machine<S>,
+  idParam = 'id',
+): Handler {
+  return async (input) => {
+    const id = param(input, idParam);
+    const current = await load(input, collection, id);
+    const to = String(input.body?.to ?? '');
+    if (!to) throw new RoamError('INVALID_ARGUMENT', 'to 必填');
+    const from = String(current.data.state ?? machine.initial[0]) as S;
+    const satisfied = new Set<string>(
+      Array.isArray(input.body?.satisfiedGuards) ? input.body.satisfiedGuards.map(String) : [],
+    );
+    const result = applyTransition(machine, from, to as S, {
+      checkGuard: (guard) => satisfied.has(guard),
+    });
+    if (!result.ok) {
+      const code =
+        result.code === 'GUARD_REJECTED'
+          ? 'POLICY_DENIED'
+          : result.code === 'UNKNOWN_STATE'
+            ? 'INVALID_ARGUMENT'
+            : 'STATE_CONFLICT';
+      throw new RoamError(code, result.reason, { from, to, failure: result.code });
+    }
+    if (result.idempotent) return { data: present(current) };
+    const doc = await input.deps.store.put({
+      id,
+      tenantId: input.ctx.tenantId,
+      collection,
+      data: { ...current.data, state: result.state, updatedBy: input.ctx.principalId },
+    });
+    return { data: present(doc) };
+  };
+}
+
+export interface DomainContext {
+  clock: HandlerInput['deps']['clock'];
+}
+
+// ---------------------------------------------------------------- 各契约包实现
+
+const workspaceId = 'workspaceId';
+
+const workspaceTemplates = { collection: 'workspace_template', prefix: 'tpl' };
+const policies = { collection: 'policy', prefix: 'pol' };
+const hosts = { collection: 'host', prefix: 'host' };
+const sessions = { collection: 'session_projection', prefix: 'sess' };
+const tasks = { collection: 'task', prefix: 'task' };
+const interactions = { collection: 'interaction', prefix: 'intr' };
+const media = { collection: 'media', prefix: 'med' };
+const subscriptions = { collection: 'notification_subscription', prefix: 'sub' };
+const reminders = { collection: 'notification_reminder', prefix: 'rem' };
+const leases = { collection: 'credential_lease', prefix: 'lease' };
+const devices = { collection: 'device', prefix: 'dev' };
+const grants = { collection: 'acl_grant', prefix: 'grant' };
+const bindings = { collection: 'resource_binding', prefix: 'bind' };
+const uiSchemas = { collection: 'widget_schema', prefix: 'wid' };
+const usages = { collection: 'resource_usage', prefix: 'use' };
+const telemetry = { collection: 'runtime_telemetry', prefix: 'tel' };
+const sideEffects = { collection: 'side_effect', prefix: 'sfx' };
+const attempts = { collection: 'task_attempt', prefix: 'att' };
+const fileTransfers = { collection: 'host_file_transfer', prefix: 'xfer' };
+const terminals = { collection: 'terminal', prefix: 'term' };
+const cloneJobs = { collection: 'workspace_clone_job', prefix: 'clone' };
+const exportJobs = { collection: 'workspace_export_job', prefix: 'exp' };
+const importJobs = { collection: 'workspace_import_job', prefix: 'imp' };
+
+/** 计算 workspace 子树，用 parentId 关系；环路检测 */
+async function hierarchyOf(input: HandlerInput, rootId: string): Promise<{ id: string; name: string; children: unknown[] }> {
+  const { store } = input.deps;
+  const root = await load(input, 'workspace', rootId);
+  const build = async (doc: Document, depth: number): Promise<Record<string, unknown>> => {
+    if (depth > 16) throw new RoamError('WORKSPACE_CYCLE_DETECTED', '层级过深或存在环');
+    const children = await store.list(input.ctx.tenantId, 'workspace', { limit: 200, filter: { parentId: doc.id } });
+    return {
+      id: doc.id,
+      name: doc.data.name ?? null,
+      state: doc.data.state ?? 'ACTIVE',
+      children: await Promise.all(children.items.map((child) => build(child, depth + 1))),
+    };
+  };
+  return (await build(root, 0)) as { id: string; name: string; children: unknown[] };
+}
+
+function jobHandler(collection: string, idParam = 'jobId'): Handler {
+  return async (input) => present(await load(input, collection, param(input, idParam)));
+}
+
+function createJobHandler(collection: string, prefix: string, kind: string, status = 202): Handler {
+  return async (input) => {
+    const body = cleanBody(input.body);
+    const doc = await input.deps.store.put({
+      id: newId(prefix),
+      tenantId: input.ctx.tenantId,
+      collection,
+      data: {
+        ...body,
+        kind,
+        state: 'QUEUED',
+        requestedBy: input.ctx.principalId,
+        requestedAt: nowIso(input.deps),
+      },
+    });
+    return { status, data: present(doc) };
+  };
+}
+
+/** 交互响应：八步校验中的 1/2/3/4/5/7/8（策略在线判定由 Policy Adapter 承担，见 TODO） */
+const respondToInteraction: Handler = async (input) => {
+  const requestId = param(input, 'requestId');
+  const doc = await load(input, interactions.collection, requestId);
+  const body = input.body as Record<string, any>;
+
+  const assignees: string[] = Array.isArray(doc.data.assigneePrincipalIds)
+    ? (doc.data.assigneePrincipalIds as string[])
+    : [];
+  if (assignees.length > 0 && !assignees.includes(input.ctx.principalId)) {
+    throw new RoamError('PERMISSION_DENIED', '当前 Principal 不是该请求的被指派处理人');
+  }
+  if (doc.data.state !== 'PENDING') {
+    throw new RoamError('STATE_CONFLICT', `请求状态为 ${String(doc.data.state)}，不可再次响应`);
+  }
+  if (doc.data.expiresAt && Date.parse(String(doc.data.expiresAt)) <= input.deps.clock.nowMs()) {
+    await input.deps.store.put({
+      id: requestId,
+      tenantId: input.ctx.tenantId,
+      collection: interactions.collection,
+      data: { ...doc.data, state: 'EXPIRED' },
+    });
+    throw new RoamError('REQUEST_EXPIRED', '交互请求已过期');
+  }
+  if (body.requestVersion !== undefined && body.requestVersion !== doc.data.requestVersion) {
+    throw new RoamError('STATE_CONFLICT', '请求版本已变化', { expectedVersion: doc.data.requestVersion });
+  }
+  if (
+    body.targetOperationDigest !== undefined &&
+    doc.data.targetOperationDigest !== undefined &&
+    body.targetOperationDigest !== doc.data.targetOperationDigest
+  ) {
+    throw new RoamError('STATE_CONFLICT', '目标操作摘要与当前待执行操作不一致，授权失效');
+  }
+  const nonce = typeof body.nonce === 'string' ? body.nonce : '';
+  if (nonce.length === 0) throw new RoamError('INVALID_ARGUMENT', 'nonce 必填');
+  const used: string[] = Array.isArray(doc.data.usedNonces) ? (doc.data.usedNonces as string[]) : [];
+  if (used.includes(nonce)) throw new RoamError('STATE_CONFLICT', 'nonce 已被使用，拒绝重放');
+
+  const decision = String(body.decision ?? '').toUpperCase();
+  const nextState = decision === 'APPROVE' ? 'APPROVED' : decision === 'REJECT' ? 'REJECTED' : 'PENDING';
+  const decisionId = newId('dec');
+  const updated = await input.deps.store.put({
+    id: requestId,
+    tenantId: input.ctx.tenantId,
+    collection: interactions.collection,
+    data: {
+      ...doc.data,
+      state: nextState,
+      decidedBy: input.ctx.principalId,
+      decisionId,
+      usedNonces: [...used, nonce],
+      decidedAt: nowIso(input.deps),
+    },
+  });
+  return {
+    data: {
+      ...present(updated),
+      decisionId,
+      effectiveAuthorizationRef: nextState === 'APPROVED' ? `authz_${decisionId}` : null,
+    },
+  };
+};
+
+const authorizeInteractionOperation: Handler = async (input) => {
+  const requestId = param(input, 'requestId');
+  const doc = await load(input, interactions.collection, requestId);
+  if (doc.data.state !== 'APPROVED') {
+    throw new RoamError('POLICY_DENIED', '交互未处于已批准状态，不能授权操作');
+  }
+  const digest = String((input.body as Record<string, unknown>)?.targetOperationDigest ?? '');
+  if (digest && digest !== doc.data.targetOperationDigest) {
+    throw new RoamError('POLICY_DENIED', '操作摘要不匹配，授权不适用');
+  }
+  return { data: { authorized: true, authorizationRef: `authz_${String(doc.data.decisionId ?? '')}` } };
+};
+
+/** 会话事件补拉：DSH 为唯一事实源，这里读的是投影 */
+const getSessionEvents: Handler = async (input) => {
+  const sessionId = param(input, 'sessionId');
+  const session = await load(input, sessions.collection, sessionId);
+  const afterSeq = Number(input.query.afterSeq ?? 0);
+  const limit = Math.min(Number(input.query.limit ?? 200), 200);
+  if (!Number.isFinite(afterSeq) || afterSeq < 0) {
+    throw new RoamError('INVALID_ARGUMENT', 'afterSeq 必须是非负整数');
+  }
+  const oldest = Number(session.data.oldestAvailableSeq ?? 1);
+  if (afterSeq < oldest - 1) {
+    throw new RoamError('CURSOR_EXPIRED', '游标早于事件保留窗口，需要全量重同步', { oldestAvailableSeq: oldest });
+  }
+  const events = Array.isArray(session.data.events) ? (session.data.events as any[]) : [];
+  const page = events.filter((e) => Number(e.seq) > afterSeq).slice(0, limit);
+  const nextAfterSeq = page.length > 0 ? Number(page[page.length - 1].seq) : afterSeq;
+  return {
+    data: {
+      sessionId,
+      events: page,
+      nextAfterSeq,
+      hasMore: events.some((e) => Number(e.seq) > nextAfterSeq),
+    },
+  };
+};
+
+const submitSessionInput: Handler = async (input) => {
+  const sessionId = param(input, 'sessionId');
+  const session = await load(input, sessions.collection, sessionId);
+  const body = input.body as Record<string, any>;
+  if (typeof body.inputId !== 'string' || body.inputId.length === 0) {
+    throw new RoamError('INVALID_ARGUMENT', 'inputId 必填');
+  }
+  if (typeof body.clientSequence !== 'number') {
+    throw new RoamError('INVALID_ARGUMENT', 'clientSequence 必须是整数');
+  }
+  const projectionVersion = Number(session.data.sessionVersion ?? 0);
+  if (typeof body.expectedSessionVersion === 'number' && body.expectedSessionVersion !== projectionVersion) {
+    throw new RoamError('STATE_CONFLICT', 'Session 版本已变化，请重新读取后再提交', {
+      expectedVersion: body.expectedSessionVersion,
+      actualVersion: projectionVersion,
+    });
+  }
+  const result = input.deps.arbiter.submit({
+    sessionId,
+    inputId: body.inputId,
+    deviceId: input.ctx.deviceId || 'unknown',
+    principalId: input.ctx.principalId,
+    clientSequence: body.clientSequence,
+    payloadDigest: `sha256:${Buffer.from(JSON.stringify(body.content ?? {})).toString('hex').slice(0, 64)}`,
+  });
+  if (result.kind === 'version_conflict') {
+    throw new RoamError('STATE_CONFLICT', 'Session 版本已变化，请重新读取后再提交', {
+      expectedVersion: result.expected,
+      actualVersion: result.actual,
+    });
+  }
+  if (result.kind === 'busy') {
+    throw new RoamError('QUOTA_EXCEEDED', '会话输入正在串行处理，请退避重试', {
+      retryAfterMs: result.retryAfterMs,
+    });
+  }
+  return {
+    status: result.kind === 'accepted' ? 202 : 200,
+    data: {
+      inputId: result.record.inputId,
+      arbSeq: result.record.arbSeq,
+      status: result.record.status,
+      acceptedAt: result.record.receivedAt,
+    },
+  };
+};
+
+const retryTask: Handler = async (input) => {
+  const taskId = param(input, 'taskId');
+  const task = await load(input, tasks.collection, taskId);
+  const body = input.body as Record<string, unknown>;
+  if (task.data.state !== 'FAILED') {
+    throw new RoamError('STATE_CONFLICT', `只有 FAILED 任务可重试，当前 ${String(task.data.state)}`);
+  }
+  if (body.retryAllowlisted !== true || body.sideEffectsReconciled !== true) {
+    throw new RoamError('POLICY_DENIED', '重试需要 retryAllowlisted=true 且 sideEffectsReconciled=true');
+  }
+  const attemptNo = Number(task.data.attempts ?? 0) + 1;
+  await input.deps.store.put({
+    id: newId('att'),
+    tenantId: input.ctx.tenantId,
+    collection: attempts.collection,
+    data: { taskId, attemptNo, state: 'ACTIVE', startedAt: nowIso(input.deps) },
+  });
+  const updated = await input.deps.store.put({
+    id: taskId,
+    tenantId: input.ctx.tenantId,
+    collection: tasks.collection,
+    data: { ...task.data, state: 'QUEUED', attempts: attemptNo },
+  });
+  return { data: present(updated) };
+};
+
+const recordSideEffectIntent: Handler = async (input) => {
+  const taskId = param(input, 'taskId');
+  await load(input, tasks.collection, taskId);
+  const body = cleanBody(input.body);
+  requireString(body, 'operation');
+  const doc = await input.deps.store.put({
+    id: newId(sideEffects.prefix),
+    tenantId: input.ctx.tenantId,
+    collection: sideEffects.collection,
+    data: { ...body, taskId, state: 'INTENT', recordedAt: nowIso(input.deps) },
+  });
+  return { status: 201, data: present(doc) };
+};
+
+const reconcileSideEffect: Handler = async (input) => {
+  const sideEffectId = param(input, 'sideEffectId');
+  const doc = await load(input, sideEffects.collection, sideEffectId);
+  const verdict = String((input.body as Record<string, unknown>)?.verdict ?? '').toUpperCase();
+  if (!['COMMITTED', 'NOT_STARTED', 'UNKNOWN'].includes(verdict)) {
+    throw new RoamError('INVALID_ARGUMENT', 'verdict 必须是 COMMITTED / NOT_STARTED / UNKNOWN');
+  }
+  const updated = await input.deps.store.put({
+    id: sideEffectId,
+    tenantId: input.ctx.tenantId,
+    collection: sideEffects.collection,
+    data: { ...doc.data, state: verdict, reconciledAt: nowIso(input.deps) },
+  });
+  return { data: present(updated) };
+};
+
+const evaluateDeviceRisk: Handler = async (input) => {
+  const deviceId = param(input, 'deviceId');
+  const doc = await load(input, devices.collection, deviceId);
+  const signals = (input.body as Record<string, any>)?.signals ?? {};
+  // 规则引擎骨架：命中任一高危信号即 HIGH；否则按已证明状态给分
+  const highRisk = ['jailbroken', 'rooted', 'emulator', 'unknownAttestation'].filter((k) => signals[k] === true);
+  const riskLevel = highRisk.length > 0 ? 'HIGH' : doc.data.attestedAt ? 'LOW' : 'MEDIUM';
+  const updated = await input.deps.store.put({
+    id: deviceId,
+    tenantId: input.ctx.tenantId,
+    collection: devices.collection,
+    data: { ...doc.data, riskLevel, riskSignals: highRisk, evaluatedAt: nowIso(input.deps) },
+  });
+  return { data: { deviceId, riskLevel, signals: highRisk, evaluatedAt: updated.data.evaluatedAt } };
+};
+
+const issueCredentialLease: Handler = async (input) => {
+  const body = cleanBody(input.body);
+  const audience = requireString(body, 'audience');
+  const ttlSeconds = Number(body.ttlSeconds ?? 900);
+  if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0 || ttlSeconds > 86400) {
+    throw new RoamError('INVALID_ARGUMENT', 'ttlSeconds 必须在 1..86400');
+  }
+  const issuedAt = input.deps.clock.nowMs();
+  const doc = await input.deps.store.put({
+    id: newId(leases.prefix),
+    tenantId: input.ctx.tenantId,
+    collection: leases.collection,
+    data: {
+      ...body,
+      audience,
+      state: 'ISSUED',
+      issuedAt: new Date(issuedAt).toISOString(),
+      expiresAt: new Date(issuedAt + ttlSeconds * 1000).toISOString(),
+      // 秘密永不落库：只保存引用
+      credentialRef: body.credentialRef ?? `vault://${audience}/${newId('cred')}`,
+    },
+  });
+  return { status: 201, data: present(doc) };
+};
+
+const receiveBpmCallback: Handler = async (input) => {
+  const body = cleanBody(input.body);
+  const approvalId = requireString(body, 'approvalId');
+  const verdict = String(body.verdict ?? '').toUpperCase();
+  if (!['APPROVED', 'REJECTED', 'CANCELLED'].includes(verdict)) {
+    throw new RoamError('INVALID_ARGUMENT', 'verdict 必须是 APPROVED / REJECTED / CANCELLED');
+  }
+  const id = `bpm_${approvalId}`;
+  const existing = await input.deps.store.get(input.ctx.tenantId, 'bpm_approval', id);
+  if (existing && existing.data.verdict === verdict) {
+    return { data: present(existing) };
+  }
+  const doc = await input.deps.store.put({
+    id,
+    tenantId: input.ctx.tenantId,
+    collection: 'bpm_approval',
+    data: { ...existing?.data, ...body, approvalId, verdict, receivedAt: nowIso(input.deps) },
+  });
+  return { data: present(doc) };
+};
+
+const putWorkspaceLayout: Handler = async (input) => {
+  const workspaceIdValue = param(input, workspaceId);
+  const layoutId = param(input, 'layoutId');
+  const id = `${workspaceIdValue}:${layoutId}`;
+  const doc = await input.deps.store.put({
+    id,
+    tenantId: input.ctx.tenantId,
+    collection: 'workspace_layout',
+    data: { ...cleanBody(input.body), workspaceId: workspaceIdValue, layoutId },
+  });
+  return { data: present(doc) };
+};
+
+const getWorkspaceLayout: Handler = async (input) => {
+  const id = `${param(input, workspaceId)}:${param(input, 'layoutId')}`;
+  return { data: present(await load(input, 'workspace_layout', id)) };
+};
+
+const moveWorkspace: Handler = async (input) => {
+  const workspaceIdValue = param(input, workspaceId);
+  const doc = await load(input, 'workspace', workspaceIdValue);
+  const parentId = (input.body as Record<string, unknown>)?.parentId ?? null;
+  if (parentId === workspaceIdValue) throw new RoamError('WORKSPACE_CYCLE_DETECTED', '不能把工作区挂到自己下面');
+  // 环检测：向上追溯新父节点，若遇到自己则拒绝
+  let cursor: string | null = typeof parentId === 'string' ? parentId : null;
+  const seen = new Set<string>();
+  while (cursor) {
+    if (cursor === workspaceIdValue) throw new RoamError('WORKSPACE_CYCLE_DETECTED', '移动会形成环');
+    if (seen.has(cursor)) break;
+    seen.add(cursor);
+    const parent = await input.deps.store.get(input.ctx.tenantId, 'workspace', cursor);
+    cursor = parent && typeof parent.data.parentId === 'string' ? parent.data.parentId : null;
+  }
+  const updated = await input.deps.store.put({
+    id: workspaceIdValue,
+    tenantId: input.ctx.tenantId,
+    collection: 'workspace',
+    data: { ...doc.data, parentId },
+  });
+  return { data: present(updated) };
+};
+
+const applyWorkspaceTemplate: Handler = async (input) => {
+  const templateId = param(input, 'templateId');
+  const template = await load(input, workspaceTemplates.collection, templateId);
+  const body = input.body as Record<string, any>;
+  const workspaceName = typeof body.name === 'string' && body.name.trim().length > 0 ? body.name.trim() : 'Untitled workspace';
+  const workspace = await input.deps.store.put({
+    id: newId('ws'),
+    tenantId: input.ctx.tenantId,
+    collection: 'workspace',
+    data: {
+      name: workspaceName,
+      state: 'ACTIVE',
+      templateId,
+      parentId: body.parentId ?? null,
+      appliedFrom: present(template),
+      createdBy: input.ctx.principalId,
+    },
+  });
+  return { status: 201, data: present(workspace) };
+};
+
+const archiveWorkspace: Handler = async (input) => {
+  const id = param(input, workspaceId);
+  const doc = await load(input, 'workspace', id);
+  const result = applyTransition(MACHINES.Workspace, String(doc.data.state ?? 'ACTIVE') as any, 'ARCHIVING' as any, {
+    checkGuard: () => true,
+  });
+  if (!result.ok) throw new RoamError('STATE_CONFLICT', result.reason, { failure: result.code });
+  const updated = await input.deps.store.put({
+    id,
+    tenantId: input.ctx.tenantId,
+    collection: 'workspace',
+    data: { ...doc.data, state: result.state },
+  });
+  return { data: present(updated) };
+};
+
+const restoreWorkspace: Handler = async (input) => {
+  const id = param(input, workspaceId);
+  const doc = await load(input, 'workspace', id);
+  const result = applyTransition(MACHINES.Workspace, String(doc.data.state ?? 'ACTIVE') as any, 'RESTORING' as any, {
+    checkGuard: () => true,
+  });
+  if (!result.ok) throw new RoamError('STATE_CONFLICT', result.reason, { failure: result.code });
+  const updated = await input.deps.store.put({
+    id,
+    tenantId: input.ctx.tenantId,
+    collection: 'workspace',
+    data: { ...doc.data, state: result.state },
+  });
+  return { data: present(updated) };
+};
+
+const getWorkspaceLifecycle: Handler = async (input) => {
+  const doc = await load(input, 'workspace', param(input, workspaceId));
+  return { data: { id: doc.id, state: doc.data.state ?? 'ACTIVE', archivedAt: doc.data.archivedAt ?? null, version: doc.version } };
+};
+
+const getWorkspaceHierarchy: Handler = async (input) => ({
+  data: await hierarchyOf(input, param(input, workspaceId)),
+});
+
+const getSessionUiState: Handler = async (input) => {
+  const sessionId = param(input, 'sessionId');
+  const doc = await input.deps.store.get(input.ctx.tenantId, 'session_ui_state', sessionId);
+  return { data: doc ? present(doc) : { sessionId, layout: null, version: 0 } };
+};
+
+const patchSessionUiState: Handler = async (input) => {
+  const sessionId = param(input, 'sessionId');
+  const existing = await input.deps.store.get(input.ctx.tenantId, 'session_ui_state', sessionId);
+  const doc = await input.deps.store.put({
+    id: sessionId,
+    tenantId: input.ctx.tenantId,
+    collection: 'session_ui_state',
+    data: { ...(existing?.data ?? {}), ...cleanBody(input.body), sessionId },
+  });
+  return { data: present(doc) };
+};
+
+const publishWidgetSchema: Handler = async (input) => {
+  const schemaId = param(input, 'schemaId');
+  const doc = await load(input, uiSchemas.collection, schemaId);
+  const updated = await input.deps.store.put({
+    id: schemaId,
+    tenantId: input.ctx.tenantId,
+    collection: uiSchemas.collection,
+    data: { ...doc.data, published: true, publishedAt: nowIso(input.deps) },
+  });
+  return { data: present(updated) };
+};
+
+const publishPolicy: Handler = async (input) => {
+  const policyId = param(input, 'policyId');
+  const doc = await load(input, policies.collection, policyId);
+  const updated = await input.deps.store.put({
+    id: policyId,
+    tenantId: input.ctx.tenantId,
+    collection: policies.collection,
+    data: { ...doc.data, published: true, publishedAt: nowIso(input.deps) },
+  });
+  return { data: present(updated) };
+};
+
+const rollbackPolicy: Handler = async (input) => {
+  const policyId = param(input, 'policyId');
+  const doc = await load(input, policies.collection, policyId);
+  const versions = Array.isArray(doc.data.versions) ? (doc.data.versions as any[]) : [];
+  const target = Number((input.body as Record<string, any>)?.toVersion ?? versions.length - 1);
+  if (!versions[target]) throw new RoamError('RESOURCE_NOT_FOUND', `策略版本 ${target} 不存在`);
+  const updated = await input.deps.store.put({
+    id: policyId,
+    tenantId: input.ctx.tenantId,
+    collection: policies.collection,
+    data: { ...doc.data, activeVersion: target, rolledBackAt: nowIso(input.deps) },
+  });
+  return { data: present(updated) };
+};
+
+const simulatePolicy: Handler = async (input) => {
+  const policyId = param(input, 'policyId');
+  await load(input, policies.collection, policyId);
+  const body = input.body as Record<string, any>;
+  // 规则求值骨架：默认 allow，明确命中 deny 规则则拒
+  const rules: any[] = Array.isArray(body.rules) ? body.rules : [];
+  const request = body.request ?? {};
+  const denied = rules.find((rule) => rule?.effect === 'deny' && rule?.action === request.action);
+  return {
+    data: {
+      policyId,
+      decision: denied ? 'DENY' : 'ALLOW',
+      matchedRule: denied ?? null,
+      evaluatedAt: nowIso(input.deps),
+    },
+  };
+};
+
+const validatePolicy: Handler = async (input) => {
+  const policyId = param(input, 'policyId');
+  const doc = await load(input, policies.collection, policyId);
+  const rules = Array.isArray(doc.data.rules) ? (doc.data.rules as any[]) : [];
+  const errors = rules
+    .map((rule, index) => (!rule?.action || !rule?.effect ? { index, message: '规则缺少 action 或 effect' } : null))
+    .filter(Boolean);
+  return { data: { policyId, valid: errors.length === 0, errors } };
+};
+
+const queryResourceUsage: Handler = async (input) => {
+  const filter: Record<string, unknown> = {};
+  for (const key of ['resourceId', 'workspaceId', 'period']) {
+    if (input.query[key] !== undefined) filter[key] = input.query[key];
+  }
+  const result = await input.deps.store.list(input.ctx.tenantId, usages.collection, {
+    limit: Number(input.query.limit ?? undefined) || undefined,
+    cursor: input.query.cursor ?? undefined,
+    filter,
+  });
+  return { data: { items: result.items.map(present), nextCursor: result.nextCursor ?? null } };
+};
+
+const queryRuntimeTelemetry: Handler = async (input) => {
+  const runtimeId = param(input, 'runtimeId');
+  const result = await input.deps.store.list(input.ctx.tenantId, telemetry.collection, {
+    limit: Number(input.query.limit ?? 50) || 50,
+    filter: { runtimeId },
+    orderBy: 'createdAt',
+    direction: 'desc',
+  });
+  return { data: { runtimeId, samples: result.items.map(present) } };
+};
+
+const listHostFiles: Handler = async (input) => {
+  const hostId = param(input, 'hostId');
+  const host = await load(input, hosts.collection, hostId);
+  const entries = Array.isArray(host.data.files) ? (host.data.files as any[]) : [];
+  const path = String(input.query.path ?? '/');
+  return { data: { hostId, path, entries: entries.filter((e) => String(e.parent ?? '/') === path) } };
+};
+
+const downloadHostFile: Handler = async (input) => {
+  const hostId = param(input, 'hostId');
+  const fileId = param(input, 'fileId');
+  const host = await load(input, hosts.collection, hostId);
+  const files = Array.isArray(host.data.files) ? (host.data.files as any[]) : [];
+  const file = files.find((f) => String(f.id) === fileId);
+  if (!file) throw new RoamError('RESOURCE_NOT_FOUND', `文件 ${fileId} 不存在于主机 ${hostId}`);
+  return {
+    status: 302,
+    data: { fileId, downloadUrl: file.url ?? `roam://hosts/${hostId}/files/${fileId}`, expiresInSeconds: 300 },
+    headers: { location: file.url ?? `/hosts/${hostId}/files/${fileId}/blob` },
+  };
+};
+
+const createRemoteTerminal: Handler = async (input) => {
+  const hostId = param(input, 'hostId');
+  const host = await load(input, hosts.collection, hostId);
+  if (host.data.state === 'OFFLINE' || host.data.state === 'DISABLED') {
+    throw new RoamError('POLICY_DENIED', `主机 ${hostId} 状态为 ${String(host.data.state)}，不能开终端`);
+  }
+  const doc = await input.deps.store.put({
+    id: newId(terminals.prefix),
+    tenantId: input.ctx.tenantId,
+    collection: terminals.collection,
+    data: {
+      hostId,
+      state: 'OPEN',
+      shell: (input.body as Record<string, unknown>)?.shell ?? 'default',
+      cols: (input.body as Record<string, unknown>)?.cols ?? 120,
+      rows: (input.body as Record<string, unknown>)?.rows ?? 30,
+      openedBy: input.ctx.principalId,
+    },
+  });
+  return { status: 201, data: present(doc) };
+};
+
+const closeRemoteTerminal: Handler = async (input) => {
+  const terminalId = param(input, 'terminalId');
+  const doc = await load(input, terminals.collection, terminalId);
+  const updated = await input.deps.store.put({
+    id: terminalId,
+    tenantId: input.ctx.tenantId,
+    collection: terminals.collection,
+    data: { ...doc.data, state: 'CLOSED', closedAt: nowIso(input.deps) },
+  });
+  return { data: present(updated) };
+};
+
+const createWorkspaceExport: Handler = createJobHandler(exportJobs.collection, exportJobs.prefix, 'EXPORT');
+const createWorkspaceImport: Handler = createJobHandler(importJobs.collection, importJobs.prefix, 'IMPORT');
+const cloneWorkspace: Handler = createJobHandler(cloneJobs.collection, cloneJobs.prefix, 'CLONE');
+
+const publishResourceTypeSchemaVersion: Handler = async (input) => {
+  const schemaId = param(input, 'schemaId');
+  const doc = await load(input, 'resource_type_schema', schemaId);
+  const versions = Array.isArray(doc.data.versions) ? (doc.data.versions as any[]) : [];
+  const version = `v${versions.length + 1}`;
+  const entry = { version, schema: cleanBody(input.body), publishedAt: nowIso(input.deps) };
+  const updated = await input.deps.store.put({
+    id: schemaId,
+    tenantId: input.ctx.tenantId,
+    collection: 'resource_type_schema',
+    data: { ...doc.data, versions: [...versions, entry], latestVersion: version },
+  });
+  return { status: 201, data: { ...present(updated), publishedVersion: version } };
+};
+
+const getResourceTypeSchemaVersion: Handler = async (input) => {
+  const doc = await load(input, 'resource_type_schema', param(input, 'schemaId'));
+  const versions = Array.isArray(doc.data.versions) ? (doc.data.versions as any[]) : [];
+  const found = versions.find((v) => String(v.version) === param(input, 'schemaVersion'));
+  if (!found) throw new RoamError('RESOURCE_NOT_FOUND', '该 schema 版本不存在');
+  return { data: found };
+};
+
+// ---------------------------------------------------------------- 路由表
+
+const scope = (domain: string, action: 'read' | 'write'): string[] => [`${domain}.${action}`];
+
+export interface RouteSpec {
+  operationId: string;
+  method: string;
+  path: string;
+  contract: string;
+  scopes: string[];
+  handler: Handler;
+  public?: boolean;
+}
+
+export function domainRoutes(): RouteSpec[] {
+  const r = (operationId: string, method: string, path: string, contract: string, scopes: string[], handler: Handler): RouteSpec => ({
+    operationId,
+    method,
+    path,
+    contract,
+    scopes,
+    handler,
+  });
+
+  return [
+    // API-WS-TEMPLATE
+    r('createWorkspaceTemplate', 'POST', '/workspace-templates', 'API-WS-TEMPLATE', scope('workspace', 'write'),
+      createHandler({ ...workspaceTemplates, required: ['name'], defaults: { state: 'DRAFT' } })),
+    r('getWorkspaceTemplate', 'GET', '/workspace-templates/{templateId}', 'API-WS-TEMPLATE', scope('workspace', 'read'),
+      getHandler(workspaceTemplates.collection, 'templateId')),
+    r('listWorkspaceTemplates', 'GET', '/workspace-templates', 'API-WS-TEMPLATE', scope('workspace', 'read'),
+      listHandler(workspaceTemplates.collection, { filterKeys: ['state'] })),
+    r('applyWorkspaceTemplate', 'POST', '/workspace-templates/{templateId}/apply', 'API-WS-TEMPLATE', scope('workspace', 'write'),
+      applyWorkspaceTemplate),
+
+    // API-WS-ARCHIVE
+    r('archiveWorkspace', 'POST', '/workspaces/{workspaceId}/archive', 'API-WS-ARCHIVE', scope('workspace', 'write'), archiveWorkspace),
+    r('restoreWorkspace', 'POST', '/workspaces/{workspaceId}/restore', 'API-WS-ARCHIVE', scope('workspace', 'write'), restoreWorkspace),
+    r('getWorkspaceLifecycle', 'GET', '/workspaces/{workspaceId}/lifecycle', 'API-WS-ARCHIVE', scope('workspace', 'read'), getWorkspaceLifecycle),
+
+    // API-WS-HIERARCHY
+    r('getWorkspaceHierarchy', 'GET', '/workspaces/{workspaceId}/hierarchy', 'API-WS-HIERARCHY', scope('workspace', 'read'), getWorkspaceHierarchy),
+    r('moveWorkspace', 'PUT', '/workspaces/{workspaceId}/hierarchy', 'API-WS-HIERARCHY', scope('workspace', 'write'), moveWorkspace),
+
+    // API-WS-CLONE
+    r('cloneWorkspace', 'POST', '/workspaces/{workspaceId}/clone', 'API-WS-CLONE', scope('workspace', 'write'), cloneWorkspace),
+    r('getWorkspaceCloneJob', 'GET', '/workspace-clone-jobs/{jobId}', 'API-WS-CLONE', scope('workspace', 'read'), jobHandler(cloneJobs.collection)),
+
+    // API-WS-IMPORT-EXPORT
+    r('createWorkspaceExport', 'POST', '/workspaces/{workspaceId}/exports', 'API-WS-IMPORT-EXPORT', scope('workspace', 'write'), createWorkspaceExport),
+    r('createWorkspaceImport', 'POST', '/workspace-imports', 'API-WS-IMPORT-EXPORT', scope('workspace', 'write'), createWorkspaceImport),
+    r('getWorkspaceExportJob', 'GET', '/workspace-export-jobs/{jobId}', 'API-WS-IMPORT-EXPORT', scope('workspace', 'read'), jobHandler(exportJobs.collection)),
+    r('getWorkspaceImportJob', 'GET', '/workspace-import-jobs/{jobId}', 'API-WS-IMPORT-EXPORT', scope('workspace', 'read'), jobHandler(importJobs.collection)),
+
+    // API-TH-SCHEMA
+    r('registerResourceTypeSchema', 'POST', '/resource-type-schemas', 'API-TH-SCHEMA', scope('resource', 'write'),
+      createHandler({ collection: 'resource_type_schema', prefix: 'rts', required: ['name'], defaults: { versions: [] } })),
+    r('listResourceTypeSchemas', 'GET', '/resource-type-schemas', 'API-TH-SCHEMA', scope('resource', 'read'),
+      listHandler('resource_type_schema')),
+    r('publishResourceTypeSchemaVersion', 'POST', '/resource-type-schemas/{schemaId}/versions', 'API-TH-SCHEMA', scope('resource', 'write'),
+      publishResourceTypeSchemaVersion),
+    r('getResourceTypeSchemaVersion', 'GET', '/resource-type-schemas/{schemaId}/versions/{schemaVersion}', 'API-TH-SCHEMA', scope('resource', 'read'),
+      getResourceTypeSchemaVersion),
+
+    // API-TH-LIFECYCLE
+    r('getResourceLifecycle', 'GET', '/resources/{resourceId}/lifecycle', 'API-TH-LIFECYCLE', scope('resource', 'read'),
+      getHandler('resource', 'resourceId')),
+    r('transitionResourceLifecycle', 'POST', '/resources/{resourceId}/lifecycle/transitions', 'API-TH-LIFECYCLE', scope('resource', 'write'),
+      transitionHandler('resource', MACHINES.Resource as Machine<string>, 'resourceId')),
+
+    // API-TH-BINDING
+    r('attachWorkspaceResource', 'POST', '/workspaces/{workspaceId}/resource-bindings', 'API-TH-BINDING', scope('resource', 'write'),
+      async (input) => {
+        const workspaceIdValue = param(input, workspaceId);
+        await load(input, 'workspace', workspaceIdValue);
+        const body = cleanBody(input.body);
+        requireString(body, 'resourceId');
+        const doc = await input.deps.store.put({
+          id: newId(bindings.prefix),
+          tenantId: input.ctx.tenantId,
+          collection: bindings.collection,
+          data: { ...body, workspaceId: workspaceIdValue, state: 'ACTIVE', createdBy: input.ctx.principalId },
+        });
+        return { status: 201, data: present(doc) };
+      }),
+    r('listWorkspaceResourceBindings', 'GET', '/workspaces/{workspaceId}/resource-bindings', 'API-TH-BINDING', scope('resource', 'read'),
+      async (input) => {
+        const workspaceIdValue = param(input, workspaceId);
+        const result = await input.deps.store.list(input.ctx.tenantId, bindings.collection, {
+          limit: Number(input.query.limit ?? undefined) || undefined,
+          filter: { workspaceId: workspaceIdValue },
+        });
+        return { data: { items: result.items.map(present), nextCursor: result.nextCursor ?? null } };
+      }),
+    r('detachWorkspaceResource', 'DELETE', '/workspaces/{workspaceId}/resource-bindings/{bindingId}', 'API-TH-BINDING', scope('resource', 'write'),
+      deleteHandler(bindings.collection, 'bindingId')),
+    r('resolveWorkspaceResource', 'POST', '/workspaces/{workspaceId}/resource-bindings/{bindingId}/resolve', 'API-TH-BINDING', scope('resource', 'read'),
+      async (input) => {
+        const doc = await load(input, bindings.collection, param(input, 'bindingId'));
+        return { data: { bindingId: doc.id, resourceId: doc.data.resourceId, resolution: 'DIRECT', state: doc.data.state } };
+      }),
+
+    // API-TH-USAGE
+    r('recordResourceUsage', 'POST', '/resource-usage', 'API-TH-USAGE', scope('resource', 'write'),
+      createHandler({ ...usages, required: ['resourceId'] })),
+    r('queryResourceUsage', 'GET', '/resource-usage', 'API-TH-USAGE', scope('resource', 'read'), queryResourceUsage),
+
+    // API-RB-ACL
+    r('grantResourceAccess', 'POST', '/resources/{resourceId}/acl/grants', 'API-RB-ACL', scope('acl', 'write'),
+      async (input) => {
+        const resourceIdValue = param(input, 'resourceId');
+        await load(input, 'resource', resourceIdValue);
+        const body = cleanBody(input.body);
+        requireString(body, 'principalId');
+        const doc = await input.deps.store.put({
+          id: newId(grants.prefix),
+          tenantId: input.ctx.tenantId,
+          collection: grants.collection,
+          data: { ...body, resourceId: resourceIdValue, state: 'ACTIVE', grantedBy: input.ctx.principalId },
+        });
+        return { status: 201, data: present(doc) };
+      }),
+    r('listResourceAclGrants', 'GET', '/resources/{resourceId}/acl/grants', 'API-RB-ACL', scope('acl', 'read'),
+      async (input) => {
+        const result = await input.deps.store.list(input.ctx.tenantId, grants.collection, {
+          limit: Number(input.query.limit ?? undefined) || undefined,
+          filter: { resourceId: param(input, 'resourceId') },
+        });
+        return { data: { items: result.items.map(present), nextCursor: result.nextCursor ?? null } };
+      }),
+    r('updateResourceAclGrant', 'PATCH', '/resources/{resourceId}/acl/grants/{grantId}', 'API-RB-ACL', scope('acl', 'write'),
+      patchHandler(grants.collection, 'grantId')),
+    r('revokeResourceAccess', 'DELETE', '/resources/{resourceId}/acl/grants/{grantId}', 'API-RB-ACL', scope('acl', 'write'),
+      deleteHandler(grants.collection, 'grantId')),
+
+    // API-SS-001 / SS-003
+    r('getSessionEvents', 'GET', '/sessions/{sessionId}/events', 'API-SS-001', scope('session', 'read'), getSessionEvents),
+    r('submitSessionInput', 'POST', '/sessions/{sessionId}/input', 'API-SS-003', scope('session', 'write'), submitSessionInput),
+
+    // API-TS-DEADLINE
+    r('setTaskDeadline', 'PUT', '/tasks/{taskId}/deadline', 'API-TS-DEADLINE', scope('task', 'write'),
+      async (input) => {
+        const taskId = param(input, 'taskId');
+        await load(input, tasks.collection, taskId);
+        const body = cleanBody(input.body);
+        const dueAt = requireString(body, 'dueAt');
+        if (Number.isNaN(Date.parse(dueAt))) throw new RoamError('INVALID_ARGUMENT', 'dueAt 必须是 ISO 时间');
+        const doc = await input.deps.store.put({
+          id: taskId,
+          tenantId: input.ctx.tenantId,
+          collection: 'task_deadline',
+          data: { ...body, taskId, dueAt, state: 'SCHEDULED' },
+        });
+        return { data: present(doc) };
+      }),
+    r('getTaskDeadline', 'GET', '/tasks/{taskId}/deadline', 'API-TS-DEADLINE', scope('task', 'read'),
+      async (input) => ({ data: present(await load(input, 'task_deadline', param(input, 'taskId'))) })),
+    r('cancelTaskDeadline', 'DELETE', '/tasks/{taskId}/deadline', 'API-TS-DEADLINE', scope('task', 'write'),
+      async (input) => {
+        const taskId = param(input, 'taskId');
+        const doc = await load(input, 'task_deadline', taskId);
+        const updated = await input.deps.store.put({
+          id: taskId,
+          tenantId: input.ctx.tenantId,
+          collection: 'task_deadline',
+          data: { ...doc.data, state: 'CANCELLED', cancelledAt: nowIso(input.deps) },
+        });
+        return { data: present(updated) };
+      }),
+
+    // API-TS-RETRY
+    r('retryTask', 'POST', '/tasks/{taskId}/retry', 'API-TS-RETRY', scope('task', 'write'), retryTask),
+    r('listTaskAttempts', 'GET', '/tasks/{taskId}/attempts', 'API-TS-RETRY', scope('task', 'read'),
+      async (input) => {
+        const result = await input.deps.store.list(input.ctx.tenantId, attempts.collection, {
+          limit: 100,
+          filter: { taskId: param(input, 'taskId') },
+        });
+        return { data: { items: result.items.map(present) } };
+      }),
+
+    // API-TS-SIDEEFFECT
+    r('recordSideEffectIntent', 'POST', '/tasks/{taskId}/side-effects', 'API-TS-SIDEEFFECT', scope('task', 'write'), recordSideEffectIntent),
+    r('getSideEffect', 'GET', '/tasks/{taskId}/side-effects/{sideEffectId}', 'API-TS-SIDEEFFECT', scope('task', 'read'),
+      getHandler(sideEffects.collection, 'sideEffectId')),
+    r('reconcileSideEffect', 'POST', '/tasks/{taskId}/side-effects/{sideEffectId}/reconcile', 'API-TS-SIDEEFFECT', scope('task', 'write'),
+      reconcileSideEffect),
+
+    // API-MB-003 / MB-004
+    r('respondToInteraction', 'POST', '/interactions/{requestId}/respond', 'API-MB-003', scope('interaction', 'write'), respondToInteraction),
+    r('authorizeInteractionOperation', 'POST', '/interactions/{requestId}/authorize', 'API-MB-004', scope('interaction', 'write'), authorizeInteractionOperation),
+
+    // API-MOBILE-MEDIA
+    r('createMediaUploadSession', 'POST', '/media/upload-sessions', 'API-MOBILE-MEDIA', scope('media', 'write'),
+      createHandler({ ...media, status: 201, defaults: { state: 'CREATED', uploadedChunks: [] } })),
+    r('putMediaChunk', 'PUT', '/media/upload-sessions/{uploadSessionId}/chunks/{chunkIndex}', 'API-MOBILE-MEDIA', scope('media', 'write'),
+      async (input) => {
+        const id = param(input, 'uploadSessionId');
+        const doc = await load(input, media.collection, id);
+        if (doc.data.state !== 'CREATED' && doc.data.state !== 'UPLOADING') {
+          throw new RoamError('STATE_CONFLICT', `上传会话状态为 ${String(doc.data.state)}，不接受分片`);
+        }
+        const chunks = new Set<string>(Array.isArray(doc.data.uploadedChunks) ? (doc.data.uploadedChunks as string[]) : []);
+        chunks.add(param(input, 'chunkIndex'));
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: media.collection,
+          data: { ...doc.data, state: 'UPLOADING', uploadedChunks: [...chunks] },
+        });
+        return { status: 204, data: { id, uploadedChunks: (updated.data.uploadedChunks as string[]).length } };
+      }),
+    r('completeMediaUpload', 'POST', '/media/upload-sessions/{uploadSessionId}/complete', 'API-MOBILE-MEDIA', scope('media', 'write'),
+      async (input) => {
+        const id = param(input, 'uploadSessionId');
+        const doc = await load(input, media.collection, id);
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: media.collection,
+          data: { ...doc.data, state: 'SCANNING', completedAt: nowIso(input.deps) },
+        });
+        return { data: { mediaId: id, state: updated.data.state, scanExpected: true } };
+      }),
+    r('cancelMediaUpload', 'DELETE', '/media/upload-sessions/{uploadSessionId}', 'API-MOBILE-MEDIA', scope('media', 'write'),
+      async (input) => {
+        const id = param(input, 'uploadSessionId');
+        const doc = await load(input, media.collection, id);
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: media.collection,
+          data: { ...doc.data, state: 'EXPIRED', cancelledAt: nowIso(input.deps) },
+        });
+        return { data: { mediaId: id, state: updated.data.state } };
+      }),
+    r('getMediaStatus', 'GET', '/media/{mediaId}', 'API-MOBILE-MEDIA', scope('media', 'read'), getHandler(media.collection, 'mediaId')),
+    r('previewMedia', 'GET', '/media/{mediaId}/preview', 'API-MOBILE-MEDIA', scope('media', 'read'),
+      async (input) => {
+        const doc = await load(input, media.collection, param(input, 'mediaId'));
+        if (doc.data.state !== 'AVAILABLE') {
+          throw new RoamError('POLICY_DENIED', '媒体尚未通过扫描，不可预览', { state: doc.data.state });
+        }
+        return { data: { mediaId: doc.id, previewUrl: `roam://media/${doc.id}/preview`, expiresInSeconds: 300 } };
+      }),
+
+    // API-NT-SUBSCRIPTION
+    r('createNotificationSubscription', 'POST', '/notification-subscriptions', 'API-NT-SUBSCRIPTION', scope('notification', 'write'),
+      createHandler({ ...subscriptions, status: 201, defaults: { state: 'ACTIVE', principalId: '' }, decorate: (_b, i) => ({ principalId: i.ctx.principalId }) })),
+    r('listNotificationSubscriptions', 'GET', '/notification-subscriptions', 'API-NT-SUBSCRIPTION', scope('notification', 'read'),
+      listHandler(subscriptions.collection, { filterKeys: ['state'] })),
+    r('updateNotificationSubscription', 'PATCH', '/notification-subscriptions/{subscriptionId}', 'API-NT-SUBSCRIPTION', scope('notification', 'write'),
+      patchHandler(subscriptions.collection, 'subscriptionId')),
+    r('deleteNotificationSubscription', 'DELETE', '/notification-subscriptions/{subscriptionId}', 'API-NT-SUBSCRIPTION', scope('notification', 'write'),
+      deleteHandler(subscriptions.collection, 'subscriptionId')),
+    r('scheduleNotificationReminder', 'POST', '/notification-reminders', 'API-NT-SUBSCRIPTION', scope('notification', 'write'),
+      createHandler({ ...reminders, required: ['dueAt'], status: 201, defaults: { state: 'SCHEDULED' } })),
+    r('getNotificationReminder', 'GET', '/notification-reminders/{reminderId}', 'API-NT-SUBSCRIPTION', scope('notification', 'read'),
+      getHandler(reminders.collection, 'reminderId')),
+    r('cancelNotificationReminder', 'DELETE', '/notification-reminders/{reminderId}', 'API-NT-SUBSCRIPTION', scope('notification', 'write'),
+      async (input) => {
+        const id = param(input, 'reminderId');
+        const doc = await load(input, reminders.collection, id);
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: reminders.collection,
+          data: { ...doc.data, state: 'CANCELLED', cancelledAt: nowIso(input.deps) },
+        });
+        return { data: present(updated) };
+      }),
+
+    // API-SG-CREDENTIAL
+    r('issueCredentialLease', 'POST', '/credential-broker/leases', 'API-SG-CREDENTIAL', scope('security', 'write'), issueCredentialLease),
+    r('refreshCredentialLease', 'POST', '/credential-broker/leases/{leaseId}/refresh', 'API-SG-CREDENTIAL', scope('security', 'write'),
+      async (input) => {
+        const id = param(input, 'leaseId');
+        const doc = await load(input, leases.collection, id);
+        if (doc.data.state === 'REVOKED') throw new RoamError('POLICY_DENIED', '租约已撤销，不能续期');
+        const ttl = Number((input.body as Record<string, any>)?.ttlSeconds ?? 900);
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: leases.collection,
+          data: {
+            ...doc.data,
+            state: 'ACTIVE',
+            expiresAt: new Date(input.deps.clock.nowMs() + ttl * 1000).toISOString(),
+            refreshedAt: nowIso(input.deps),
+          },
+        });
+        return { data: present(updated) };
+      }),
+    r('revokeCredentialLease', 'DELETE', '/credential-broker/leases/{leaseId}', 'API-SG-CREDENTIAL', scope('security', 'write'),
+      async (input) => {
+        const id = param(input, 'leaseId');
+        const doc = await load(input, leases.collection, id);
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: leases.collection,
+          data: { ...doc.data, state: 'REVOKED', revokedAt: nowIso(input.deps) },
+        });
+        return { data: present(updated) };
+      }),
+
+    // API-SG-DEVICE
+    r('registerDevice', 'POST', '/devices/registrations', 'API-SG-DEVICE', scope('security', 'write'),
+      createHandler({ ...devices, required: ['platform'], status: 201, defaults: { state: 'PENDING_ATTESTATION', riskLevel: 'UNKNOWN' } })),
+    r('listPrincipalDevices', 'GET', '/devices', 'API-SG-DEVICE', scope('security', 'read'),
+      listHandler(devices.collection, { filterKeys: ['state'] })),
+    r('revokeDevice', 'POST', '/devices/{deviceId}/revoke', 'API-SG-DEVICE', scope('security', 'write'),
+      async (input) => {
+        const id = param(input, 'deviceId');
+        const doc = await load(input, devices.collection, id);
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: devices.collection,
+          data: { ...doc.data, state: 'REVOKED', revokedAt: nowIso(input.deps) },
+        });
+        return { data: present(updated) };
+      }),
+    r('evaluateDeviceRisk', 'POST', '/devices/{deviceId}/risk-evaluations', 'API-SG-DEVICE', scope('security', 'write'), evaluateDeviceRisk),
+
+    // API-SG-POLICY-ADMIN
+    r('createPolicy', 'POST', '/policies', 'API-SG-POLICY-ADMIN', scope('security', 'write'),
+      createHandler({ ...policies, required: ['name'], status: 201, defaults: { versions: [], activeVersion: 0 } })),
+    r('listPolicyVersions', 'GET', '/policies/{policyId}/versions', 'API-SG-POLICY-ADMIN', scope('security', 'read'),
+      async (input) => {
+        const doc = await load(input, policies.collection, param(input, 'policyId'));
+        return { data: { policyId: doc.id, versions: doc.data.versions ?? [], activeVersion: doc.data.activeVersion ?? 0 } };
+      }),
+    r('publishPolicy', 'POST', '/policies/{policyId}/publish', 'API-SG-POLICY-ADMIN', scope('security', 'write'), publishPolicy),
+    r('rollbackPolicy', 'POST', '/policies/{policyId}/rollback', 'API-SG-POLICY-ADMIN', scope('security', 'write'), rollbackPolicy),
+    r('simulatePolicy', 'POST', '/policies/{policyId}/simulate', 'API-SG-POLICY-ADMIN', scope('security', 'write'), simulatePolicy),
+    r('validatePolicy', 'POST', '/policies/{policyId}/validate', 'API-SG-POLICY-ADMIN', scope('security', 'read'), validatePolicy),
+
+    // API-RM-FS
+    r('listHostFiles', 'GET', '/hosts/{hostId}/files', 'API-RM-FS', scope('host', 'read'), listHostFiles),
+    r('downloadHostFile', 'GET', '/hosts/{hostId}/files/{fileId}/download', 'API-RM-FS', scope('host', 'read'), downloadHostFile),
+    r('createHostFileTransfer', 'POST', '/hosts/{hostId}/file-transfers', 'API-RM-FS', scope('host', 'write'),
+      async (input) => {
+        const hostId = param(input, 'hostId');
+        await load(input, hosts.collection, hostId);
+        const doc = await input.deps.store.put({
+          id: newId(fileTransfers.prefix),
+          tenantId: input.ctx.tenantId,
+          collection: fileTransfers.collection,
+          data: { ...cleanBody(input.body), hostId, state: 'CREATED', chunks: [] },
+        });
+        return { status: 201, data: present(doc) };
+      }),
+    r('putHostFileChunk', 'PUT', '/hosts/{hostId}/file-transfers/{transferId}/chunks/{chunkIndex}', 'API-RM-FS', scope('host', 'write'),
+      async (input) => {
+        const id = param(input, 'transferId');
+        const doc = await load(input, fileTransfers.collection, id);
+        const chunks = new Set<string>(Array.isArray(doc.data.chunks) ? (doc.data.chunks as string[]) : []);
+        chunks.add(param(input, 'chunkIndex'));
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: fileTransfers.collection,
+          data: { ...doc.data, state: 'TRANSFERRING', chunks: [...chunks] },
+        });
+        return { status: 204, data: { transferId: id, chunks: (updated.data.chunks as string[]).length } };
+      }),
+    r('completeHostFileTransfer', 'POST', '/hosts/{hostId}/file-transfers/{transferId}/complete', 'API-RM-FS', scope('host', 'write'),
+      async (input) => {
+        const id = param(input, 'transferId');
+        const doc = await load(input, fileTransfers.collection, id);
+        const updated = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: fileTransfers.collection,
+          data: { ...doc.data, state: 'COMPLETED', completedAt: nowIso(input.deps) },
+        });
+        return { data: present(updated) };
+      }),
+
+    // API-RM-PTY
+    r('createRemoteTerminal', 'POST', '/hosts/{hostId}/terminals', 'API-RM-PTY', scope('host', 'write'), createRemoteTerminal),
+    r('closeRemoteTerminal', 'DELETE', '/terminals/{terminalId}', 'API-RM-PTY', scope('host', 'write'), closeRemoteTerminal),
+
+    // API-RM-TELEMETRY
+    r('queryRuntimeTelemetry', 'GET', '/runtimes/{runtimeId}/telemetry', 'API-RM-TELEMETRY', scope('host', 'read'), queryRuntimeTelemetry),
+
+    // API-PL-UI
+    r('registerWidgetSchema', 'POST', '/ui/widget-schemas', 'API-PL-UI', scope('ui', 'write'),
+      createHandler({ ...uiSchemas, required: ['name'], status: 201, defaults: { published: false } })),
+    r('getWidgetSchema', 'GET', '/ui/widget-schemas/{schemaId}', 'API-PL-UI', scope('ui', 'read'),
+      getHandler(uiSchemas.collection, 'schemaId')),
+    r('publishWidgetSchema', 'POST', '/ui/widget-schemas/{schemaId}/publish', 'API-PL-UI', scope('ui', 'write'), publishWidgetSchema),
+    r('getSessionUiState', 'GET', '/sessions/{sessionId}/ui-state', 'API-PL-UI', scope('ui', 'read'), getSessionUiState),
+    r('patchSessionUiState', 'PATCH', '/sessions/{sessionId}/ui-state', 'API-PL-UI', scope('ui', 'write'), patchSessionUiState),
+    r('getWorkspaceLayout', 'GET', '/workspaces/{workspaceId}/layouts/{layoutId}', 'API-PL-UI', scope('ui', 'read'), getWorkspaceLayout),
+    r('putWorkspaceLayout', 'PUT', '/workspaces/{workspaceId}/layouts/{layoutId}', 'API-PL-UI', scope('ui', 'write'), putWorkspaceLayout),
+
+    // API-BPM-ADAPTER
+    r('receiveBpmCallback', 'POST', '/integrations/bpm/callback', 'API-BPM-ADAPTER', scope('integration', 'write'), receiveBpmCallback),
+  ];
+}
+
+/** 供测试与文档使用：把 RouteSpec 转成运行时 Route */
+export function toRuntimeRoute(spec: RouteSpec): Route {
+  return {
+    operationId: spec.operationId,
+    method: spec.method,
+    path: spec.path,
+    contract: spec.contract,
+    scopes: spec.scopes,
+    public: spec.public,
+    handler: spec.handler,
+  };
+}

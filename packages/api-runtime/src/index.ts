@@ -1,0 +1,254 @@
+/**
+ * API 运行时：路由匹配、可信上下文、鉴权、幂等、包络与错误映射。
+ * 与框架无关（不依赖 Fastify），便于在 Fastify 适配层、测试与后续 Worker 之间复用。
+ */
+import {
+  InMemoryIdempotencyStore,
+  RoamError,
+  digestOf,
+  fail,
+  makeMeta,
+  normalizeError,
+  ok,
+  type Clock,
+  type EventEnvelope,
+  type Outbox,
+} from '../../kernel/src/index.ts';
+import type { DocumentStore } from '../../store/src/index.ts';
+
+export interface RequestContext {
+  requestId: string;
+  traceId: string;
+  tenantId: string;
+  principalId: string;
+  deviceId: string;
+  scopes: string[];
+  authenticated: boolean;
+}
+
+export interface ApiRequest {
+  method: string;
+  path: string;
+  query: Record<string, string | undefined>;
+  headers: Record<string, string | undefined>;
+  body: unknown;
+}
+
+export interface ApiResponse {
+  status: number;
+  body: unknown;
+  headers: Record<string, string>;
+}
+
+export interface Deps {
+  clock: Clock;
+  store: DocumentStore;
+  idempotency: InMemoryIdempotencyStore;
+  outbox: Outbox;
+  /** 会话输入仲裁（SS-003 的串行化与幂等） */
+  arbiter: import('../../kernel/src/index.ts').InputArbiter;
+  /** 发布事件（写 Session 投影、审计等） */
+  publish?: (event: Omit<EventEnvelope, 'eventId' | 'occurredAt'>) => void;
+}
+
+export interface HandlerInput {
+  req: ApiRequest;
+  ctx: RequestContext;
+  params: Record<string, string>;
+  query: Record<string, string | undefined>;
+  body: any;
+  deps: Deps;
+}
+
+export interface HandlerResult {
+  status?: number;
+  data?: unknown;
+  headers?: Record<string, string>;
+}
+
+export type Handler = (input: HandlerInput) => Promise<HandlerResult>;
+
+export interface Route {
+  operationId: string;
+  method: string;
+  path: string;
+  contract: string;
+  /** 允许匿名访问（健康检查等）；其余必须带 Bearer */
+  public?: boolean;
+  /** 需要的 scope，缺一即 403 */
+  scopes?: string[];
+  /** 是否需要 Idempotency-Key（写操作默认 true） */
+  idempotent?: boolean;
+  handler: Handler;
+}
+
+const PARAM = /\{([a-zA-Z0-9_]+)\}/g;
+
+export function matchPath(pattern: string, pathname: string): Record<string, string> | null {
+  const names: string[] = [];
+  const regexSource = pattern.replace(PARAM, (_m, name: string) => {
+    names.push(name);
+    return '([^/]+)';
+  });
+  const match = new RegExp(`^${regexSource}$`).exec(pathname);
+  if (!match) return null;
+  const params: Record<string, string> = {};
+  names.forEach((name, i) => {
+    params[name] = decodeURIComponent(match[i + 1]);
+  });
+  return params;
+}
+
+export function contextOf(req: ApiRequest, requestId: string, traceId: string): RequestContext {
+  const authorization = req.headers.authorization ?? '';
+  const bearer = authorization.toLowerCase().startsWith('bearer ') ? authorization.slice(7).trim() : '';
+  return {
+    requestId,
+    traceId,
+    tenantId: req.headers['x-tenant-id'] ?? '',
+    principalId: req.headers['x-principal-id'] ?? '',
+    deviceId: req.headers['x-device-id'] ?? '',
+    scopes: (req.headers['x-scopes'] ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    authenticated: bearer.length > 0,
+  };
+}
+
+const SCOPE_ALIASES: Record<string, string> = {
+  'workspace:read': 'workspace.read',
+  'workspace:write': 'workspace.write',
+};
+
+const hasScope = (ctx: RequestContext, scope: string): boolean =>
+  ctx.scopes.includes(scope) || ctx.scopes.includes(SCOPE_ALIASES[scope] ?? scope) || ctx.scopes.includes('*');
+
+export function signContext(req: ApiRequest): {
+  requestId: string;
+  traceId: string;
+} {
+  return {
+    requestId: `req_${digestOf({ p: req.path, t: Date.now() }).slice(7, 23)}`,
+    traceId: `trace_${digestOf({ p: req.path, m: req.method, n: Math.random() }).slice(7, 23)}`,
+  };
+}
+
+export class ApiRuntime {
+  private readonly routes: Route[] = [];
+  private readonly byPath = new Map<string, Route[]>();
+
+  private readonly deps: Deps;
+
+  constructor(deps: Deps) {
+    this.deps = deps;
+  }
+
+  register(route: Route): void {
+    this.routes.push(route);
+    const list = this.byPath.get(route.path) ?? [];
+    list.push(route);
+    this.byPath.set(route.path, list);
+  }
+
+  get routeCount(): number {
+    return this.routes.length;
+  }
+
+  listRoutes(): Array<Pick<Route, 'operationId' | 'method' | 'path' | 'contract'>> {
+    return this.routes.map(({ operationId, method, path, contract }) => ({ operationId, method, path, contract }));
+  }
+
+  async handle(req: ApiRequest): Promise<ApiResponse> {
+    const { requestId, traceId } = signContext(req);
+    const ctx = contextOf(req, requestId, traceId);
+    const meta = makeMeta(this.deps.clock, requestId, traceId);
+
+    const candidates = this.byPath.get(req.path) ?? this.matchDynamic(req.path);
+    if (candidates.length === 0) {
+      return { status: 404, body: fail(new RoamError('RESOURCE_NOT_FOUND', 'Route not found'), meta), headers: {} };
+    }
+    const route = candidates.find((r) => r.method === req.method.toUpperCase());
+    if (!route) {
+      return {
+        status: 405,
+        body: fail(new RoamError('INVALID_ARGUMENT', `Method ${req.method} not allowed`), meta),
+        headers: { allow: candidates.map((r) => r.method).join(', ') },
+      };
+    }
+
+    try {
+      if (!route.public && !ctx.authenticated) {
+        throw new RoamError('UNAUTHENTICATED', '缺少 Bearer 凭证');
+      }
+      if (!route.public && ctx.tenantId.length === 0) {
+        throw new RoamError('UNAUTHENTICATED', '缺少 x-tenant-id');
+      }
+      const missing = (route.scopes ?? []).filter((scope) => !hasScope(ctx, scope));
+      if (missing.length > 0) {
+        throw new RoamError('PERMISSION_DENIED', `缺少 scope: ${missing.join(', ')}`);
+      }
+
+      const params = matchPath(route.path, req.path) ?? {};
+
+      // 幂等：写操作要求 Idempotency-Key
+      const needsIdempotency = route.idempotent ?? req.method !== 'GET';
+      let begin: ReturnType<InMemoryIdempotencyStore['begin']> | undefined;
+      if (needsIdempotency) {
+        const key = req.headers['idempotency-key'];
+        if (!key || key.length < 8) {
+          throw new RoamError('INVALID_ARGUMENT', '写操作必须携带 Idempotency-Key（长度 >= 8）');
+        }
+        const scopeKey = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join('&') || '-';
+        begin = this.deps.idempotency.begin(
+          {
+            tenantId: ctx.tenantId,
+            principalId: ctx.principalId,
+            operationId: route.operationId,
+            scopeKey,
+            idempotencyKey: key,
+          },
+          digestOf({ body: req.body ?? null, query: req.query ?? {} }),
+        );
+        if (begin.kind === 'replay') {
+          return {
+            status: begin.response.status,
+            body: begin.response.body,
+            headers: {},
+          };
+        }
+        if (begin.kind === 'conflict') {
+          throw new RoamError('IDEMPOTENCY_CONFLICT', '相同 Idempotency-Key 携带了不同请求内容');
+        }
+        if (begin.kind === 'in_flight') {
+          throw new RoamError('STATE_CONFLICT', '相同请求正在处理中，请稍后重试');
+        }
+      }
+
+      let result: HandlerResult;
+      try {
+        result = await route.handler({ req, ctx, params, query: req.query, body: req.body ?? {}, deps: this.deps });
+      } catch (error) {
+        begin?.kind === 'proceed' && begin.abort();
+        throw error;
+      }
+
+      const response: ApiResponse = {
+        status: result.status ?? 200,
+        body: ok(result.data ?? null, meta),
+        headers: result.headers ?? {},
+      };
+      begin?.kind === 'proceed' && begin.commit({ status: response.status, body: response.body });
+      return response;
+    } catch (error) {
+      const roamError = normalizeError(error);
+      return { status: roamError.status, body: fail(roamError, meta), headers: {} };
+    }
+  }
+
+  private matchDynamic(pathname: string): Route[] {
+    const out: Route[] = [];
+    for (const [pattern, routes] of this.byPath) {
+      if (!pattern.includes('{')) continue;
+      if (matchPath(pattern, pathname)) out.push(...routes);
+    }
+    return out;
+  }
+}

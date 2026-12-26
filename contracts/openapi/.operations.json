@@ -1,0 +1,3941 @@
+{
+  "spec": "1.1.0",
+  "generatedAt": "2026-12-26T22:10:03.968Z",
+  "total": 95,
+  "transport": {
+    "rest": 85,
+    "internal": 7,
+    "sse": 2,
+    "ws": 1
+  },
+  "contracts": {
+    "API-WS-TEMPLATE": 4,
+    "API-SS-SESSION": 4,
+    "API-WS-ARCHIVE": 3,
+    "API-TH-BINDING": 4,
+    "API-MB-004": 1,
+    "API-BPM-ADAPTER": 4,
+    "API-MOBILE-MEDIA": 6,
+    "API-NT-SUBSCRIPTION": 7,
+    "API-TS-DEADLINE": 3,
+    "API-WS-CLONE": 2,
+    "API-RM-PTY": 3,
+    "API-RM-FS": 5,
+    "API-SG-POLICY-ADMIN": 6,
+    "API-WS-IMPORT-EXPORT": 4,
+    "API-SG-DEVICE": 4,
+    "API-TH-LIFECYCLE": 2,
+    "API-TH-SCHEMA": 4,
+    "API-SS-001": 1,
+    "API-PL-UI": 7,
+    "API-TS-SIDEEFFECT": 3,
+    "API-WS-HIERARCHY": 2,
+    "API-RB-ACL": 4,
+    "API-SG-CREDENTIAL": 3,
+    "API-TS-RETRY": 2,
+    "API-TH-USAGE": 2,
+    "API-RM-TELEMETRY": 2,
+    "API-MB-003": 1,
+    "API-SS-STREAM": 1,
+    "API-SS-003": 1
+  },
+  "operations": [
+    {
+      "operationId": "applyWorkspaceTemplate",
+      "method": "POST",
+      "path": "/workspace-templates/{templateId}/apply",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-TEMPLATE",
+      "summary": "应用模板创建空间",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "templateId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/ApplyWorkspaceTemplateRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "archiveNativeSession",
+      "method": "INTERNAL",
+      "path": "SessionProvider.archive",
+      "source": "internal",
+      "transport": "INTERNAL",
+      "tags": [
+        "internal"
+      ],
+      "contract": "API-SS-SESSION",
+      "summary": "归档 DSH 原生 Session",
+      "successStatus": null,
+      "errorStatuses": [],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "archiveWorkspace",
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/archive",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-ARCHIVE",
+      "summary": "归档空间",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/ArchiveWorkspaceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "attachWorkspaceResource",
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/resource-bindings",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-BINDING",
+      "summary": "绑定资源",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/AttachResourceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "authorizeInteractionOperation",
+      "method": "POST",
+      "path": "/interactions/{requestId}/authorize",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "MB"
+      ],
+      "contract": "API-MB-004",
+      "summary": "为指定操作签发一次性执行授权",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "requestId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/AuthorizeOperationRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "cancelBusinessApproval",
+      "method": "INTERNAL",
+      "path": "BpmAdapter.cancel",
+      "source": "internal",
+      "transport": "INTERNAL",
+      "tags": [
+        "internal"
+      ],
+      "contract": "API-BPM-ADAPTER",
+      "summary": "取消 BPM 审批",
+      "successStatus": null,
+      "errorStatuses": [],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "cancelMediaUpload",
+      "method": "DELETE",
+      "path": "/media/upload-sessions/{uploadSessionId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "MOBILE"
+      ],
+      "contract": "API-MOBILE-MEDIA",
+      "summary": "取消媒体上传",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "uploadSessionId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "cancelNotificationReminder",
+      "method": "DELETE",
+      "path": "/notification-reminders/{reminderId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "NT"
+      ],
+      "contract": "API-NT-SUBSCRIPTION",
+      "summary": "取消提醒计划",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "reminderId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "cancelTaskDeadline",
+      "method": "DELETE",
+      "path": "/tasks/{taskId}/deadline",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-DEADLINE",
+      "summary": "取消任务截止时间",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "cloneWorkspace",
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/clone",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-CLONE",
+      "summary": "异步克隆空间",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CloneWorkspaceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "closeRemoteTerminal",
+      "method": "DELETE",
+      "path": "/terminals/{terminalId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RM"
+      ],
+      "contract": "API-RM-PTY",
+      "summary": "关闭远程终端",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "terminalId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "completeHostFileTransfer",
+      "method": "POST",
+      "path": "/hosts/{hostId}/file-transfers/{transferId}/complete",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RM"
+      ],
+      "contract": "API-RM-FS",
+      "summary": "完成上传并启动扫描",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "hostId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "transferId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CompleteFileTransferRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "completeMediaUpload",
+      "method": "POST",
+      "path": "/media/upload-sessions/{uploadSessionId}/complete",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "MOBILE"
+      ],
+      "contract": "API-MOBILE-MEDIA",
+      "summary": "完成上传并启动扫描",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "uploadSessionId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CompleteMediaUploadRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createHostFileTransfer",
+      "method": "POST",
+      "path": "/hosts/{hostId}/file-transfers",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RM"
+      ],
+      "contract": "API-RM-FS",
+      "summary": "创建文件上传传输",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "hostId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CreateFileTransferRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createMediaUploadSession",
+      "method": "POST",
+      "path": "/media/upload-sessions",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "MOBILE"
+      ],
+      "contract": "API-MOBILE-MEDIA",
+      "summary": "创建媒体上传会话",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CreateMediaUploadRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createNativeSession",
+      "method": "INTERNAL",
+      "path": "SessionProvider.create",
+      "source": "internal",
+      "transport": "INTERNAL",
+      "tags": [
+        "internal"
+      ],
+      "contract": "API-SS-SESSION",
+      "summary": "创建 DSH 原生 Session",
+      "successStatus": null,
+      "errorStatuses": [],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "createNotificationSubscription",
+      "method": "POST",
+      "path": "/notification-subscriptions",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "NT"
+      ],
+      "contract": "API-NT-SUBSCRIPTION",
+      "summary": "创建通知订阅",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CreateNotificationSubscriptionRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createPolicy",
+      "method": "POST",
+      "path": "/policies",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-POLICY-ADMIN",
+      "summary": "创建策略草稿",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CreatePolicyRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createRemoteTerminal",
+      "method": "POST",
+      "path": "/hosts/{hostId}/terminals",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RM"
+      ],
+      "contract": "API-RM-PTY",
+      "summary": "创建受控远程终端",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "hostId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CreateTerminalRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createWorkspaceExport",
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/exports",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-IMPORT-EXPORT",
+      "summary": "创建空间导出任务",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CreateWorkspaceExportRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createWorkspaceImport",
+      "method": "POST",
+      "path": "/workspace-imports",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-IMPORT-EXPORT",
+      "summary": "提交空间导入包",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CreateWorkspaceImportRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createWorkspaceTemplate",
+      "method": "POST",
+      "path": "/workspace-templates",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-TEMPLATE",
+      "summary": "创建空间模板",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/CreateWorkspaceTemplateRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "deleteNotificationSubscription",
+      "method": "DELETE",
+      "path": "/notification-subscriptions/{subscriptionId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "NT"
+      ],
+      "contract": "API-NT-SUBSCRIPTION",
+      "summary": "删除通知订阅",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "subscriptionId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "detachWorkspaceResource",
+      "method": "DELETE",
+      "path": "/workspaces/{workspaceId}/resource-bindings/{bindingId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-BINDING",
+      "summary": "解绑资源",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "bindingId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "downloadHostFile",
+      "method": "GET",
+      "path": "/hosts/{hostId}/files/{fileId}/download",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RM"
+      ],
+      "contract": "API-RM-FS",
+      "summary": "下载已授权文件",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "hostId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "fileId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "evaluateDeviceRisk",
+      "method": "POST",
+      "path": "/devices/{deviceId}/risk-evaluations",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-DEVICE",
+      "summary": "评估设备风险",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "deviceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/EvaluateDeviceRiskRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getMediaStatus",
+      "method": "GET",
+      "path": "/media/{mediaId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "MOBILE"
+      ],
+      "contract": "API-MOBILE-MEDIA",
+      "summary": "查询媒体与扫描状态",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "mediaId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getNativeSessionVersion",
+      "method": "INTERNAL",
+      "path": "SessionProvider.getVersion",
+      "source": "internal",
+      "transport": "INTERNAL",
+      "tags": [
+        "internal"
+      ],
+      "contract": "API-SS-SESSION",
+      "summary": "读取 DSH Session 版本",
+      "successStatus": null,
+      "errorStatuses": [],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "getNotificationReminder",
+      "method": "GET",
+      "path": "/notification-reminders/{reminderId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "NT"
+      ],
+      "contract": "API-NT-SUBSCRIPTION",
+      "summary": "查询提醒计划",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "reminderId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getResourceLifecycle",
+      "method": "GET",
+      "path": "/resources/{resourceId}/lifecycle",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-LIFECYCLE",
+      "summary": "查询资源生命周期",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "resourceId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getResourceTypeSchemaVersion",
+      "method": "GET",
+      "path": "/resource-type-schemas/{schemaId}/versions/{schemaVersion}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-SCHEMA",
+      "summary": "查询指定 Schema 版本",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "schemaId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "schemaVersion",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getSessionEvents",
+      "method": "GET",
+      "path": "/sessions/{sessionId}/events",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SS"
+      ],
+      "contract": "API-SS-001",
+      "summary": "按序号补拉持久 Session Event",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "sessionId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "afterSeq",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getSessionUiState",
+      "method": "GET",
+      "path": "/sessions/{sessionId}/ui-state",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-UI",
+      "summary": "读取 Session UI State",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "sessionId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getSideEffect",
+      "method": "GET",
+      "path": "/tasks/{taskId}/side-effects/{sideEffectId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-SIDEEFFECT",
+      "summary": "查询副作用状态",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "sideEffectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getTaskDeadline",
+      "method": "GET",
+      "path": "/tasks/{taskId}/deadline",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-DEADLINE",
+      "summary": "查询任务截止时间",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWidgetSchema",
+      "method": "GET",
+      "path": "/ui/widget-schemas/{schemaId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-UI",
+      "summary": "读取 Widget Schema",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "schemaId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWorkspaceCloneJob",
+      "method": "GET",
+      "path": "/workspace-clone-jobs/{jobId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-CLONE",
+      "summary": "查询克隆任务",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "jobId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWorkspaceExportJob",
+      "method": "GET",
+      "path": "/workspace-export-jobs/{jobId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-IMPORT-EXPORT",
+      "summary": "查询导出任务",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "jobId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWorkspaceHierarchy",
+      "method": "GET",
+      "path": "/workspaces/{workspaceId}/hierarchy",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-HIERARCHY",
+      "summary": "查询空间层级",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWorkspaceImportJob",
+      "method": "GET",
+      "path": "/workspace-import-jobs/{jobId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-IMPORT-EXPORT",
+      "summary": "查询导入任务",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "jobId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWorkspaceLayout",
+      "method": "GET",
+      "path": "/workspaces/{workspaceId}/layouts/{layoutId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-UI",
+      "summary": "读取动态布局",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "layoutId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWorkspaceLifecycle",
+      "method": "GET",
+      "path": "/workspaces/{workspaceId}/lifecycle",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-ARCHIVE",
+      "summary": "查询空间生命周期",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWorkspaceTemplate",
+      "method": "GET",
+      "path": "/workspace-templates/{templateId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-TEMPLATE",
+      "summary": "读取模板版本",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "templateId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "grantResourceAccess",
+      "method": "POST",
+      "path": "/resources/{resourceId}/acl/grants",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RB"
+      ],
+      "contract": "API-RB-ACL",
+      "summary": "授予资源访问权限",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "resourceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/GrantResourceAccessRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "issueCredentialLease",
+      "method": "POST",
+      "path": "/credential-broker/leases",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-CREDENTIAL",
+      "summary": "签发短期凭证租约",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/IssueCredentialLeaseRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listHostFiles",
+      "method": "GET",
+      "path": "/hosts/{hostId}/files",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RM"
+      ],
+      "contract": "API-RM-FS",
+      "summary": "列出沙箱根目录内文件",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "hostId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listNotificationSubscriptions",
+      "method": "GET",
+      "path": "/notification-subscriptions",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "NT"
+      ],
+      "contract": "API-NT-SUBSCRIPTION",
+      "summary": "查询通知订阅",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listPolicyVersions",
+      "method": "GET",
+      "path": "/policies/{policyId}/versions",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-POLICY-ADMIN",
+      "summary": "查询策略版本",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "policyId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listPrincipalDevices",
+      "method": "GET",
+      "path": "/devices",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-DEVICE",
+      "summary": "查询当前 Principal 设备",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listResourceAclGrants",
+      "method": "GET",
+      "path": "/resources/{resourceId}/acl/grants",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RB"
+      ],
+      "contract": "API-RB-ACL",
+      "summary": "查询资源 ACL",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "resourceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listResourceTypeSchemas",
+      "method": "GET",
+      "path": "/resource-type-schemas",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-SCHEMA",
+      "summary": "查询资源类型 Schema",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listTaskAttempts",
+      "method": "GET",
+      "path": "/tasks/{taskId}/attempts",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-RETRY",
+      "summary": "查询任务尝试历史",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listWorkspaceResourceBindings",
+      "method": "GET",
+      "path": "/workspaces/{workspaceId}/resource-bindings",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-BINDING",
+      "summary": "查询空间资源绑定",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listWorkspaceTemplates",
+      "method": "GET",
+      "path": "/workspace-templates",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-TEMPLATE",
+      "summary": "查询可见空间模板",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "moveWorkspace",
+      "method": "PUT",
+      "path": "/workspaces/{workspaceId}/hierarchy",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-HIERARCHY",
+      "summary": "移动空间父节点",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/MoveWorkspaceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "patchSessionUiState",
+      "method": "PATCH",
+      "path": "/sessions/{sessionId}/ui-state",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-UI",
+      "summary": "按版本合并 UI State",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "sessionId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/PatchUiStateRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "previewMedia",
+      "method": "GET",
+      "path": "/media/{mediaId}/preview",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "MOBILE"
+      ],
+      "contract": "API-MOBILE-MEDIA",
+      "summary": "获取已扫描媒体预览",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "mediaId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "publishPolicy",
+      "method": "POST",
+      "path": "/policies/{policyId}/publish",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-POLICY-ADMIN",
+      "summary": "发布策略版本",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "policyId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/PublishPolicyRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "publishResourceTypeSchemaVersion",
+      "method": "POST",
+      "path": "/resource-type-schemas/{schemaId}/versions",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-SCHEMA",
+      "summary": "发布 Schema 新版本",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "schemaId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/PublishResourceSchemaVersionRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "publishWidgetSchema",
+      "method": "POST",
+      "path": "/ui/widget-schemas/{schemaId}/publish",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-UI",
+      "summary": "发布 Widget Schema",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "schemaId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/PublishWidgetSchemaRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "putHostFileChunk",
+      "method": "PUT",
+      "path": "/hosts/{hostId}/file-transfers/{transferId}/chunks/{chunkIndex}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RM"
+      ],
+      "contract": "API-RM-FS",
+      "summary": "上传文件分片",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "hostId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "transferId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "chunkIndex",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/UploadFileChunkRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "putMediaChunk",
+      "method": "PUT",
+      "path": "/media/upload-sessions/{uploadSessionId}/chunks/{chunkIndex}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "MOBILE"
+      ],
+      "contract": "API-MOBILE-MEDIA",
+      "summary": "上传媒体分片",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "uploadSessionId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "chunkIndex",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/UploadMediaChunkRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "putWorkspaceLayout",
+      "method": "PUT",
+      "path": "/workspaces/{workspaceId}/layouts/{layoutId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-UI",
+      "summary": "创建或替换动态布局",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "layoutId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/PutDynamicLayoutRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "queryBusinessApproval",
+      "method": "INTERNAL",
+      "path": "BpmAdapter.query",
+      "source": "internal",
+      "transport": "INTERNAL",
+      "tags": [
+        "internal"
+      ],
+      "contract": "API-BPM-ADAPTER",
+      "summary": "查询 BPM 审批状态",
+      "successStatus": null,
+      "errorStatuses": [],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "queryResourceUsage",
+      "method": "GET",
+      "path": "/resource-usage",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-USAGE",
+      "summary": "查询资源使用记录",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "queryRuntimeTelemetry",
+      "method": "GET",
+      "path": "/runtimes/{runtimeId}/telemetry",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RM"
+      ],
+      "contract": "API-RM-TELEMETRY",
+      "summary": "查询运行时指标快照",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "runtimeId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "receiveBpmCallback",
+      "method": "POST",
+      "path": "/integrations/bpm/callback",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "BPM"
+      ],
+      "contract": "API-BPM-ADAPTER",
+      "summary": "接收 BPM 签名回调",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/BpmCallbackRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bpmCallbackSignature": []
+        }
+      ]
+    },
+    {
+      "operationId": "reconcileSideEffect",
+      "method": "POST",
+      "path": "/tasks/{taskId}/side-effects/{sideEffectId}/reconcile",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-SIDEEFFECT",
+      "summary": "对账未知副作用",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "sideEffectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/ReconcileSideEffectRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "recordResourceUsage",
+      "method": "POST",
+      "path": "/resource-usage",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-USAGE",
+      "summary": "追加资源使用记录",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RecordResourceUsageRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "recordSideEffectIntent",
+      "method": "POST",
+      "path": "/tasks/{taskId}/side-effects",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-SIDEEFFECT",
+      "summary": "登记外部副作用意图",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RecordSideEffectRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "refreshCredentialLease",
+      "method": "POST",
+      "path": "/credential-broker/leases/{leaseId}/refresh",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-CREDENTIAL",
+      "summary": "轮换凭证租约",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "leaseId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RefreshCredentialLeaseRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "registerDevice",
+      "method": "POST",
+      "path": "/devices/registrations",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-DEVICE",
+      "summary": "注册并证明设备",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RegisterDeviceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "registerResourceTypeSchema",
+      "method": "POST",
+      "path": "/resource-type-schemas",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-SCHEMA",
+      "summary": "注册资源类型 Schema",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RegisterResourceSchemaRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "registerWidgetSchema",
+      "method": "POST",
+      "path": "/ui/widget-schemas",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-UI",
+      "summary": "注册 Widget Schema",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RegisterWidgetSchemaRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "resolveWorkspaceResource",
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/resource-bindings/{bindingId}/resolve",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-BINDING",
+      "summary": "解析资源及有效权限",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "bindingId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/ResolveResourceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "respondToInteraction",
+      "method": "POST",
+      "path": "/interactions/{requestId}/respond",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "MB"
+      ],
+      "contract": "API-MB-003",
+      "summary": "提交人工交互决策",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "requestId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/InteractionResponseRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "restoreNativeSession",
+      "method": "INTERNAL",
+      "path": "SessionProvider.restore",
+      "source": "internal",
+      "transport": "INTERNAL",
+      "tags": [
+        "internal"
+      ],
+      "contract": "API-SS-SESSION",
+      "summary": "恢复 DSH 原生 Session",
+      "successStatus": null,
+      "errorStatuses": [],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "restoreWorkspace",
+      "method": "POST",
+      "path": "/workspaces/{workspaceId}/restore",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "WS"
+      ],
+      "contract": "API-WS-ARCHIVE",
+      "summary": "恢复空间",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workspaceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RestoreWorkspaceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "retryTask",
+      "method": "POST",
+      "path": "/tasks/{taskId}/retry",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-RETRY",
+      "summary": "创建显式任务重试尝试",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RetryTaskRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "revokeCredentialLease",
+      "method": "DELETE",
+      "path": "/credential-broker/leases/{leaseId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-CREDENTIAL",
+      "summary": "撤销凭证租约",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "leaseId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "revokeDevice",
+      "method": "POST",
+      "path": "/devices/{deviceId}/revoke",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-DEVICE",
+      "summary": "撤销设备",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "deviceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RevokeDeviceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "revokeResourceAccess",
+      "method": "DELETE",
+      "path": "/resources/{resourceId}/acl/grants/{grantId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RB"
+      ],
+      "contract": "API-RB-ACL",
+      "summary": "撤销资源授权",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "resourceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "grantId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "rollbackPolicy",
+      "method": "POST",
+      "path": "/policies/{policyId}/rollback",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-POLICY-ADMIN",
+      "summary": "回滚策略版本",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "policyId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/RollbackPolicyRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "scheduleNotificationReminder",
+      "method": "POST",
+      "path": "/notification-reminders",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "NT"
+      ],
+      "contract": "API-NT-SUBSCRIPTION",
+      "summary": "创建提醒计划",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/ScheduleNotificationReminderRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "setTaskDeadline",
+      "method": "PUT",
+      "path": "/tasks/{taskId}/deadline",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-DEADLINE",
+      "summary": "设置或更新任务截止时间",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/SetTaskDeadlineRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "simulatePolicy",
+      "method": "POST",
+      "path": "/policies/{policyId}/simulate",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-POLICY-ADMIN",
+      "summary": "模拟策略决策",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "policyId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/SimulatePolicyRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "streamRemoteTerminal",
+      "method": "WS",
+      "path": "/terminals/{terminalId}/stream",
+      "source": "stream",
+      "transport": "WS",
+      "tags": [
+        "stream"
+      ],
+      "contract": "API-RM-PTY",
+      "summary": null,
+      "successStatus": 200,
+      "errorStatuses": [
+        401,
+        403,
+        410
+      ],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "streamRuntimeTelemetry",
+      "method": "SSE",
+      "path": "/runtimes/{runtimeId}/telemetry/stream",
+      "source": "stream",
+      "transport": "SSE",
+      "tags": [
+        "stream"
+      ],
+      "contract": "API-RM-TELEMETRY",
+      "summary": null,
+      "successStatus": 200,
+      "errorStatuses": [
+        401,
+        403,
+        410
+      ],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "streamSessionEvents",
+      "method": "SSE",
+      "path": "/sessions/{sessionId}/stream",
+      "source": "stream",
+      "transport": "SSE",
+      "tags": [
+        "stream"
+      ],
+      "contract": "API-SS-STREAM",
+      "summary": null,
+      "successStatus": 200,
+      "errorStatuses": [
+        401,
+        403,
+        410
+      ],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "submitBusinessApproval",
+      "method": "INTERNAL",
+      "path": "BpmAdapter.submit",
+      "source": "internal",
+      "transport": "INTERNAL",
+      "tags": [
+        "internal"
+      ],
+      "contract": "API-BPM-ADAPTER",
+      "summary": "提交 BPM 正式业务审批",
+      "successStatus": null,
+      "errorStatuses": [],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": []
+    },
+    {
+      "operationId": "submitSessionInput",
+      "method": "POST",
+      "path": "/sessions/{sessionId}/input",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SS"
+      ],
+      "contract": "API-SS-003",
+      "summary": "提交跨端输入",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "sessionId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/SessionInputRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "transitionResourceLifecycle",
+      "method": "POST",
+      "path": "/resources/{resourceId}/lifecycle/transitions",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TH"
+      ],
+      "contract": "API-TH-LIFECYCLE",
+      "summary": "转换资源生命周期",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "resourceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/TransitionResourceLifecycleRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "updateNotificationSubscription",
+      "method": "PATCH",
+      "path": "/notification-subscriptions/{subscriptionId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "NT"
+      ],
+      "contract": "API-NT-SUBSCRIPTION",
+      "summary": "更新通知订阅",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "subscriptionId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/UpdateNotificationSubscriptionRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "updateResourceAclGrant",
+      "method": "PATCH",
+      "path": "/resources/{resourceId}/acl/grants/{grantId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "RB"
+      ],
+      "contract": "API-RB-ACL",
+      "summary": "更新资源授权",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "resourceId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "grantId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/UpdateResourceAclGrantRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "validatePolicy",
+      "method": "POST",
+      "path": "/policies/{policyId}/validate",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "SG"
+      ],
+      "contract": "API-SG-POLICY-ADMIN",
+      "summary": "校验策略草稿",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422,
+        429,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "policyId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/ValidatePolicyRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    }
+  ]
+}
