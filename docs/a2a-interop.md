@@ -59,7 +59,7 @@ Roam ──A2A(SendMessage)──▶ 外部 Agent（把子任务派出去）
 | 端点 | 内容 |
 |---|---|
 | `GET /.well-known/agent-card.json` | Agent Card：协议版本、能力、技能（由契约生成）、鉴权方案、治理扩展 |
-| `POST /a2a`（JSON-RPC） | `SendMessage` / `GetTask` / `CancelTask` / `ListTasks` |
+| `POST /a2a`（JSON-RPC） | `SendMessage` / `GetTask` / `CancelTask` / `ListTasks`（**已实现**，`packages/a2a/src/server.ts`） |
 | `POST /a2a/stream`（SSE） | `SendStreamingMessage` 的流式绑定 |
 
 **客户端**（把任务派给外部 Agent）：复用 `packages/comm` 的 Transport 适配器，新增 `a2a` 一种，
@@ -90,6 +90,19 @@ URI 为 `https://dsh-roam.dev/a2a/extensions/governance/v1`；不声明也不影
 
 10 项测试覆盖：七状态往返、PAUSED 语义、REJECTED/AUTH_REQUIRED 归一、messageId 去重、
 终态集合、版本头、Agent Card 三种鉴权、租户上下文隔离。
+
+## 6.1 端点已落地（2026-12-27）
+
+| 端点 | 行为 | 测试 |
+|---|---|---|
+| `GET /.well-known/agent-card.json` | 200，protocolVersion 1.0，技能 + oauth2 | `apps/roam-api/test/a2a-http.test.ts` |
+| `POST /a2a` `SendMessage` | 建任务（SUBMITTED）或给已有任务追加消息（版本 +1，messageId 去重） | 同上 |
+| `POST /a2a` `GetTask` | 返回映射后的状态；跨租户/不存在统一 -32001 | 同上 |
+| `POST /a2a` `CancelTask` | QUEUED→CANCELED；终态再取消 -32002 | 同上 |
+| `POST /a2a` `ListTasks` | 按租户隔离，支持 contextId 过滤（别人的 contextId → -32602） | 同上 |
+| `POST /a2a` `SendStreamingMessage` | -32004 明确不支持，而不是假装流式 | 同上 |
+
+任务落库在 `a2a-task` 集合，状态转换由 `MACHINES.RootTask` + `apply()` 裁决，非法转换不写库。
 
 ## 7. 风险与未决
 

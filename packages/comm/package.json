@@ -23,6 +23,10 @@
     "./transport-mcp": {
       "types": "./dist/transport-mcp.d.ts",
       "default": "./dist/transport-mcp.js"
+    },
+    "./registry": {
+      "types": "./dist/registry-server.d.ts",
+      "default": "./dist/registry-server.js"
     }
   },
   "files": [

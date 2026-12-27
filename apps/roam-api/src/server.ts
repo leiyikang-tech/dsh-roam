@@ -6,6 +6,10 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { buildRuntime, type RuntimeOptions } from './runtime.ts';
 import { attachTerminalStream } from './ws.ts';
 import { buildPublishDocument, WELL_KNOWN_PATH } from '../../../packages/discovery/src/index.ts';
+import { createA2AServer } from '../../../packages/a2a/src/server.ts';
+import { DocumentTaskPort } from '../../../packages/a2a/src/task-port.ts';
+import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
+import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
 import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
 
 const PREFIX = '/api/roam/v1';
@@ -38,6 +42,50 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   app.get('/healthz', async () => ({ status: 'ok', routes: bundle.runtime.routeCount }));
 
   // 服务发布文档：公开、免鉴权、无状态（设计见 docs/service-publish-discovery.md）
+  // ---- A2A 协议面（对外联邦）----
+  const a2a = createA2AServer({
+    port: new DocumentTaskPort(bundle.store, bundle.deps.clock),
+    mapper: new ContextMapper({ clock: () => bundle.deps.clock.now() }),
+    version: process.env.ROAM_VERSION ?? '0.5.3',
+  });
+  const origin = () => process.env.ROAM_PUBLIC_BASE_URL ?? 'http://127.0.0.1:7788';
+
+  app.get('/.well-known/agent-card.json', async (_req, reply) => reply.code(200).send(a2a.agentCard(origin())));
+
+  app.post('/a2a', async (req: any, reply) => {
+    const headers: Record<string, string | undefined> = {};
+    for (const [k, v] of Object.entries(req.headers ?? {})) {
+      headers[k] = Array.isArray(v) ? String(v[0]) : v === undefined ? undefined : String(v);
+    }
+    const tenantId = headers['x-tenant-id'] ?? 'tenant-default';
+    const result = await a2a.handleJsonRpc(req.body ?? {}, { tenantId, headers });
+    return reply.code(result.status).send(result.body);
+  });
+
+  // ---- 服务注册表（发布/发现的服务端）----
+  const registry = new ServiceRegistry({
+    secret: process.env.ROAM_REGISTRY_SECRET ?? 'dev-registry-secret',
+    clock: () => bundle.deps.clock.now(),
+  });
+
+  app.post('/registry/announce', async (req: any, reply) => {
+    const signature = req.headers?.[REGISTRY_SIGNATURE_HEADER];
+    const result = registry.announce(req.body ?? {}, typeof signature === 'string' ? signature : Array.isArray(signature) ? String(signature[0]) : undefined);
+    if (!result.ok) return reply.code(result.status).send({ error: { code: result.code, message: result.message, retryable: false } });
+    return reply.code(200).send({ serviceId: result.entry.serviceId, expiresAt: result.entry.expiresAt });
+  });
+
+  app.get('/registry/services', async (req: any, reply) => {
+    const query = (req.query ?? {}) as { capability?: string; q?: string };
+    return reply.code(200).send({ items: registry.list(query) });
+  });
+
+  app.delete('/registry/services/:serviceId', async (req: any, reply) => {
+    const serviceId = String(req.params?.serviceId ?? '');
+    const removed = registry.withdraw(serviceId);
+    return reply.code(removed ? 200 : 404).send(removed ? { serviceId, revoked: true } : { error: { code: 'RESOURCE_NOT_FOUND', message: '未知服务', retryable: false } });
+  });
+
   app.get(WELL_KNOWN_PATH, async () =>
     buildPublishDocument({
       displayName: process.env.ROAM_DISPLAY_NAME ?? 'DSH Roam',

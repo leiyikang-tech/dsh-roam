@@ -218,8 +218,8 @@ interface ServiceRecord {
 | 提案操作 | 方法/路径 | 说明 |
 |---|---|---|
 | `getPublishDocument` | `GET /.well-known/dsh-roam` | 发布文档（公开，免鉴权） |
-| `announceService` | `POST /registry/announce` | 向注册表自报（签名 + TTL） |
-| `listRegistryServices` | `GET /registry/services` | 按能力查询 |
+| `announceService` | `POST /registry/announce` | 向注册表自报（HMAC 签名 + TTL 夹取）**已实现** |
+| `listRegistryServices` | `GET /registry/services` | 按能力/关键字查询，过期自动不可见 **已实现** |
 
 走变更流程：先加 `contracts/openapi` 的 v1.2 草案 → 门禁计数更新 → 再实现。
 **现在只实现 `/.well-known/dsh-roam`（免鉴权、无状态），不进 95 项统计。**
