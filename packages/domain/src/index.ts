@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
 import { MACHINES, apply as applyTransition, type Machine } from '../../state-machines/src/index.ts';
+import { decide as decideApproval, evaluate as evaluateApproval } from '../../approval/src/index.ts';
 import type { Document } from '../../store/src/index.ts';
 import type { Handler, HandlerInput, Route } from '../../api-runtime/src/index.ts';
 
@@ -281,7 +282,56 @@ const respondToInteraction: Handler = async (input) => {
   if (used.includes(nonce)) throw new RoamError('STATE_CONFLICT', 'nonce 已被使用，拒绝重放');
 
   const decision = String(body.decision ?? '').toUpperCase();
-  const nextState = decision === 'APPROVE' ? 'APPROVED' : decision === 'REJECT' ? 'REJECTED' : 'PENDING';
+
+  // 多级审批：交互上带 approvalPolicy 时，由审批引擎裁决，而不是"一人点头即通过"
+  let nextState = decision === 'APPROVE' ? 'APPROVED' : decision === 'REJECT' ? 'REJECTED' : 'PENDING';
+  let approvalState: ReturnType<typeof evaluateApproval> | null = null;
+  if (doc.data.approvalPolicy && (decision === 'APPROVE' || decision === 'REJECT')) {
+    const prior = Array.isArray(doc.data.approvalDecisions) ? (doc.data.approvalDecisions as any[]) : [];
+    let request = {
+      id: requestId,
+      tenantId: input.ctx.tenantId,
+      requesterId: String(doc.data.requesterId ?? doc.data.createdBy ?? ''),
+      operation: String(doc.data.operation ?? 'unknown'),
+      targetDigest: String(doc.data.targetOperationDigest ?? ''),
+      policy: doc.data.approvalPolicy as any,
+      createdAt: String(doc.createdAt),
+      decisions: prior,
+    };
+    try {
+      request = decideApproval(
+        request,
+        {
+          principalId: input.ctx.principalId,
+          role: String((body.role as string) ?? doc.data.approvalRole ?? ''),
+          decision: decision === 'APPROVE' ? 'approve' : 'reject',
+          nonce,
+          at: nowIso(input.deps),
+        },
+        { now: input.deps.clock.now(), targetDigest: String(body.targetOperationDigest ?? doc.data.targetOperationDigest ?? '') },
+      );
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      const mapped =
+        code === 'SELF_APPROVAL' || code === 'ROLE_NOT_ALLOWED' || code === 'DUPLICATE_APPROVER'
+          ? 'POLICY_DENIED'
+          : code === 'EXPIRED'
+            ? 'REQUEST_EXPIRED'
+            : code === 'NONCE_REPLAYED' || code === 'DIGEST_MISMATCH' || code === 'ALREADY_DECIDED'
+              ? 'STATE_CONFLICT'
+              : 'INVALID_ARGUMENT';
+      throw new RoamError(mapped, (error as Error).message);
+    }
+    approvalState = evaluateApproval(request, input.deps.clock.now());
+    nextState =
+      approvalState.status === 'APPROVED'
+        ? 'APPROVED'
+        : approvalState.status === 'REJECTED'
+          ? 'REJECTED'
+          : 'PENDING';
+    (doc.data as any).__approvalDecisions = request.decisions;
+  }
+
   const decisionId = newId('dec');
   const updated = await input.deps.store.put({
     id: requestId,
@@ -293,6 +343,7 @@ const respondToInteraction: Handler = async (input) => {
       decidedBy: input.ctx.principalId,
       decisionId,
       usedNonces: [...used, nonce],
+      ...(approvalState ? { approvalDecisions: (doc.data as any).__approvalDecisions, approvalState: approvalState.status, approvals: approvalState.approvals, remainingApprovals: approvalState.remaining } : {}),
       decidedAt: nowIso(input.deps),
     },
   });

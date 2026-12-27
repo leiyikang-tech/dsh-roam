@@ -439,3 +439,60 @@ test('服务发布文档：/.well-known/dsh-roam 免鉴权可读，含四要素'
   assert.ok(doc.ttlSeconds > 0);
   await app.close();
 });
+
+test('多人审批：2-of-2 才通过，同一人重复不算，发起人不能自己批', async () => {
+  const { runtime, store } = buildRuntime({ clock: T0 });
+  await store.put({
+    id: 'intr_quorum',
+    tenantId: 'tenant-1',
+    collection: 'interaction',
+    data: {
+      state: 'PENDING',
+      requesterId: 'principal-1',
+      operation: 'workspace.export',
+      targetOperationDigest: 'sha256:xyz',
+      requestVersion: 1,
+      expiresAt: '2026-01-01T01:00:00.000Z',
+      usedNonces: [],
+      approvalPolicy: { requiredApprovals: 2, approverRoles: [], expiresInSeconds: 3600, allowRequester: false },
+    },
+  });
+
+  const body = { decision: 'APPROVE', nonce: 'q1', requestVersion: 1, targetOperationDigest: 'sha256:xyz' };
+
+  // 发起人自己批 → 拒绝
+  const self = await call(runtime, 'POST', '/interactions/intr_quorum/respond', body);
+  assert.equal(self.status, 422);
+  assert.equal(self.body.error.code, 'POLICY_DENIED');
+
+  // 第二个人批 → 仍 PENDING，remaining 1
+  const second = await call(runtime, 'POST', '/interactions/intr_quorum/respond', body, {
+    'x-principal-id': 'principal-2',
+    'idempotency-key': 'idem-quorum-0002',
+  });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.data.state, 'PENDING');
+  assert.equal(second.body.data.remainingApprovals, 1);
+
+  // 同一个人再来一次 → 重复计数被拒
+  const duplicate = await call(
+    runtime,
+    'POST',
+    '/interactions/intr_quorum/respond',
+    { ...body, nonce: 'q2' },
+    { 'x-principal-id': 'principal-2', 'idempotency-key': 'idem-quorum-0003' },
+  );
+  assert.equal(duplicate.status, 422);
+
+  // 第三个人批 → 达到 2 人，APPROVED
+  const third = await call(
+    runtime,
+    'POST',
+    '/interactions/intr_quorum/respond',
+    { ...body, nonce: 'q3' },
+    { 'x-principal-id': 'principal-3', 'idempotency-key': 'idem-quorum-0004' },
+  );
+  assert.equal(third.status, 200);
+  assert.equal(third.body.data.state, 'APPROVED');
+  assert.ok(third.body.data.effectiveAuthorizationRef);
+});
