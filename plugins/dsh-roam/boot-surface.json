@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "bootstrapSha1": "13fc8ebd9c6a2191",
+  "bootstrapSha1": "0ffa6ab1513a3d53",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -58,6 +58,14 @@
       "reason": "基线：2.0.0 引导层『注册一次、只换活体』的初始注册面",
       "changes": [
         "建立初始基线"
+      ],
+      "version": "2.0.0"
+    },
+    {
+      "at": "2026-12-27T08:51:45.850Z",
+      "reason": "引导层热升级时改用真实 webServer 的只读影子（修诊断端口显示 0）；与下次必要重启合并，不单独要求重启",
+      "changes": [
+        "引导层 index.js 变了（启动期代码）"
       ],
       "version": "2.0.0"
     }

@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '1.0.0';
+export const IMPL_VERSION = '1.0.1';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -610,7 +610,20 @@ async function selfCheckHttp(webServer) {
     port: webServer.port,
   };
   try {
-    const origin = webServer.getOrigin();
+    // 热升级后注入给实现的是"捕获用"的 webServer 影子对象，可能没有 getOrigin；
+    // 这里必须容错，否则诊断会把"面板/路由其实正常"误报成不可达。
+    const origin =
+      typeof webServer.getOrigin === 'function'
+        ? webServer.getOrigin()
+        : webServer.port > 0
+          ? `http://${webServer.host}:${webServer.port}`
+          : null;
+    if (!origin) {
+      detail.status = 'registered';
+      detail.selfRequestError = '拿不到 origin（热升级后用影子 webServer 注入），路由本身仍由首次挂载注册';
+      detail.reachable = null;
+      return detail;
+    }
     detail.origin = origin;
     const response = await fetch(`${origin}/roam/healthz`, { signal: AbortSignal.timeout(2000) });
     detail.selfRequestStatus = response.status;

@@ -28,6 +28,8 @@ let active = { ctx: null, file: null, hash: null, implVersion: null };
 let pollTimer = null;
 let reloading = false;
 let registered = false;
+/** 首次挂载拿到的真实 webServer 作用域（热升级时用它做只读影子） */
+let realScope = null;
 
 function implDir() {
   const fromEnv = process.env.ROAM_IMPL_DIR;
@@ -103,21 +105,36 @@ function captureCtx(realCtx, { forward }) {
     },
     inject(services, callback) {
       if (!forward || typeof realCtx.inject !== 'function') {
-        // 捕获阶段：给实现一个假的 webServer，让它完成注册流程
-        callback({
-          effect: (factory) => factory(),
-          webServer: {
-            host: '127.0.0.1',
-            port: 0,
-            register(route) {
-              captured.routes.push(route);
-              return () => {};
-            },
-          },
-        });
+        // 捕获阶段（热升级）：用第一次拿到的真实 webServer 做一个"只读影子"，
+        // 保留 host/port/getOrigin 等方法，只把 register 变成空操作——
+        // 否则实现会以为端口是 0，或者重复注册路由直接抛错。
+        const shadowTarget = realScope?.webServer;
+        const shadow = shadowTarget
+          ? new Proxy(shadowTarget, {
+              get(target, prop) {
+                if (prop === 'register') {
+                  return (route) => {
+                    captured.routes.push(route);
+                    return () => {};
+                  };
+                }
+                const value = Reflect.get(target, prop, target);
+                return typeof value === 'function' ? value.bind(target) : value;
+              },
+            })
+          : {
+              host: '127.0.0.1',
+              port: 0,
+              register(route) {
+                captured.routes.push(route);
+                return () => {};
+              },
+            };
+        callback({ effect: (factory) => factory(), webServer: shadow });
         return;
       }
       realCtx.inject(services, (scope) => {
+        realScope = scope;
         callback({
           effect: (factory) => factory(),
           webServer: {

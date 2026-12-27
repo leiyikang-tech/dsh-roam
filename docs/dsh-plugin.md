@@ -214,3 +214,11 @@ node plugins/dsh-roam/test/host-load.mjs     # 8 工具 + 守卫 + A2A + /roam/t
 node plugins/dsh-roam/test/smoke.mjs         # 47 项断言
 node tools/check-panel-live.mjs <端口>        # 真实页面里的面板（需 token，从日志取）
 ```
+
+### 热升级后的诊断口径
+
+热升级只换实现，不重新注册路由，因此注入给实现的 `webServer` 可能是"只读影子"：
+
+- `bundle.bootstrap.dir / file / hash / implVersion` 是**权威**的（这就是当前跑的那份代码）
+- `http.selfRequestError` 为"拿不到 origin"时只表示影子对象没有该方法，**不代表路由挂了**
+- 路由是否可用，直接请求 `/roam/tasks` 或 `/roam/healthz` 验证（实测 200）
