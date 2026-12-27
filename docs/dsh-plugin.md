@@ -147,6 +147,44 @@ node tools/check-panel-live.mjs <端口>
 > 注意：日志里可能同时存在多个历史端口，脚本按端口精确匹配；匹配不到就明确报错，
 > 不会拿旧 token 去试。曾因为直接裸请求 401 页面，误判成"面板没渲染"。
 
+## 热升级：换实现不需要重启宿主（1.0.0 起）
+
+插件分成两层：
+
+```
+index.js        引导层（稳定，宿主启动时 import 一次）
+impl/v1.js      实现层（业务逻辑：工具、守卫、HTTP、A2A）
+impl/current.json  可选：{"file":"v2.js"} 钉住某个实现
+```
+
+引导层每 2 秒看一次实现目录：文件内容变了（按 sha1 比）就**先卸载旧实现、再挂新实现**，
+工具名与 schema 保持不变，模型侧无感。所以升级 = 放入一个新的 `impl/vN.js`（或直接改
+`v1.js`），最多 2 秒生效，**不需要重启，也不需要重装**。
+
+安全边界：
+
+- 新实现加载失败 → 自动回滚到旧实现，插件继续可用（不会因为升级挂掉）
+- 先卸载后挂载：顺序反了会出现"旧实现的清理函数把新注册删掉"
+- 引导层本身（`index.js`）改动仍需重启——但它只有约 200 行且基本不变
+
+三种指定实现目录的方式（优先级从高到低）：
+
+1. 环境变量 `ROAM_IMPL_DIR`
+2. 指针文件 `<DSH_HOME>/roam-ledger/impl-dir.txt`（内容是一行目录路径）
+3. 默认 `<插件目录>/impl`
+
+开发时把指针指向工作区：
+
+```powershell
+"$env:APPDATA\dsh-desktop\harness\roam-ledger\impl-dir.txt" | Set-Content -Path { "D:\work\dsh-roam\plugins\dsh-roam\impl" }
+```
+
+之后改 `impl/v1.js` → 2 秒后宿主里的插件就是新逻辑。`roam_diagnostics` 会返回
+`bundle.bootstrap.implVersion / hash / dir`，可以确认当前到底跑的是哪一版。
+
+自检：`node plugins/dsh-roam/test/hot-reload.mjs`（用两个桩实现验证：2 秒内自动切版、
+坏实现回滚、current.json 钉版本）。
+
 ## 调测回路：哪些改动要重启，哪些不用
 
 宿主进程把插件当 ES 模块 `import` 一次，模块体已经在内存里；磁盘上换了新文件不会

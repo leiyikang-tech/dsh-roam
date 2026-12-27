@@ -32,7 +32,7 @@ const ctx = {
     });
   },
 };
-mod.apply(ctx);
+await mod.apply(ctx);
 
 const call = (tool, args, sessionId = 'sess_test') =>
   registered.get(tool).execute(args, { agent: { session: { id: sessionId } } });
@@ -192,7 +192,7 @@ check('limit 越界被拒绝', async () => {
 
 const reloaded = await import('../index.js?reload=1');
 const registered2 = new Map();
-reloaded.apply({ tools: { register: (d) => registered2.set(d.name, d) } });
+await reloaded.apply({ tools: { register: (d) => registered2.set(d.name, d) } });
 const again = await registered2.get('roam_task_list').execute({}, {});
 check('重新加载后账本仍在（文件持久化）', () => {
   assert.equal(again.total, 2);

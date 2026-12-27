@@ -80,7 +80,7 @@ const ctx = {
 };
 
 check('bundle 导出 apply()', typeof mod.apply === 'function');
-mod.apply(ctx);
+await mod.apply(ctx);
 
 check('注册了 8 个工具', tools.length === 8, `实际 ${tools.length}: ${tools.map((t) => t.name).join(',')}`);
 for (const name of [
@@ -183,7 +183,7 @@ if (typeof guard === 'function') {
     logger: { info() {}, warn() {}, error() {} },
   };
   const fresh = await import(pathToFileURL(bundlePath).href + '?panel=1');
-  fresh.apply(routeCtx);
+  await fresh.apply(routeCtx);
   check('/roam/tasks 路由已注册', routes.has('/roam/tasks'));
 
   const handler = routes.get('/roam/tasks');
