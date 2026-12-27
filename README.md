@@ -40,7 +40,13 @@ npm run verify:dsh    # G2 门禁：未核验时退出码 1（--allow-pending �
 ```bash
 npm run db:up         # postgres:16 on 127.0.0.1:55432
 npm run db:migrate    # 应用 db/migrations/*.sql，记录 checksum
+npm run test:db       # 真实库集成测试（需 DATABASE_URL，见下）
+#   PowerShell: $env:DATABASE_URL="postgres://roam:roam@127.0.0.1:55432/roam"
+#   bash:       export DATABASE_URL=postgres://roam:roam@127.0.0.1:55432/roam
 ```
+
+不设 `DATABASE_URL` 时该文件显式跳过（不是假装通过）；配了但连不上会失败。
+配好之后 `npm test` 会一起跑，跳过数归零。
 
 ## 目录结构
 

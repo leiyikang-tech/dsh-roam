@@ -9,7 +9,8 @@
 ## 1. 一句话结论
 
 **契约面 95 项已全部实现并通过门禁；插件在真实 DSH 里跑起来了（8 个工具 + 守卫 + 面板 + 热升级）；
-真正卡住的是两类外部联调：PostgreSQL 集成、以及四个"协议未定"的
+PostgreSQL 集成已在真实库上跑通（6/6，含迁移幂等与事务边界）；
+G2 五个 seam 已全部核验（5/5）；真正剩下的只有四个"协议未定"的
 安全能力（BPM 验签、设备证明、Vault 租约、策略引擎）。**
 
 ## 2. 契约覆盖（`npm run gate` PASS）
@@ -65,7 +66,7 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 | 项 | 状态 | 阻塞 |
 |---|---|---|
 | 真实 DSH 会话绑定（G2 五个 seam） | **5/5 已核验** | 源码直读 + 实机面板验证；缺口（归档/跨设备审批/节点心跳）由 Roam 自建，见 `docs/dsh-verification.md` |
-| PostgreSQL 集成测试 | **已就绪，待数据库** | `npm run test:db`：未配 `DATABASE_URL` 则显式跳过，配了但连不上则失败；本机 Docker daemon 未启动 |
+| PostgreSQL 集成测试 | **已验证（6/6）** | `npm run test:db`：真实库上跑迁移幂等、PgDocumentStore CRUD/租户隔离/版本冲突、事务回滚、outbox 唯一约束、幂等记录主键；未配 `DATABASE_URL` 则显式跳过 |
 | ~~A2A 流式~~ | **已完成** | SSE 绑定落地：5 项单测 + 2 项 HTTP 级测试 |
 | BPM 回调验签/重放窗口 | **已完成（HMAC 方案）** | 配 `ROAM_BPM_SECRET` 后强制校验 `x-bpm-signature` + `x-bpm-timestamp`，时间窗默认 300s；Q-06 定了再换协议 |
 | 设备证明（ADAS） | **已完成（可插拔）** | `hmacAttestationVerifier` + 默认 noop（一律未证明）；风险分级 fail-closed |
@@ -78,7 +79,7 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 ## 7. 质量基线（当前实测）
 
 ```
-npm test                 367 项（363 通过 / 4 跳过=未配数据库）
+npm test                 374 项（374 通过 / 0 跳过，配了本地 PostgreSQL）
 npm run test:inventory   357 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB/可达性/生命周期）
 npm run gate             PASS（spec 1.1.0）REST 85 / 内部 7 / SSE 2 / WS 1 = 95，29 包，schema 109
 npm run typecheck        0 error

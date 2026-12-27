@@ -1,12 +1,14 @@
 /**
- * PostgreSQL 集成测试。
+ * PostgreSQL 集成测试（真实数据库）。
  *
  * 有数据库就跑真集成，没有就**明确跳过**（node:test 的 skip，不是假装通过）：
  *   DATABASE_URL=postgres://roam:roam@localhost:55432/roam npm run test:db
- *   没有数据库时输出 skip 及原因，退出码 0
  *   连接串存在但连不上 → 失败（不能把"配置错了"当成"没配"）
  *
- * 覆盖：迁移可重复执行、文档存储 CRUD 与租户隔离、outbox 幂等、事务回滚边界。
+ * 这一版改成**测真实实现**，不再手写 SQL 猜表名：
+ * 之前那些断言写的是 `documents` / `outbox`，而迁移建的是 `roam_document` / `outbox_event`，
+ * 因为没有数据库、测试一直 skip，所以这个不一致藏了很久。手写 SQL 的测试只能证明
+ * "我以为的表长这样"，跑真实 `PgDocumentStore` 才能证明"代码和迁移对得上"。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,8 +35,10 @@ async function connect(): Promise<any> {
   return client;
 }
 
+/** 每个用例用独立租户，避免互相污染，也避免依赖执行顺序 */
+const tenantOf = (name: string) => `it-${name}-${Date.now().toString(36)}`;
+
 if (!skipReason) {
-  // 探活：连不上就是失败，不降级为跳过
   let probe: any = null;
   try {
     probe = await connect();
@@ -59,75 +63,164 @@ test('迁移可重复执行（幂等）', { skip: skipReason ?? false }, async (
   assert.doesNotMatch(second, /checksum .*(不一致|mismatch)/i);
 });
 
-test('文档存储：写入、读取、按租户隔离', { skip: skipReason ?? false }, async () => {
+test('文档存储（真实 PgDocumentStore）：写入、读取、按租户隔离', { skip: skipReason ?? false }, async () => {
+  const { PgDocumentStore } = await import('../../packages/store/src/index.ts');
   const client = await connect();
   try {
-    await client.query('BEGIN');
-    const insert = `
-      INSERT INTO documents (tenant_id, collection, id, data, version, created_at, updated_at)
-      VALUES ($1, $2, $3, $4::jsonb, 1, now(), now())
-      ON CONFLICT (tenant_id, collection, id) DO UPDATE SET data = EXCLUDED.data, version = documents.version + 1
-      RETURNING version
-    `;
-    const one = await client.query(insert, ['tenant-it-a', 'it-tasks', 'task_1', JSON.stringify({ title: 'A 租户' })]);
-    assert.equal(one.rows[0].version, 1, '首次写入版本应为 1');
+    const store = new PgDocumentStore(client);
+    const tenantA = tenantOf('a');
+    const tenantB = tenantOf('b');
 
-    const again = await client.query(insert, ['tenant-it-a', 'it-tasks', 'task_1', JSON.stringify({ title: 'A 租户改' })]);
-    assert.equal(again.rows[0].version, 2, '重复写入应递增版本');
+    const first = await store.put({
+      id: 'task_1',
+      tenantId: tenantA,
+      collection: 'it_task',
+      data: { title: 'A 租户' },
+    });
+    assert.equal(first.version, 1, '首次写入版本应为 1');
+    assert.ok(first.createdAt, '应回填 createdAt');
 
-    const scoped = await client.query('SELECT id FROM documents WHERE tenant_id = $1 AND collection = $2', [
-      'tenant-it-b',
-      'it-tasks',
-    ]);
-    assert.equal(scoped.rowCount, 0, '另一个租户看不到 A 的数据');
+    const second = await store.put({
+      id: 'task_1',
+      tenantId: tenantA,
+      collection: 'it_task',
+      data: { title: 'A 租户改' },
+    });
+    assert.equal(second.version, 2, '重复写入应递增版本');
 
-    const visible = await client.query('SELECT id, data FROM documents WHERE tenant_id = $1 AND collection = $2', [
-      'tenant-it-a',
-      'it-tasks',
-    ]);
-    assert.equal(visible.rowCount, 1);
-    assert.equal(visible.rows[0].data.title, 'A 租户改');
+    const read = await store.get(tenantA, 'it_task', 'task_1');
+    assert.equal(read?.data.title, 'A 租户改');
+
+    assert.equal(await store.get(tenantB, 'it_task', 'task_1'), null, '另一个租户读不到 A 的数据');
+    const bList = await store.list(tenantB, 'it_task');
+    assert.equal(bList.items.length, 0, '另一个租户列表为空');
+
+    const aList = await store.list(tenantA, 'it_task', { filter: { title: 'A 租户改' } });
+    assert.equal(aList.items.length, 1, 'jsonb 过滤应命中');
+
+    assert.equal(await store.count(tenantA, 'it_task'), 1);
+    assert.equal(await store.delete(tenantA, 'it_task', 'task_1'), true);
+    assert.equal(await store.get(tenantA, 'it_task', 'task_1'), null);
   } finally {
-    await client.query('ROLLBACK').catch(() => {});
+    await client.end();
+  }
+});
+
+test('版本冲突：expectedVersion 过期时抛 VERSION_CONFLICT 且不覆盖数据', { skip: skipReason ?? false }, async () => {
+  const { PgDocumentStore } = await import('../../packages/store/src/index.ts');
+  const client = await connect();
+  try {
+    const store = new PgDocumentStore(client);
+    const tenantId = tenantOf('conflict');
+
+    await store.put({ id: 'doc_1', tenantId, collection: 'it_doc', data: { name: 'v1' } });
+    const updated = await store.put({
+      id: 'doc_1',
+      tenantId,
+      collection: 'it_doc',
+      data: { name: 'v2' },
+      expectedVersion: 1,
+    });
+    assert.equal(updated.version, 2);
+
+    await assert.rejects(
+      () =>
+        store.put({ id: 'doc_1', tenantId, collection: 'it_doc', data: { name: '冲突写' }, expectedVersion: 1 }),
+      (error: any) => error.code === 'VERSION_CONFLICT',
+      '过期版本必须被拒绝',
+    );
+
+    const current = await store.get(tenantId, 'it_doc', 'doc_1');
+    assert.equal(current?.data.name, 'v2', '拒绝后不能把新值写进去');
+  } finally {
     await client.end();
   }
 });
 
 test('事务回滚：半途失败不留脏数据', { skip: skipReason ?? false }, async () => {
+  const { PgDocumentStore } = await import('../../packages/store/src/index.ts');
   const client = await connect();
+  const tenantId = tenantOf('rollback');
   try {
+    const store = new PgDocumentStore(client);
     await client.query('BEGIN');
-    await client.query(
-      `INSERT INTO documents (tenant_id, collection, id, data, version, created_at, updated_at)
-       VALUES ($1, $2, $3, $4::jsonb, 1, now(), now())`,
-      ['tenant-it-rollback', 'it-tasks', 'task_rb', JSON.stringify({ title: '会被回滚' })],
-    );
+    await store.put({ id: 'doc_rb', tenantId, collection: 'it_doc', data: { name: '会被回滚' } });
     await client.query('ROLLBACK');
 
-    const after = await client.query('SELECT id FROM documents WHERE tenant_id = $1 AND collection = $2', [
-      'tenant-it-rollback',
-      'it-tasks',
-    ]);
-    assert.equal(after.rowCount, 0, '回滚后不应留下记录');
+    assert.equal(await store.get(tenantId, 'it_doc', 'doc_rb'), null, '回滚后不应留下记录');
   } finally {
     await client.end();
   }
 });
 
-test('outbox 幂等键：同一键重复写入被数据库拒绝或忽略', { skip: skipReason ?? false }, async () => {
+test('outbox_event：同聚合同版本只能有一条，重复插入被数据库拒绝', { skip: skipReason ?? false }, async () => {
   const client = await connect();
   try {
-    const columns = await client.query(
-      `SELECT column_name FROM information_schema.columns WHERE table_name = 'outbox' ORDER BY ordinal_position`,
+    const insert = `INSERT INTO outbox_event
+      (event_id, aggregate_type, aggregate_id, aggregate_version, event_type, schema_version, tenant_id, payload)
+      VALUES ($1, $2, $3, $4, $5, '1.0', $6, $7::jsonb)`;
+    // 每次运行都用新聚合与事件 id：否则第二次跑测试会撞上一轮的 event_id 主键
+    const suffix = Math.random().toString(36).slice(2, 8);
+    const aggregateId = `it_agg_${suffix}`;
+    const tenantId = tenantOf('outbox');
+    const eventId = (tag: string) => `evt_${suffix}_${tag}`;
+
+    await client.query(insert, [eventId('a'), 'task', aggregateId, 1, 'roam.task.created', tenantId, JSON.stringify({ a: 1 })]);
+
+    await assert.rejects(
+      () =>
+        client.query(insert, [
+          eventId('b'),
+          'task',
+          aggregateId,
+          1,
+          'roam.task.created',
+          tenantId,
+          JSON.stringify({ a: 2 }),
+        ]),
+      (error: any) => error.code === '23505',
+      '同 (aggregate_id, aggregate_version) 重复插入必须被唯一约束拒绝',
     );
-    const names = columns.rows.map((row: any) => row.column_name);
-    if (names.length === 0) {
-      assert.ok(true, 'outbox 表不存在，跳过该断言（由 0002 迁移决定）');
-      return;
-    }
-    assert.ok(
-      names.some((name: string) => /idempot|dedup|key/i.test(name)),
-      `outbox 应有幂等键列，实际列：${names.join(',')}`,
+
+    await assert.rejects(
+      () => client.query(insert, [eventId('c'), 'task', aggregateId, 2, 'task.created', tenantId, JSON.stringify({ a: 3 })]),
+      (error: any) => error.code === '23514',
+      'event_type 必须匹配 roam.% 的检查约束',
+    );
+  } finally {
+    await client.end();
+  }
+});
+
+test('幂等记录：同五元组重复占位被主键拒绝，不同 key 可并存', { skip: skipReason ?? false }, async () => {
+  const client = await connect();
+  try {
+    const tenantId = tenantOf('idem');
+    const insert = `INSERT INTO idempotency_record
+      (tenant_id, principal_id, operation_id, scope_key, idempotency_key, request_digest, expires_at)
+      VALUES ($1, 'p1', 'op1', 'scope1', $2, $3, now() + interval '1 hour')`;
+
+    await client.query(insert, [tenantId, 'k1', 'sha256:aaaa']);
+    await assert.rejects(
+      () => client.query(insert, [tenantId, 'k1', 'sha256:bbbb']),
+      (error: any) => error.code === '23505',
+      '同幂等键重复占位必须被主键拒绝（换内容也不行）',
+    );
+    await client.query(insert, [tenantId, 'k2', 'sha256:cccc']);
+
+    const rows = await client.query(
+      'SELECT idempotency_key FROM idempotency_record WHERE tenant_id = $1 ORDER BY idempotency_key',
+      [tenantId],
+    );
+    assert.deepEqual(
+      rows.rows.map((row: any) => row.idempotency_key),
+      ['k1', 'k2'],
+    );
+
+    await assert.rejects(
+      () => client.query(insert, [tenantId, 'k3', 'plain-digest']),
+      (error: any) => error.code === '23514',
+      'request_digest 必须以 sha256: 开头',
     );
   } finally {
     await client.end();

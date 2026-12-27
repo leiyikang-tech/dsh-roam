@@ -55,9 +55,6 @@ CREATE TABLE idempotency_record (
 );
 CREATE INDEX ix_idem_expiry ON idempotency_record (expires_at);
 
--- 迁移记录表（由 db/migrate.mjs 维护）
-CREATE TABLE schema_migrations (
-  filename   TEXT PRIMARY KEY,
-  checksum   TEXT NOT NULL,
-  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+-- 迁移记录表（schema_migrations）由 db/migrate.mjs 在跑任何迁移之前创建，
+-- 这里不要再建一次：重复 CREATE 会让本迁移在真实库上失败，
+-- 而在内存存储的单测里永远发现不了。

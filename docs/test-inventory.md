@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T11:16:18.114Z
+> 生成时间：2026-12-27T11:26:45.576Z
 
-合计 **362** 项测试，失败 **0** 项；测试文件 34 个；自检脚本 16 个。
+合计 **364** 项测试，失败 **0** 项；测试文件 34 个；自检脚本 16 个。
 
 ## 关键模块覆盖
 
@@ -41,7 +41,7 @@
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
 | `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |
-| `db/test/integration.test.ts` | 4 | 0 | 0 |
+| `db/test/integration.test.ts` | 6 | 6 | 0 |
 | `db/test/migrations.test.ts` | 20 | 20 | 0 |
 | `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/client.test.ts` | 8 | 8 | 0 |
