@@ -7,7 +7,8 @@
  *
  * 判定规则：
  *  - 每个关键模块必须至少有一个测试文件（按路径包含关系匹配），否则退出码 1；
- *  - 每个测试文件单独跑一次，统计 tests/pass/fail（避免一个文件挂掉拖垮整轮统计）；
+ *  - 每个测试文件单独跑一次，逐个报结果（哪个文件挂了能一眼看出来）；
+ *  - 再把全部文件合成一次跑，用它作为"权威总数"（逐文件统计会把子测试算成 1）；
  *  - 插件另有 smoke 与宿主加载两个自检脚本，单独统计。
  */
 import { spawn } from 'node:child_process';
@@ -19,64 +20,66 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const write = process.argv.includes('--write');
 const nodePath = process.execPath;
 
-/** 关键模块：没测试就算不合格 */
 const CRITICAL = [
   { name: '平台内核（幂等/游标/仲裁/包络）', paths: ['packages/kernel/test'] },
   { name: '状态机（12 个对象）', paths: ['packages/state-machines/test'] },
-  { name: '领域处理器（85 个 REST）', paths: ['packages/domain'] },
-  { name: 'API 运行时（鉴权/幂等/包络）', paths: ['packages/api-runtime'] },
+  { name: '领域处理器（85 个 REST）', paths: ['packages/domain/test'] },
+  { name: 'API 运行时（鉴权/幂等/包络）', paths: ['packages/api-runtime/test'] },
   { name: '存储（内存 + PG 文档存储）', paths: ['packages/store/test', 'db/test'] },
   { name: '审批引擎（多人/四眼/摘要/时效）', paths: ['packages/approval/test'] },
-  { name: '通讯层（传输选择/守卫裁决/隔离等级）', paths: ['packages/comm/test'] },
+  { name: '通讯层（传输/守卫/隔离等级）', paths: ['packages/comm/test'] },
   { name: 'A2A 互操作（状态映射/Agent Card/contextId）', paths: ['packages/a2a/test'] },
   { name: '控制面 HTTP（契约 95 项 + 行为 + WS）', paths: ['apps/roam-api/test'] },
   { name: '画布（布局 + HTTP）', paths: ['apps/roam-canvas/test'] },
-  { name: '契约门禁', paths: ['tools/contract-gate'] },
-  { name: '插件（smoke + 宿主加载）', paths: ['plugins/dsh-roam/test'] },
+  { name: '契约门禁', paths: ['tools/contract-gate/test'] },
+  { name: '插件（smoke + 宿主加载）', paths: ['plugins/dsh-roam/test'], scriptsCover: true },
 ];
 
 const testFiles = globSync('**/*.test.ts', { cwd: root, exclude: ['node_modules/**'] }).sort();
 const rel = (file) => relative(root, file).replaceAll('\\', '/');
 
-const runFile = (file) =>
-  new Promise((done) => {
-    const child = spawn(
-      nodePath,
-      ['--experimental-strip-types', '--test', '--test-reporter=tap', file],
-      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+function runTap(files) {
+  return new Promise((done) => {
+    const child = spawn(nodePath, ['--experimental-strip-types', '--test', '--test-reporter=tap', '--test-force-exit', ...files], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let out = '';
     child.stdout.on('data', (chunk) => (out += chunk));
     child.stderr.on('data', (chunk) => (out += chunk));
     child.on('close', (code) => {
       const pick = (label) => {
-        const match = out.match(new RegExp(`^# ${label} (\\d+)$`, 'm'));
+        const match = out.match(new RegExp('^# ' + label + ' (\\d+)$', 'm'));
         return match ? Number(match[1]) : 0;
       };
-      done({ file: rel(file), tests: pick('tests'), pass: pick('pass'), fail: pick('fail'), code, out });
+      done({ code, tests: pick('tests'), pass: pick('pass'), fail: pick('fail'), out });
     });
   });
+}
 
-const runScript = (file) =>
-  new Promise((done) => {
+function runScript(file) {
+  return new Promise((done) => {
     const child = spawn(nodePath, [file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (chunk) => (out += chunk));
     child.stderr.on('data', (chunk) => (out += chunk));
     child.on('close', (code) => done({ file, code, out }));
   });
+}
 
 console.log(`共发现 ${testFiles.length} 个测试文件\n`);
 
 const results = [];
 for (const file of testFiles) {
-  const result = await runFile(file);
-  results.push(result);
+  const result = await runTap([file]);
+  results.push({ file: rel(file), ...result });
   const mark = result.code === 0 ? '✔' : '✖';
-  console.log(`  ${mark} ${result.file.padEnd(52)} tests=${result.tests} pass=${result.pass} fail=${result.fail}`);
+  console.log(`  ${mark} ${rel(file).padEnd(52)} tests=${result.tests} pass=${result.pass} fail=${result.fail}`);
 }
 
-// 插件的两个自检脚本（不是 .test.ts，但属于关键路径）
+const fullRun = await runTap(testFiles);
+console.log(`\n全量一次跑完：tests=${fullRun.tests} pass=${fullRun.pass} fail=${fullRun.fail}`);
+
 const scripts = [
   { file: 'plugins/dsh-roam/test/smoke.mjs', label: '插件冒烟（47 项断言）' },
   { file: 'plugins/dsh-roam/test/host-load.mjs', label: '插件宿主加载（7 工具 + 守卫）' },
@@ -86,24 +89,24 @@ const scriptResults = [];
 console.log('');
 for (const { file, label } of scripts) {
   const result = await runScript(file);
-  const mark = result.code === 0 ? '✔' : '✖';
-  console.log(`  ${mark} ${label.padEnd(40)} exit=${result.code}`);
+  console.log(`  ${result.code === 0 ? '✔' : '✖'} ${label.padEnd(40)} exit=${result.code}`);
   scriptResults.push({ ...result, label });
 }
 
-// 关键模块覆盖检查
 console.log('\n关键模块覆盖：');
+const coverage = [];
 const gaps = [];
 for (const module of CRITICAL) {
   const hits = testFiles.filter((file) => module.paths.some((prefix) => rel(file).startsWith(prefix)));
-  const scriptsHit = module.paths.includes('plugins/dsh-roam/test') ? scriptResults.length : 0;
-  const ok = hits.length > 0 || scriptsHit > 0;
+  const scriptHits = module.scriptsCover ? scriptResults : [];
+  const ok = hits.length > 0 || scriptHits.length > 0;
+  coverage.push({ name: module.name, count: hits.length + scriptHits.length, ok, note: scriptHits.length > 0 ? `${scriptHits.length} 个自检脚本` : '' });
   console.log(`  ${ok ? '✔' : '✖'} ${module.name.padEnd(46)} ${hits.length} 个测试文件`);
   if (!ok) gaps.push(module.name);
 }
 
-const totalTests = results.reduce((sum, item) => sum + item.tests, 0);
-const totalFail = results.reduce((sum, item) => sum + item.fail, 0);
+const totalTests = fullRun.tests > 0 ? fullRun.tests : results.reduce((sum, item) => sum + item.tests, 0);
+const totalFail = fullRun.tests > 0 ? fullRun.fail : results.reduce((sum, item) => sum + item.fail, 0);
 const failingFiles = results.filter((item) => item.code !== 0).map((item) => item.file);
 const failingScripts = scriptResults.filter((item) => item.code !== 0).map((item) => item.label);
 
@@ -125,11 +128,7 @@ if (write) {
     '',
     '| 关键模块 | 测试文件数 | 状态 |',
     '|---|---|---|',
-    ...CRITICAL.map((module) => {
-      const hits = testFiles.filter((file) => module.paths.some((prefix) => rel(file).startsWith(prefix)));
-      const ok = hits.length > 0 || module.paths.includes('plugins/dsh-roam/test');
-      return `| ${module.name} | ${hits.length} | ${ok ? '✅' : '❌'} |`;
-    }),
+    ...coverage.map((item) => `| ${item.name} | ${item.count} | ${item.ok ? '✅' : '❌'} |`),
     '',
     '## 逐文件明细',
     '',
@@ -148,9 +147,9 @@ if (write) {
     '| 项 | 原因 |',
     '|---|---|',
     '| PostgreSQL 集成 | 需要 Docker daemon；当前只有 fake-pool 单测 |',
-    '| DSH 真实宿主加载 | 需要重启宿主；用 host-load.mjs 以假 ctx 替代 |',
+    '| DSH 真实宿主加载 | 需要重启宿主；用 host-load.mjs 以假 ctx 替代（真实拦截已人工复验一次） |',
     '| 画布浏览器渲染 | 无浏览器驱动；只断言 HTML 结构与 HTTP 行为 |',
-    '| A2A 服务端端点 | 端点尚未实现（只有映射层） |',
+    '| A2A 服务端端点 | 端点尚未实现（只有映射层与 Agent Card） |',
     '',
   ];
   writeFileSync(join(root, 'docs', 'test-inventory.md'), lines.join('\n'), 'utf8');
