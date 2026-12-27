@@ -150,7 +150,7 @@ test('A2A-Version 头：1.x 放行，2.x 拒绝 400', async () => {
   assert.match((bad.body as { error: { message: string } }).error.message, /A2A-Version/);
 });
 
-test('任务记录落在 a2a-task 集合，带上租户与上下文', async () => {
+test('任务记录落在与 domain 相同的 task 集合，带上租户与上下文', async () => {
   const { server, store } = build();
   const created = (await server.handleJsonRpc(rpc('SendMessage', { message: message('落库检查') }), { tenantId: 'tenant-1' }))
     .body as { result: { id: string; contextId: string } };

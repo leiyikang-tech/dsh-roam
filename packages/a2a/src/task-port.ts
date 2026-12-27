@@ -46,7 +46,15 @@ export interface TaskPort {
   appendMessage(tenantId: string, taskId: string, messageId: string, text: string): Promise<TaskRecord>;
 }
 
-export const TASK_COLLECTION = 'a2a-task';
+/**
+ * 任务落库的集合名。
+ *
+ * 必须与 domain 里 `tasks.collection` 一致（'task'），否则会出现一个真实的断裂：
+ * A2A 建出来的任务，REST 的 /tasks/{taskId}/deadline|retry|side-effects 全都查不到，
+ * 而契约里**没有** REST 建任务的入口——任务只能由 A2A 或插件创建。
+ * 这条是 2026-12-27 用 lifecycle 测试发现的，别再改回去。
+ */
+export const TASK_COLLECTION = 'task';
 
 export class DocumentTaskPort implements TaskPort {
   private readonly store: DocumentStore;

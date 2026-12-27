@@ -89,7 +89,8 @@ function createHandler(options: CreateOptions): Handler {
 }
 
 function getHandler(collection: string, idParam = 'id'): Handler {
-  return async (input) => present(await load(input, collection, param(input, idParam)));
+  // 必须包成 { data }：运行时只取 result.data，直接返回文档会被当成 data=null
+  return async (input) => ({ data: present(await load(input, collection, param(input, idParam))) });
 }
 
 function listHandler(collection: string, options: { filterKeys?: string[] } = {}): Handler {
@@ -808,9 +809,26 @@ const validatePolicy: Handler = async (input) => {
   const policyId = param(input, 'policyId');
   const doc = await load(input, policies.collection, policyId);
   const rules = Array.isArray(doc.data.rules) ? (doc.data.rules as any[]) : [];
+
+  // 规则允许两种写法：单数 action/resource，或数组 actions/resources。
+  // 校验必须和判定（simulatePolicy）同一口径，否则"能模拟不能校验"就是自相矛盾。
+  const hasActions = (rule: any) =>
+    (typeof rule?.action === 'string' && rule.action.length > 0) ||
+    (Array.isArray(rule?.actions) && rule.actions.length > 0);
+  const hasResources = (rule: any) =>
+    (typeof rule?.resource === 'string' && rule.resource.length > 0) ||
+    (Array.isArray(rule?.resources) && rule.resources.length > 0);
+
   const errors = rules
-    .map((rule, index) => (!rule?.action || !rule?.effect ? { index, message: '规则缺少 action 或 effect' } : null))
+    .map((rule, index) => {
+      const missing: string[] = [];
+      if (!hasActions(rule)) missing.push('action');
+      if (!hasResources(rule)) missing.push('resource');
+      if (rule?.effect !== 'allow' && rule?.effect !== 'deny') missing.push('effect(allow|deny)');
+      return missing.length > 0 ? { index, message: `规则缺少或非法：${missing.join(' / ')}` } : null;
+    })
     .filter(Boolean);
+
   return { data: { policyId, valid: errors.length === 0, errors } };
 };
 

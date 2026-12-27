@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T10:23:00.631Z
+> 生成时间：2026-12-27T10:40:48.656Z
 
-合计 **319** 项测试，失败 **0** 项；测试文件 28 个；自检脚本 9 个。
+合计 **327** 项测试，失败 **0** 项；测试文件 30 个；自检脚本 11 个。
 
 ## 关键模块覆盖
 
@@ -17,10 +17,10 @@
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
 | A2A 互操作（状态映射/Agent Card/contextId） | 5 | ✅ |
-| 控制面 HTTP（契约 95 项 + 行为 + WS） | 7 | ✅ |
+| 控制面 HTTP（契约 95 项 + 行为 + WS） | 9 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 9 | ✅ |
+| 插件（smoke + 宿主加载） | 11 | ✅ |
 
 ## 逐文件明细
 
@@ -31,6 +31,8 @@
 | `apps/roam-api/test/behavior.test.ts` | 18 | 18 | 0 |
 | `apps/roam-api/test/contract.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
+| `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
+| `apps/roam-api/test/reachability.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/security-http.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
 | `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
@@ -66,6 +68,8 @@
 | `plugins/dsh-roam/test/panel.test.mjs` | 会话面板渲染与交互（无浏览器） | ✅ |
 | `tools/version-gate.mjs` | 版本门禁（0.x 阶段、各包一致） | ✅ |
 | `db/test/integration.test.ts` | PostgreSQL 集成（无库显式跳过） | ✅ |
+| `apps/roam-api/test/reachability.test.ts` | 85 项操作全量可达（无 500） | ✅ |
+| `apps/roam-api/test/lifecycle.test.ts` | 生命周期链（副作用/策略/订阅/用量） | ✅ |
 | `tools/restart-gate.mjs` | 免重启门禁（注册面未漂移） | ✅ |
 | `tools/run-smoke.mjs` | 一键验收（API + 画布 + 插件） | ✅ |
 

@@ -29,7 +29,8 @@
     "no-restart": "node tools/restart-gate.mjs",
     "version:check": "node tools/version-gate.mjs",
     "version:bump": "node tools/version-gate.mjs --set",
-    "test:db": "node --experimental-strip-types --test db/test/integration.test.ts"
+    "test:db": "node --experimental-strip-types --test db/test/integration.test.ts",
+    "test:coverage": "node --experimental-strip-types --test --test-force-exit --experimental-test-coverage --test-reporter=tap"
   },
   "dependencies": {
     "fastify": "^5.2.1",
