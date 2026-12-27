@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
-  "bootstrapSha1": "0ffa6ab1513a3d53",
+  "version": "3.0.0",
+  "bootstrapSha1": "f31b04bad267003f",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -68,6 +68,14 @@
         "引导层 index.js 变了（启动期代码）"
       ],
       "version": "2.0.0"
+    },
+    {
+      "at": "2026-12-27T08:58:20.500Z",
+      "reason": "stub 化：index.js 改为永不改动的薄壳，引导层挪到 boot/v1.js 由子插件热挂载；本次换了 stub 本身",
+      "changes": [
+        "引导层 index.js 变了（启动期代码）"
+      ],
+      "version": "3.0.0"
     }
   ]
 }

@@ -70,6 +70,7 @@ async function captureSurface() {
   };
 
   const pkg = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8'));
+  // 只有 stub 是启动期冻结的；boot/*.js 与 impl/*.js 都能热换
   const bootstrapFile = join(pluginDir, 'index.js');
   const bootstrapSha1 = sha1(readFileSync(bootstrapFile, 'utf8'));
 

@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T08:52:04.815Z
+> 生成时间：2026-12-27T08:58:45.942Z
 
-合计 **287** 项测试，失败 **0** 项；测试文件 23 个；自检脚本 5 个。
+合计 **287** 项测试，失败 **0** 项；测试文件 23 个；自检脚本 6 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 95 项 + 行为 + WS） | 5 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 5 | ✅ |
+| 插件（smoke + 宿主加载） | 6 | ✅ |
 
 ## 逐文件明细
 
@@ -57,6 +57,7 @@
 | `plugins/dsh-roam/test/smoke.mjs` | 插件冒烟（47 项断言） | ✅ |
 | `plugins/dsh-roam/test/host-load.mjs` | 插件宿主加载（8 工具 + 守卫 + 面板路由） | ✅ |
 | `plugins/dsh-roam/test/hot-reload.mjs` | 插件热升级（换实现免重启） | ✅ |
+| `plugins/dsh-roam/test/hot-boot.mjs` | 引导层热重载（改注册面也不重启） | ✅ |
 | `tools/restart-gate.mjs` | 免重启门禁（注册面未漂移） | ✅ |
 | `tools/run-smoke.mjs` | 一键验收（API + 画布 + 插件） | ✅ |
 

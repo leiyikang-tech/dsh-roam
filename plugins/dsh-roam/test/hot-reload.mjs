@@ -77,7 +77,8 @@ const ctx = {
 };
 
 const bootstrap = await import(pathToFileURL(join(import.meta.dirname, '..', 'index.js')).href + '?hot=1');
-const info = () => bootstrap.implInfo();
+const info = () => bootstrap.info();
+const implVersion = () => info().impl?.implVersion;
 
 let failures = 0;
 const check = (label, ok, detail = '') => {
@@ -100,7 +101,7 @@ await bootstrap.apply(ctx);
 check('首次挂载后工具可用', (await callTool()) === 'A');
 check('首次挂载后路由可用', (await callRoute()) === 'A');
 check('注册次数：工具 1 / 钩子 1 / 路由 1', registrations.tools === 1 && registrations.hooks === 1 && registrations.routes === 1, JSON.stringify(registrations));
-check('诊断能看到实现版本 0.0.1', info().implVersion === '0.0.1', JSON.stringify(info()));
+check('诊断能看到实现版本 0.0.1', implVersion() === '0.0.1', JSON.stringify(info()));
 
 // 加新实现：不重新 apply，不重启
 await writeFile(join(implDir, 'v2.js'), implSource('0.0.2', 'B'), 'utf8');
@@ -113,7 +114,7 @@ while (Date.now() < deadline) {
 check('2 秒内工具行为切到 v2（无需重启）', (await callTool()) === 'B', `marker=${await callTool()}`);
 check('2 秒内 HTTP 路由行为也切到 v2', (await callRoute()) === 'B', `body=${await callRoute()}`);
 check('注册次数没变（工具 1 / 钩子 1 / 路由 1）', registrations.tools === 1 && registrations.hooks === 1 && registrations.routes === 1, JSON.stringify(registrations));
-check('诊断里的实现版本变成 0.0.2', info().implVersion === '0.0.2', JSON.stringify(info()));
+check('诊断里的实现版本变成 0.0.2', implVersion() === '0.0.2', JSON.stringify(info()));
 
 // 写坏一个实现：不能把插件弄死
 await writeFile(join(implDir, 'v3.js'), 'export function apply() { throw new Error("坏实现"); }\n', 'utf8');
