@@ -1,0 +1,63 @@
+# 自动化测试清单（自动生成）
+
+> 由 `node tools/test-inventory.mjs --write` 生成，勿手改。
+> 生成时间：2026-12-27T03:26:00.434Z
+
+合计 **250** 项测试，失败 **0** 项；测试文件 18 个；自检脚本 3 个。
+
+## 关键模块覆盖
+
+| 关键模块 | 测试文件数 | 状态 |
+|---|---|---|
+| 平台内核（幂等/游标/仲裁/包络） | 1 | ✅ |
+| 状态机（12 个对象） | 1 | ✅ |
+| 领域处理器（85 个 REST） | 1 | ✅ |
+| API 运行时（鉴权/幂等/包络） | 1 | ✅ |
+| 存储（内存 + PG 文档存储） | 2 | ✅ |
+| 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
+| 通讯层（传输选择/守卫裁决/隔离等级） | 3 | ✅ |
+| A2A 互操作（状态映射/Agent Card/contextId） | 2 | ✅ |
+| 控制面 HTTP（契约 95 项 + 行为 + WS） | 3 | ✅ |
+| 画布（布局 + HTTP） | 1 | ✅ |
+| 契约门禁 | 1 | ✅ |
+| 插件（smoke + 宿主加载） | 0 | ✅ |
+
+## 逐文件明细
+
+| 测试文件 | tests | pass | fail |
+|---|---|---|---|
+| `apps/roam-api/test/behavior.test.ts` | 18 | 18 | 0 |
+| `apps/roam-api/test/contract.test.ts` | 6 | 6 | 0 |
+| `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
+| `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
+| `db/test/document-store.test.ts` | 6 | 6 | 0 |
+| `db/test/migrations.test.ts` | 20 | 20 | 0 |
+| `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
+| `packages/a2a/test/context-map.test.ts` | 9 | 9 | 0 |
+| `packages/api-runtime/test/runtime.test.ts` | 10 | 10 | 0 |
+| `packages/approval/test/approval.test.ts` | 10 | 10 | 0 |
+| `packages/comm/test/comm.test.ts` | 9 | 9 | 0 |
+| `packages/comm/test/discovery.test.ts` | 9 | 9 | 0 |
+| `packages/comm/test/transport-mcp.test.ts` | 6 | 6 | 0 |
+| `packages/domain/test/domain.test.ts` | 5 | 5 | 0 |
+| `packages/kernel/test/kernel.test.ts` | 24 | 24 | 0 |
+| `packages/state-machines/test/transitions.test.ts` | 79 | 79 | 0 |
+| `tools/contract-gate/test/gate.test.ts` | 13 | 13 | 0 |
+| `tools/dsh-verify/test/verify.test.ts` | 7 | 7 | 0 |
+
+## 自检脚本
+
+| 脚本 | 内容 | 结果 |
+|---|---|---|
+| `plugins/dsh-roam/test/smoke.mjs` | 插件冒烟（47 项断言） | ✅ |
+| `plugins/dsh-roam/test/host-load.mjs` | 插件宿主加载（7 工具 + 守卫） | ✅ |
+| `tools/run-smoke.mjs` | 一键验收（API + 画布 + 插件） | ✅ |
+
+## 没有自动化测试的部分
+
+| 项 | 原因 |
+|---|---|
+| PostgreSQL 集成 | 需要 Docker daemon；当前只有 fake-pool 单测 |
+| DSH 真实宿主加载 | 需要重启宿主；用 host-load.mjs 以假 ctx 替代 |
+| 画布浏览器渲染 | 无浏览器驱动；只断言 HTML 结构与 HTTP 行为 |
+| A2A 服务端端点 | 端点尚未实现（只有映射层） |

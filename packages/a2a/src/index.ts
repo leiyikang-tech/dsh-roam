@@ -84,14 +84,15 @@ export interface A2ATask {
   };
 }
 
-export function toA2ATask(task: RoamTaskLike): A2ATask {
+export function toA2ATask(task: RoamTaskLike, contextId?: string): A2ATask {
   const state = TO_A2A[task.state];
   const paused = task.state === 'PAUSED';
   const note = task.waitingOn ?? task.lastNote;
 
   return {
     id: task.taskId,
-    ...(task.tenantId ? { contextId: `tenant:${task.tenantId}` } : {}),
+    // contextId 必须来自映射表（见 context-map.ts），不再用 tenant: 前缀直接拼
+    ...(contextId ? { contextId } : {}),
     status: {
       state,
       timestamp: task.updatedAt,

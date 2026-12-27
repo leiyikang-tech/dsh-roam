@@ -119,9 +119,3 @@ test('mTLS / bearer 两种鉴权方案的卡片结构', () => {
   const bearer = buildAgentCard({ name: 'a', description: 'd', url: 'https://x', version: '1', skillIds: [], auth: 'bearer' });
   assert.deepEqual(bearer.securitySchemes, { bearer: { type: 'http', scheme: 'bearer' } });
 });
-
-test('contextId 带租户：跨租户不能共用上下文', () => {
-  const mapped = toA2ATask(task('RUNNING', { tenantId: 'tenant-9' }));
-  assert.equal(mapped.contextId, 'tenant:tenant-9');
-  assert.equal(mapped.metadata['dsh-roam'].tenantId, 'tenant-9');
-});

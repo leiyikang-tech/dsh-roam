@@ -65,6 +65,8 @@ Roam ──A2A(SendMessage)──▶ 外部 Agent（把子任务派出去）
 **客户端**（把任务派给外部 Agent）：复用 `packages/comm` 的 Transport 适配器，新增 `a2a` 一种，
 `Guard` 照旧裁决隔离等级 —— 外部 Agent 一律 `L3`。
 
+**contextId**：不是拼前缀，走映射表 `(tenantId, scope, scopeId) → ctx_<32hex>`；同一组合幂等复用，未知 id 直接报错、跨租户报 `CONTEXT_TENANT_MISMATCH`（见 §9）。
+
 **扩展**：`metadata["dsh-roam"]` 携带 `tenantId / version / waitingOn / paused / approvalRef`，
 URI 为 `https://dsh-roam.dev/a2a/extensions/governance/v1`；不声明也不影响互通（`required: false`）。
 
@@ -94,7 +96,7 @@ URI 为 `https://dsh-roam.dev/a2a/extensions/governance/v1`；不声明也不影
 | 编号 | 问题 | 影响 |
 |---|---|---|
 | Q-14 | `A2A-Version` 主版本升级策略（我们目前只接 1.x） | 联邦兼容 |
-| Q-15 | `contextId` 是否承载租户（我们暂用 `tenant:<id>`） | 跨租户串话风险 |
+| ~~Q-15~~ | ~~`contextId` 是否承载租户~~ **已定：走映射表，`ctx_<32hex>`，不含租户明文、不可猜** | 已实现 `packages/a2a/src/context-map.ts` |
 | Q-16 | Artifact 落地到我们的 Media 还是 SideEffect | 需与媒体治理对齐 |
 | Q-17 | 外部 Agent 的 A2A 任务要不要进审批流（默认进） | 合规口径 |
 | Q-18 | Push Notification 回调地址校验（防 SSRF） | 安全评审 |
@@ -107,3 +109,37 @@ URI 为 `https://dsh-roam.dev/a2a/extensions/governance/v1`；不声明也不影
   Roam 的价值在后者，A2A 反而帮我们把前者的实现成本降到接近零。
 - **建议**：v1.2 增加 A2A 服务端（3 个端点 + Agent Card），作为对外联邦能力；
   内部仍走控制面 + MCP，不因为接了 A2A 而放宽审批与隔离。
+
+## 9. contextId 映射表（Q-15 定案）
+
+A2A 的 `contextId` 是"对话上下文"的不透明标识，Roam 的真实维度是 `(租户, 范围, 对象)`。
+直接拼 `tenant:<id>` 有两个问题：租户名外泄、且可被枚举。所以做成映射表：
+
+```
+(tenantId, scope, scopeId)  ──toContextId──▶  ctx_<32 hex>
+ctx_<32 hex>  ──fromContextId──▶  { tenantId, scope, scopeId, createdAt }
+```
+
+规则与判据（`packages/a2a/test/context-map.test.ts`，9 项）：
+
+| 规则 | 判据 |
+|---|---|
+| 同一组合反复转换 → 同一个 id | 幂等测试 |
+| 不同租户/范围/对象 → 不同 id | 独立性测试 |
+| 未知 id 一律报错，不按前缀猜 | `UnknownContextError` |
+| 跨租户使用他人 id → 专用错误码 | `CONTEXT_TENANT_MISMATCH`，不泄露"存在与否" |
+| id 不含租户明文、随机不可枚举 | 正则 `^ctx_[0-9a-f]{32}$` + 两次实例不同 |
+| 存储可替换（内存 → PostgreSQL） | `ContextStore` 接口 + 自定义 store 测试 |
+
+数据表（待迁 PostgreSQL）：
+
+```sql
+CREATE TABLE roam_a2a_context (
+  context_id  text PRIMARY KEY,
+  tenant_id   text NOT NULL,
+  scope       text NOT NULL CHECK (scope IN ('task','session','workspace')),
+  scope_id    text NOT NULL,
+  created_at  timestamptz NOT NULL,
+  UNIQUE (tenant_id, scope, scope_id)
+);
+```
