@@ -35,6 +35,7 @@ node --experimental-strip-types --test apps/roam-api/test/multi-node.test.ts
 | 幂等跨节点唯一 | 同一 `Idempotency-Key`：A 创建、B 回放**同一条记录** | ✅ |
 | 幂等跨节点冲突 | 同 key 不同内容 → 409 `IDEMPOTENCY_CONFLICT`，不静默按首次内容执行 | ✅ |
 | 输入仲裁跨节点唯一 | 同一 `inputId`：一个节点 202 受理，另一个 200 回放，**arbSeq 相同** | ✅ |
+| 事件不重复 | 幂等回放不再追加 `outbox_event`，同一聚合只有一条事件 | ✅ |
 
 ## 3. 双进程实测（真实 HTTP，不是 inject）
 
@@ -73,13 +74,19 @@ node apps/roam-api/src/index.ts
 | `packages/kernel/src/arbitration-pg.ts` | 新增 `PgInputArbiter`：`pg_advisory_xact_lock(hashtext(sessionId))` 串行分配 `arb_seq`，主键 + `(session_id, arb_seq)` 唯一约束兜底 |
 | `packages/api-runtime/src/index.ts` | 依赖类型改为接口，`begin/commit/abort` 全部 `await` |
 | `packages/domain/src/index.ts` | `submitSessionInput` 传入 `tenantId` 并 `await` 仲裁 |
-| `apps/roam-api/src/pg-wiring.ts` | 新增：一次装配存储/幂等/仲裁，外加探活 |
+| `apps/roam-api/src/pg-wiring.ts` | 新增：一次装配存储/幂等/仲裁/Outbox，外加探活 |
+| `apps/roam-api/src/outbox-mapping.ts` | 新增：REST 写操作 → Outbox 事件（按路径首段定事件族，只带 operationId/status/id） |
+| `packages/kernel/src/outbox.ts` | 抽出 `OutboxStore` 接口并改异步；名称即 `Outbox`（内存实现），接口是 `OutboxStore` |
+| `packages/kernel/src/outbox-pg.ts` | 新增 `PgOutbox`：落 `outbox_event`，待投递走 `ix_outbox_pending` 部分索引 |
+| `packages/api-runtime/src/index.ts` | 写成功后按 mapper 追加事件；**幂等回放不追加**；事件写失败不拖垮业务请求，但记入 `outboxErrors` |
 | `apps/roam-api/src/index.ts` | `ROAM_STORE=pg` 时启用 PostgreSQL 模式 |
 
 ## 5. 还剩什么（如实列出）
 
-1. **Outbox 投递**：`Outbox` 仍是内存实现，且**当前没有接入请求链路**（`api-runtime` 里没有 `deps.outbox` 调用点）。
-   一旦要对外发事件，必须换成 `outbox_event` 表 + 单写者/去重消费，否则多副本会重复投递。表已就绪，实现未做。
+1. **Outbox 的"同事务"还没做到**：事件已经落库（`PgOutbox` → `outbox_event`），
+   但 api-runtime 用连接池逐条执行，业务写入与事件写入**不在同一个 BEGIN 里**。
+   进程在两次写入之间崩溃会丢事件；投递侧的多副本抢占（`FOR UPDATE SKIP LOCKED`）也还没做。
+   这两条要在接入真实投递方之前补上，否则"至少一次投递"只是纸面承诺。
 2. **两台物理真机**：上面验的是"两个进程、一个库"。真机还要多验两条**网络与客户端**相关的：
    面板在另一台机器上 5 秒内刷新、断网后 SSE 从 `Last-Event-Seq` 续传。这两条需要两台机器同时在线，我这边只能给出步骤，给不出结论。
 3. **跨节点 SSE 语义**：会话流读取的是共享库里的投影，理论上可跨节点续传，但没有用两个进程实测过断线重连。

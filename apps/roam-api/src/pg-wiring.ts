@@ -13,7 +13,12 @@
  *   ...
  *   await close()
  */
-import { PgIdempotencyStore, PgInputArbiter, systemClock } from '../../../packages/kernel/src/index.ts';
+import {
+  PgIdempotencyStore,
+  PgInputArbiter,
+  PgOutbox,
+  systemClock,
+} from '../../../packages/kernel/src/index.ts';
 import { PgDocumentStore } from '../../../packages/store/src/index.ts';
 import type { RuntimeOptions } from './runtime.ts';
 
@@ -41,6 +46,7 @@ export async function createPgRuntimeOptions(connectionString: string): Promise<
       store: new PgDocumentStore(pool),
       idempotency: new PgIdempotencyStore(pool, clock),
       arbiter: new PgInputArbiter(pool, clock),
+      outbox: new PgOutbox(pool, clock),
     },
     pool,
     async close() {

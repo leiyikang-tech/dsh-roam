@@ -160,6 +160,14 @@ test('幂等跨节点唯一：同一 Idempotency-Key 只执行一次，第二次
       [TENANT, first.body.data.id],
     );
     assert.equal(rows.rows[0].n, 1, `同一条模板只应存在一行，实际 ${rows.rows[0].n}`);
+
+    // Outbox 也必须只发一条：回放若再发一次事件，消费侧就会重复处理
+    const outboxRows = await A.client.query(
+      `SELECT count(*)::int AS n, min(event_type) AS t FROM outbox_event WHERE aggregate_id = $1`,
+      [first.body.data.id],
+    );
+    assert.equal(outboxRows.rows[0].n, 1, `同一聚合只应有一条事件，实际 ${outboxRows.rows[0].n}`);
+    assert.equal(outboxRows.rows[0].t, 'roam.workspace.changed');
   } finally {
     await A.close();
     await B.close();

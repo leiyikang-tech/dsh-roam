@@ -137,7 +137,20 @@ interface OutboxRecord {
   attempts: number;
 }
 
-export class Outbox {
+/**
+ * Outbox 存储的契约。
+ *
+ * 异步是刻意的：多机部署时事件必须与业务状态同库提交（outbox_event），
+ * 内存实现只在一个进程内成立；同步签名会把"每副本各发一遍"锁死在类型里。
+ */
+export interface OutboxStore {
+  append(event: EventEnvelope): Promise<void>;
+  pending(limit?: number): Promise<EventEnvelope[]>;
+  markPublished(eventId: string): Promise<void>;
+  recordAttempt(eventId: string): Promise<number>;
+}
+
+export class Outbox implements OutboxStore {
   private readonly records = new Map<string, OutboxRecord>();
   private readonly aggregateVersions = new Map<string, Set<number>>();
   private readonly clock: Clock;
@@ -146,7 +159,7 @@ export class Outbox {
     this.clock = clock;
   }
 
-  append(event: EventEnvelope): void {
+  async append(event: EventEnvelope): Promise<void> {
     const versions = this.aggregateVersions.get(event.aggregateId) ?? new Set<number>();
     if (versions.has(event.aggregateVersion)) {
       throw new OutboxError(
@@ -159,20 +172,21 @@ export class Outbox {
     this.records.set(event.eventId, { event, attempts: 0 });
   }
 
-  pending(): EventEnvelope[] {
+  async pending(limit = Number.POSITIVE_INFINITY): Promise<EventEnvelope[]> {
     return [...this.records.values()]
       .filter((r) => !r.publishedAt)
       .sort((a, b) => a.event.occurredAt.localeCompare(b.event.occurredAt))
+      .slice(0, limit)
       .map((r) => r.event);
   }
 
-  markPublished(eventId: string): void {
+  async markPublished(eventId: string): Promise<void> {
     const rec = this.records.get(eventId);
     if (!rec) return;
     rec.publishedAt = this.clock.now().toISOString();
   }
 
-  recordAttempt(eventId: string): number {
+  async recordAttempt(eventId: string): Promise<number> {
     const rec = this.records.get(eventId);
     if (!rec) return -1;
     rec.attempts += 1;
@@ -191,12 +205,12 @@ export interface DispatchReport {
 }
 
 export class OutboxDispatcher {
-  private readonly outbox: Outbox;
+  private readonly outbox: OutboxStore;
   private readonly handler: (event: EventEnvelope) => void | Promise<void>;
   private readonly maxAttempts: number;
 
   constructor(
-    outbox: Outbox,
+    outbox: OutboxStore,
     handler: (event: EventEnvelope) => void | Promise<void>,
     maxAttempts = 3,
   ) {
@@ -207,14 +221,14 @@ export class OutboxDispatcher {
 
   async drain(): Promise<DispatchReport> {
     const report: DispatchReport = { delivered: 0, failed: 0, deadLettered: [] };
-    for (const event of this.outbox.pending()) {
+    for (const event of await this.outbox.pending(this.batchLimit)) {
       try {
         await this.handler(event);
-        this.outbox.markPublished(event.eventId);
+        await this.outbox.markPublished(event.eventId);
         report.delivered += 1;
       } catch {
         report.failed += 1;
-        const attempts = this.outbox.recordAttempt(event.eventId);
+        const attempts = await this.outbox.recordAttempt(event.eventId);
         if (attempts >= this.maxAttempts) {
           report.deadLettered.push(event);
         }
@@ -222,6 +236,9 @@ export class OutboxDispatcher {
     }
     return report;
   }
+
+  /** 一轮最多取多少条：多副本同时 drain 时避免一个副本把队列全抢走 */
+  private readonly batchLimit = 50;
 }
 
 /** 消费侧去重：同一 consumer + eventId 只处理一次 */

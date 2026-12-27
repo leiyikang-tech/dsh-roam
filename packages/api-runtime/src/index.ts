@@ -12,7 +12,7 @@ import {
   type Clock,
   type EventEnvelope,
   type IdempotencyStore,
-  type Outbox,
+  type OutboxStore,
 } from '../../kernel/src/index.ts';
 import type { DocumentStore } from '../../store/src/index.ts';
 
@@ -44,11 +44,26 @@ export interface Deps {
   clock: Clock;
   store: DocumentStore;
   idempotency: IdempotencyStore;
-  outbox: Outbox;
+  outbox: OutboxStore;
   /** 会话输入仲裁（SS-003 的串行化与幂等）：内存实现单节点成立，多机需 PgInputArbiter */
   arbiter: import('../../kernel/src/index.ts').InputArbiterLike;
   /** 发布事件（写 Session 投影、审计等） */
   publish?: (event: Omit<EventEnvelope, 'eventId' | 'occurredAt'>) => void;
+  /**
+   * 写操作成功后映射为 Outbox 事件；返回 null 表示该操作不产生事件。
+   * 不传则不发事件（单测与本地默认）。
+   */
+  outboxMapper?: (input: {
+    operationId: string;
+    path: string;
+    tenantId: string;
+    principalId: string;
+    deviceId: string;
+    status: number;
+    responseBody: unknown;
+  }) => import('../../kernel/src/index.ts').EventEnvelope | null;
+  /** Outbox 写入失败时的回调：事件写不进去不该让业务请求失败，但必须有人知道 */
+  onOutboxError?: (error: unknown) => void;
 }
 
 export interface HandlerInput {
@@ -236,10 +251,46 @@ export class ApiRuntime {
         headers: result.headers ?? {},
       };
       if (begin?.kind === 'proceed') await begin.commit({ status: response.status, body: response.body });
+      await this.appendOutboxEvent(route, req, ctx, response);
       return response;
     } catch (error) {
       const roamError = normalizeError(error);
       return { status: roamError.status, body: fail(roamError, meta), headers: {} };
+    }
+  }
+
+  /**
+   * 写成功后把业务变更写进 Outbox。
+   *
+   * 两个刻意的取舍：
+   *   1. 只在**没被幂等回放**的请求上调用（回放会走到前面的 return，天然跳过）；
+   *   2. 失败不让业务请求失败——事件是次要的，但必须通过 onOutboxError 让人知道，
+   *      默认静默会变成"以为发了、其实没发"。
+   */
+  private async appendOutboxEvent(
+    route: Route,
+    req: ApiRequest,
+    ctx: RequestContext,
+    response: ApiResponse,
+  ): Promise<void> {
+    const mapper = this.deps.outboxMapper;
+    if (!mapper) return;
+    if (req.method === 'GET' || response.status >= 300) return;
+
+    try {
+      const event = mapper({
+        operationId: route.operationId,
+        path: req.path,
+        tenantId: ctx.tenantId,
+        principalId: ctx.principalId,
+        deviceId: ctx.deviceId,
+        status: response.status,
+        responseBody: response.body,
+      });
+      if (!event) return;
+      await this.deps.outbox.append(event);
+    } catch (error) {
+      this.deps.onOutboxError?.(error);
     }
   }
 

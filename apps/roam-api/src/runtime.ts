@@ -15,11 +15,13 @@ import {
   type Clock,
   type IdempotencyStore,
   type InputArbiterLike,
+  type OutboxStore,
 } from '../../../packages/kernel/src/index.ts';
 import { MemoryDocumentStore, type DocumentStore } from '../../../packages/store/src/index.ts';
 import { ApiRuntime, type Deps } from '../../../packages/api-runtime/src/index.ts';
 import { domainRoutes, toRuntimeRoute } from '../../../packages/domain/src/index.ts';
 import { buildNativeSessionPort, type NativeSessionPort } from './native-sessions.ts';
+import { toOutboxEvent } from './outbox-mapping.ts';
 
 export interface RuntimeOptions {
   store?: DocumentStore;
@@ -28,6 +30,10 @@ export interface RuntimeOptions {
   idempotency?: IdempotencyStore;
   /** 覆盖输入仲裁实现；多机部署传 PgInputArbiter */
   arbiter?: InputArbiterLike;
+  /** 覆盖 Outbox 实现；多机部署传 PgOutbox */
+  outbox?: OutboxStore;
+  /** Outbox 写入失败的回调（默认收集在 bundle.outboxErrors 里便于排查） */
+  onOutboxError?: (error: unknown) => void;
 }
 
 export interface RuntimeBundle {
@@ -35,23 +41,32 @@ export interface RuntimeBundle {
   deps: Deps;
   store: DocumentStore;
   native: NativeSessionPort;
+  /** Outbox 写失败的错误（不阻塞请求，但要能查到） */
+  outboxErrors: unknown[];
 }
 
 export function buildRuntime(options: RuntimeOptions = {}): RuntimeBundle {
   const clock = options.clock ?? systemClock;
   const store = options.store ?? new MemoryDocumentStore({ clock });
+  const outboxErrors: unknown[] = [];
+
   const deps: Deps = {
     clock,
     store,
     idempotency: options.idempotency ?? new InMemoryIdempotencyStore(clock),
-    outbox: new Outbox(clock),
+    outbox: options.outbox ?? new Outbox(clock),
     arbiter: options.arbiter ?? new InputArbiter(clock),
+    outboxMapper: (input) => toOutboxEvent(input, clock),
+    onOutboxError: (error) => {
+      outboxErrors.push(error);
+      options.onOutboxError?.(error);
+    },
   } as Deps;
 
   const runtime = new ApiRuntime(deps);
   for (const spec of domainRoutes()) runtime.register(toRuntimeRoute(spec));
 
-  return { runtime, deps, store, native: buildNativeSessionPort(deps) };
+  return { runtime, deps, store, native: buildNativeSessionPort(deps), outboxErrors };
 }
 
 export { FixedClock };

@@ -6,6 +6,7 @@ export * from './envelope.ts';
 export * from './idempotency.ts';
 export * from './idempotency-pg.ts';
 export * from './outbox.ts';
+export * from './outbox-pg.ts';
 export * from './cursor.ts';
 export * from './arbitration.ts';
 export * from './arbitration-pg.ts';

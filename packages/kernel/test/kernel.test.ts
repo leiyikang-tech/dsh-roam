@@ -199,11 +199,11 @@ describe('Outbox / Inbox', () => {
     );
   });
 
-  test('聚合版本唯一：重复版本被拒绝', () => {
+  test('聚合版本唯一：重复版本被拒绝', async () => {
     const clock = new FixedClock('2026-12-25T00:00:00Z');
     const outbox = new Outbox(clock);
-    outbox.append(createEvent({ ...base, eventType: 'roam.task.created', aggregateVersion: 1, payload: {} }, clock));
-    assert.throws(
+    await outbox.append(createEvent({ ...base, eventType: 'roam.task.created', aggregateVersion: 1, payload: {} }, clock));
+    await assert.rejects(
       () => outbox.append(createEvent({ ...base, eventType: 'roam.task.created', aggregateVersion: 1, payload: {} }, clock)),
       (e: unknown) => e instanceof OutboxError && e.kind === 'DUPLICATE_AGGREGATE_VERSION',
     );
@@ -234,7 +234,7 @@ describe('Outbox / Inbox', () => {
     const second = await dispatcher.drain();
     assert.equal(second.delivered, 1);
     assert.equal(processed, 1, '重复投递不应重复处理');
-    assert.equal(outbox.pending().length, 0);
+    assert.equal((await outbox.pending()).length, 0);
   });
 
   test('聚合版本缺口被识别，重复版本视为幂等', () => {
