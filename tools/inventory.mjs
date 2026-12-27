@@ -2,8 +2,8 @@
 /**
  * 生成"关键代码 → 自动化测试"清单，并验证关键模块确实有测试。
  *
- *   node tools/test-inventory.mjs            # 打印清单
- *   node tools/test-inventory.mjs --write    # 同时写 docs/test-inventory.md
+ *   node tools/inventory.mjs            # 打印清单
+ *   node tools/inventory.mjs --write    # 同时写 docs/test-inventory.md
  *
  * 判定规则：
  *  - 每个关键模块必须至少有一个测试文件（按路径包含关系匹配），否则退出码 1；
@@ -119,7 +119,7 @@ if (write) {
   const lines = [
     '# 自动化测试清单（自动生成）',
     '',
-    '> 由 `node tools/test-inventory.mjs --write` 生成，勿手改。',
+    '> 由 `node tools/inventory.mjs --write` 生成，勿手改。',
     `> 生成时间：${new Date().toISOString()}`,
     '',
     `合计 **${totalTests}** 项测试，失败 **${totalFail}** 项；测试文件 ${results.length} 个；自检脚本 ${scriptResults.length} 个。`,

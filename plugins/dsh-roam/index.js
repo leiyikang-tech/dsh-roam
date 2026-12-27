@@ -507,7 +507,12 @@ export async function handleHttpRequest(req, res) {
   const url = new URL(req.url ?? '/', 'http://x');
   // webServer 同时注册了精确路径 /roam/healthz 与前缀 /api/roam/v1/，
   // 两者都要落到同一张路由表上，否则精确路径那条会掉进"未知路由"。
-  const path = url.pathname === '/roam/healthz' ? `${HTTP_PREFIX}healthz` : url.pathname;
+  const path =
+    url.pathname === '/roam/healthz'
+      ? `${HTTP_PREFIX}healthz`
+      : url.pathname === '/roam/tasks'
+        ? `${HTTP_PREFIX}tasks`
+        : url.pathname;
 
   if (method !== 'GET' && method !== 'HEAD') {
     res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'application/json; charset=utf-8' });
@@ -954,6 +959,7 @@ export function apply(ctx) {
               scope.webServer.register({ kind: 'prefix', path: HTTP_PREFIX, handler: handleHttpRequest }),
               // 诊断用：与 /api 前缀完全无关的路径，用来区分"路由没注册"和"被上游鉴权拦掉"
               scope.webServer.register({ kind: 'exact', path: '/roam/healthz', handler: handleHttpRequest }),
+              scope.webServer.register({ kind: 'exact', path: '/roam/tasks', handler: handleHttpRequest }),
             ];
             return () => {
               for (const off of disposers) off();

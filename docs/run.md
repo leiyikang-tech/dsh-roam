@@ -50,7 +50,7 @@ npm run plugin:host-load
 node plugins/dsh-roam/test/host-load.mjs "<profile>/node_modules/@local/dsh-roam/index.js"
 ```
 
-它用假的 cordis ctx 调 `apply(ctx)`，断言：7 个工具注册、`tools/pre-execute` 钩子注册、
+它用假的 cordis ctx 调 `apply(ctx)`，断言：8 个工具注册、`tools/pre-execute` 钩子注册、
 绑定任务处于 `WAITING` 时 `write`/`pwsh` 被 `deny`、`read` 放行、任务转 `RUNNING` 后放行。
 
 **② 在跑着的宿主里生效**（需要重启 DSH）

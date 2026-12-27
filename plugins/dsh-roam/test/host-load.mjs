@@ -13,9 +13,9 @@
  *   node plugins/dsh-roam/test/host-load.mjs <bundle>   # 测已安装的 bundle
  */
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const bundleArg = process.argv[2];
 const bundlePath = bundleArg
@@ -160,6 +160,48 @@ if (typeof guard === 'function') {
   check('缺参数返回 invalid_input', missing?.error?.code === 'invalid_input');
 
   await new Promise((done) => peer.close(done));
+}
+
+// 只读面板路由：/roam/tasks 必须注册，且能返回任务数组
+{
+  const routes = new Map();
+  const routeCtx = {
+    tools: { register: () => {} },
+    on: () => {},
+    inject: (services, callback) => {
+      if (!services.includes('webServer')) return;
+      callback({
+        effect: (factory) => factory(),
+        webServer: {
+          register: (route) => {
+            routes.set(route.path, route.handler);
+            return () => {};
+          },
+        },
+      });
+    },
+    logger: { info() {}, warn() {}, error() {} },
+  };
+  const fresh = await import(pathToFileURL(bundlePath).href + '?panel=1');
+  fresh.apply(routeCtx);
+  check('/roam/tasks 路由已注册', routes.has('/roam/tasks'));
+
+  const handler = routes.get('/roam/tasks');
+  if (typeof handler === 'function') {
+    const chunks = [];
+    const fakeRes = {
+      writeHead(status, headers) {
+        this.status = status;
+        this.headers = headers;
+      },
+      end(body) {
+        if (body) chunks.push(String(body));
+      },
+    };
+    await handler({ method: 'GET', url: '/roam/tasks', headers: {} }, fakeRes);
+    const payload = JSON.parse(chunks.join('') || '{}');
+    check('/roam/tasks 返回任务数组', Array.isArray(payload?.data?.items), JSON.stringify(payload).slice(0, 120));
+  }
 }
 
 // 诊断文件应记录 guard 状态

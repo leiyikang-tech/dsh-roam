@@ -8,7 +8,7 @@
 | 是 | 不是 |
 |---|---|
 | 一个 DSH 插件包（ESM，单文件 `index.js`，31 KB） | 独立应用或独立服务 |
-| 7 个工具：`roam_task_create/list/view/update/bind/current/diagnostics` | 聊天界面里的面板（没有 UI，工具卡片除外） |
+| 8 个工具：`roam_task_create/list/view/update/bind/current` + `roam_a2a_delegate` + `roam_diagnostics` | 输入区上方的只读任务面板（`conversation.composer.dock`） |
 | 一个工具守卫：任务 `WAITING` 时拦截副作用工具 | 权限系统本身（它只是策略的一个消费者） |
 | 本机账本：`%APPDATA%\dsh-desktop\harness\roam-ledger\*.json` | 云同步（不联网、不写 Session 事件） |
 

@@ -25,7 +25,7 @@
     "db:down": "docker compose -f db/docker-compose.yml down",
     "verify:run": "node tools/run-smoke.mjs",
     "plugin:host-load": "node plugins/dsh-roam/test/host-load.mjs",
-    "test:inventory": "node tools/test-inventory.mjs --write"
+    "test:inventory": "node tools/inventory.mjs --write"
   },
   "dependencies": {
     "fastify": "^5.2.1",

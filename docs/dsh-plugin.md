@@ -17,7 +17,7 @@ Roam 不是一个新的 Agent Runtime（说明书 ADR-01/ADR-02）。它拆成�
 
 ## 2. 工具清单（已装、已实测可用）
 
-七个工具，注册在 DSH 的 tools 服务上：
+八个工具，注册在 DSH 的 tools 服务上：
 
 | 工具 | 语义 |
 |---|---|
@@ -50,7 +50,7 @@ Roam 不是一个新的 Agent Runtime（说明书 ADR-01/ADR-02）。它拆成�
 |---|---|---|
 | 安装后未重启 | 模块级探针无输出；诊断文件不存在 | 宿主不 import 新 bundle 的模块 |
 | 重启后（05:59） | `diagnostics.json` 出现，`http.status = registered` | 模块已加载，`apply()` 已执行 |
-| 重启后调用工具 | `roam_task_create` 返回 `task_1KAQ63L4701`，`bind`/`current`/`update` 全通 | **七个工具真实可用** |
+| 重启后调用工具 | `roam_task_create` 返回 `task_1KAQ63L4701`，`bind`/`current`/`update` 全通 | **工具真实可用**（0.7.x 起 8 个） |
 
 已验证可用（2026-12-27 实机）：
 
@@ -63,7 +63,7 @@ roam_task_current → 返回任务 + boundAt + sessionId
 roam_task_update  → COMPLETED / v3
 ```
 
-**为什么"看起来什么都没发生"**：这七个工具是**给模型用的**，不是界面。DSH 的插件列表里只有一行条目，
+**为什么"看起来什么都没发生"**：这些工具是**给模型用的**，界面上的可见部分是输入区上方的任务面板。DSH 的插件列表里只有一行条目，
 不会在聊天窗口里多出按钮或面板。要"看得见"，必须做一个 Client 插件（Web 槽位渲染），那是另一件事。
 
 **HTTP 面（仍未打通）**：`register()` 返回成功（诊断文件记 `registered`），但
@@ -118,3 +118,16 @@ JS 变更需要**重启 DSH** 才换新模块代；只改图标/文案可以只�
 
 `roam_a2a_delegate` 只发一次请求、不轮询（节奏交给调用方）；对端不可达返回
 `upstream_unavailable`，缺参返回 `invalid_input`。
+
+## 会话面板（0.7.x）
+
+面板挂在 `conversation.composer.dock`（输入区上方），只读：
+
+- 5 秒轮询 `/roam/tasks`（插件本机路由，不带凭证，只返回标题/状态/优先级）
+- 展示进行中与等待中的任务（最多 3 条），没有则显示"暂无任务"
+- 状态点颜色：进行中蓝、等待橙、完成绿、失败红
+- 读取失败显示"离线"，不弹错、不阻塞输入
+
+渲染验证：用 Playwright + 迷你 React 桩渲染 `client.js`，断言槽位注册为
+`{name: conversation.composer.dock, id: roam-tasks, order: 20}`、文本与状态点数量，
+截图见 `artifacts/panel-render.png`。真实 GUI 内的位置与主题继承需重启宿主后确认。
