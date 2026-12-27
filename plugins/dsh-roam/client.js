@@ -48,6 +48,8 @@ window.__ModuleLoader__.load({
         };
         void load();
         const timer = setInterval(load, 5000);
+        // 浏览器里没有 unref；测试环境里让定时器不挡住进程退出
+        timer?.unref?.();
         return () => {
           alive = false;
           clearInterval(timer);
@@ -58,6 +60,7 @@ window.__ModuleLoader__.load({
 
     function RoamDock() {
       const { tasks, error } = useTasks();
+      const [expanded, setExpanded] = React.useState(null);
       const active = tasks.filter((task) => task.state === 'RUNNING' || task.state === 'WAITING');
       const shown = (active.length > 0 ? active : tasks).slice(0, 3);
 
@@ -80,28 +83,57 @@ window.__ModuleLoader__.load({
         h('span', { style: { flex: '0 0 auto' } }, error ? '离线' : `${active.length} 进行中 / ${tasks.length} 总`),
       );
 
-      const rows = shown.map((task) =>
-        h(
+      const detailOf = (task) => {
+        const lines = [];
+        if (task.goal) lines.push(h('div', { key: 'goal', style: { opacity: 0.75 } }, task.goal));
+        const meta = [task.taskId, task.updatedAt ? `更新于 ${task.updatedAt.replace('T', ' ').slice(0, 19)}` : null]
+          .filter(Boolean)
+          .join(' · ');
+        if (meta) lines.push(h('div', { key: 'meta', style: { opacity: 0.55, fontSize: '11px' } }, meta));
+        return h(
           'div',
-          { key: task.taskId, style: { display: 'flex', gap: '6px', alignItems: 'baseline' } },
-          h('span', {
-            style: {
-              width: '7px',
-              height: '7px',
-              borderRadius: '999px',
-              background: STATE_COLOR[task.state] ?? '#6b7280',
-              display: 'inline-block',
-              flex: '0 0 auto',
-            },
-          }),
-          h('span', { style: { opacity: 0.85, flex: '0 0 auto' } }, STATE_LABEL[task.state] ?? task.state),
+          {
+            key: `${task.taskId}-detail`,
+            'data-testid': 'roam-task-detail',
+            style: { paddingLeft: '13px', display: 'flex', flexDirection: 'column', gap: '2px' },
+          },
+          ...lines,
+        );
+      };
+
+      const rows = shown.map((task) => {
+        const isOpen = expanded === task.taskId;
+        return h(
+          'div',
+          { key: task.taskId, style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
           h(
-            'span',
-            { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-            task.title,
+            'div',
+            {
+              'data-testid': 'roam-task-row',
+              onClick: () => setExpanded(isOpen ? null : task.taskId),
+              title: isOpen ? '点击收起' : '点击查看详情',
+              style: { display: 'flex', gap: '6px', alignItems: 'baseline', cursor: 'pointer' },
+            },
+            h('span', {
+              style: {
+                width: '7px',
+                height: '7px',
+                borderRadius: '999px',
+                background: STATE_COLOR[task.state] ?? '#6b7280',
+                display: 'inline-block',
+                flex: '0 0 auto',
+              },
+            }),
+            h('span', { style: { opacity: 0.85, flex: '0 0 auto' } }, STATE_LABEL[task.state] ?? task.state),
+            h(
+              'span',
+              { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+              task.title,
+            ),
           ),
-        ),
-      );
+          isOpen ? detailOf(task) : null,
+        );
+      });
 
       const empty = h(
         'div',

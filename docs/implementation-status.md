@@ -67,19 +67,19 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 | 真实 DSH 会话绑定（G2 五个 seam） | **0/5 未核验** | 需要按核验表逐项跑真实会话；当前用内部端口 + Fake |
 | PostgreSQL 集成测试 | **已就绪，待数据库** | `npm run test:db`：未配 `DATABASE_URL` 则显式跳过，配了但连不上则失败；本机 Docker daemon 未启动 |
 | ~~A2A 流式~~ | **已完成** | SSE 绑定落地：5 项单测 + 2 项 HTTP 级测试 |
-| BPM 回调验签/重放窗口 | 未做 | Q-06 协议未定，当前只做幂等，**生产禁用** |
-| 设备证明（ADAS） | 未做 | Q-05 未定，风险等级靠客户端上报信号 |
-| Vault 租约 | 未做 | Q-07 未定，只存 `vault://` 引用 |
-| 策略在线判定引擎 | 未做 | Q-09 规则语言未定，simulate 是示例求值器 |
-| 面板交互（点击切换绑定/查看详情） | 未做 | 当前只读展示 |
+| BPM 回调验签/重放窗口 | **已完成（HMAC 方案）** | 配 `ROAM_BPM_SECRET` 后强制校验 `x-bpm-signature` + `x-bpm-timestamp`，时间窗默认 300s；Q-06 定了再换协议 |
+| 设备证明（ADAS） | **已完成（可插拔）** | `hmacAttestationVerifier` + 默认 noop（一律未证明）；风险分级 fail-closed |
+| Vault 租约 | **已完成（逻辑层）** | `redeemLease`：一次性、过期/撤销/受众不匹配各有错误码；只返回 `credentialRef`，未接真实 Vault 适配器 |
+| 策略在线判定引擎 | **已完成（子集）** | deny 优先、未命中默认拒绝、条件 AND、通配符；已接入 `/policies/{id}/simulate` |
+| 面板交互（点击展开详情） | **已完成** | 点击任务行展开目标/时间/ID，同一时刻只展开一个；`panel.test.mjs` 5 项 |
 | npm 发布 | 未做 | token 与 scope 未定 |
 | 远端推送 | 暂停 | 用户要求，`origin` 落后本地多个提交 |
 
 ## 7. 质量基线（当前实测）
 
 ```
-npm test                 292 项通过（连跑三次稳定）
-npm run test:inventory   287 项 TAP + 12 个关键模块 + 4 个脚本（版本/免重启/热升级/引导层）
+npm test                 329 项（325 通过 / 4 跳过=未配数据库）
+npm run test:inventory   319 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB）
 npm run gate             PASS（spec 1.1.0）REST 85 / 内部 7 / SSE 2 / WS 1 = 95，29 包，schema 109
 npm run typecheck        0 error
 npm run version:check    0.1.0（0.x 阶段，各包一致）

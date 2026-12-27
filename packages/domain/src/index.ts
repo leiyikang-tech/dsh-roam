@@ -7,6 +7,13 @@ import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
 import { MACHINES, apply as applyTransition, type Machine } from '../../state-machines/src/index.ts';
 import { decide as decideApproval, evaluate as evaluateApproval } from '../../approval/src/index.ts';
+import {
+  evaluatePolicy,
+  gradeDeviceRisk,
+  hmacAttestationVerifier,
+  noopAttestationVerifier,
+  type AttestationVerdict,
+} from '../../security/src/index.ts';
 import type { Document } from '../../store/src/index.ts';
 import type { Handler, HandlerInput, Route } from '../../api-runtime/src/index.ts';
 
@@ -501,17 +508,54 @@ const reconcileSideEffect: Handler = async (input) => {
 const evaluateDeviceRisk: Handler = async (input) => {
   const deviceId = param(input, 'deviceId');
   const doc = await load(input, devices.collection, deviceId);
-  const signals = (input.body as Record<string, any>)?.signals ?? {};
-  // 规则引擎骨架：命中任一高危信号即 HIGH；否则按已证明状态给分
-  const highRisk = ['jailbroken', 'rooted', 'emulator', 'unknownAttestation'].filter((k) => signals[k] === true);
-  const riskLevel = highRisk.length > 0 ? 'HIGH' : doc.data.attestedAt ? 'LOW' : 'MEDIUM';
+  const body = (input.body as Record<string, any>) ?? {};
+  const signals = body.signals ?? {};
+
+  // 设备证明走可插拔校验器：没配密钥就是 noop（一律未证明），绝不默认可信
+  const attestationSecret = process.env.ROAM_DEVICE_ATTEST_SECRET;
+  const verifier = attestationSecret ? hmacAttestationVerifier(attestationSecret) : noopAttestationVerifier;
+
+  let attestation: AttestationVerdict;
+  if (body.attestation) {
+    attestation = await verifier.verify({
+      deviceId,
+      attestation: body.attestation,
+      nowMs: input.deps.clock.nowMs(),
+    });
+  } else if (doc.data.attestedAt) {
+    // 历史记录里已证明过：按已验证处理，但不重新跑校验
+    attestation = { verified: true, method: String(doc.data.attestationMethod ?? 'recorded') };
+  } else {
+    attestation = await verifier.verify({ deviceId, attestation: { type: 'none', payload: '' }, nowMs: input.deps.clock.nowMs() });
+  }
+
+  const graded = gradeDeviceRisk({ signals, attestation });
   const updated = await input.deps.store.put({
     id: deviceId,
     tenantId: input.ctx.tenantId,
     collection: devices.collection,
-    data: { ...doc.data, riskLevel, riskSignals: highRisk, evaluatedAt: nowIso(input.deps) },
+    data: {
+      ...doc.data,
+      riskLevel: graded.riskLevel,
+      riskReasons: graded.reasons,
+      attestation: attestation.verified
+        ? { verified: true, method: attestation.method }
+        : { verified: false, code: attestation.code, message: attestation.message },
+      ...(attestation.verified ? { attestedAt: nowIso(input.deps), attestationMethod: attestation.method } : {}),
+      evaluatedAt: nowIso(input.deps),
+    },
   });
-  return { data: { deviceId, riskLevel, signals: highRisk, evaluatedAt: updated.data.evaluatedAt } };
+  return {
+    data: {
+      deviceId,
+      riskLevel: graded.riskLevel,
+      signals: graded.reasons.filter((reason) => reason.startsWith('signal:')).map((reason) => reason.slice('signal:'.length)),
+      attestation: attestation.verified
+        ? { verified: true, method: attestation.method }
+        : { verified: false, code: attestation.code },
+      evaluatedAt: updated.data.evaluatedAt,
+    },
+  };
 };
 
 const issueCredentialLease: Handler = async (input) => {
@@ -723,17 +767,38 @@ const rollbackPolicy: Handler = async (input) => {
 
 const simulatePolicy: Handler = async (input) => {
   const policyId = param(input, 'policyId');
-  await load(input, policies.collection, policyId);
+  const doc = await load(input, policies.collection, policyId);
   const body = input.body as Record<string, any>;
-  // 规则求值骨架：默认 allow，明确命中 deny 规则则拒
-  const rules: any[] = Array.isArray(body.rules) ? body.rules : [];
-  const request = body.request ?? {};
-  const denied = rules.find((rule) => rule?.effect === 'deny' && rule?.action === request.action);
+  // 规则优先用请求里给的（离线试算），没给就用已存策略里的规则
+  const rawRules: any[] = Array.isArray(body.rules)
+    ? body.rules
+    : Array.isArray(doc.data.rules)
+      ? (doc.data.rules as any[])
+      : [];
+  const request = (body.request ?? {}) as { action?: string; resource?: string; attributes?: Record<string, any> };
+
+  // 归一化：契约里允许单数 action/resource 写法，判定引擎统一按数组处理
+  const rules = rawRules.map((rule, index) => ({
+    id: String(rule?.id ?? `rule-${index}`),
+    effect: rule?.effect === 'deny' ? ('deny' as const) : ('allow' as const),
+    actions: Array.isArray(rule?.actions) ? rule.actions : [String(rule?.action ?? '*')],
+    resources: Array.isArray(rule?.resources) ? rule.resources : [String(rule?.resource ?? '*')],
+    ...(rule?.conditions ? { conditions: rule.conditions } : {}),
+  }));
+
+  const decision = evaluatePolicy(rules, {
+    action: String(request.action ?? ''),
+    resource: String(request.resource ?? '*'),
+    ...(request.attributes ? { attributes: request.attributes } : {}),
+  });
+
   return {
     data: {
       policyId,
-      decision: denied ? 'DENY' : 'ALLOW',
-      matchedRule: denied ?? null,
+      decision: decision.decision,
+      matchedRuleIds: decision.matchedRuleIds,
+      matchedRule: rules.find((rule) => rule.id === decision.matchedRuleIds[0]) ?? null,
+      reason: decision.reason,
       evaluatedAt: nowIso(input.deps),
     },
   };

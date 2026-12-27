@@ -9,6 +9,7 @@ import { buildPublishDocument, WELL_KNOWN_PATH } from '../../../packages/discove
 import { createA2AServer } from '../../../packages/a2a/src/server.ts';
 import { DocumentTaskPort } from '../../../packages/a2a/src/task-port.ts';
 import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
+import { verifyBpmSignature } from '../../../packages/security/src/index.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
 import { PeerClient, PeerDispatcher } from '../../../packages/comm/src/transport-mcp.ts';
 import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
@@ -41,6 +42,40 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   app.decorate('roam', bundle);
 
   app.get('/healthz', async () => ({ status: 'ok', routes: bundle.runtime.routeCount }));
+
+  // 保留原始请求体：BPM 签名针对字节计算，不能拿解析后的对象重算
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    const raw = typeof body === 'string' ? body : body.toString('utf8');
+    (req as any).rawBody = raw;
+    try {
+      done(null, raw.length > 0 ? JSON.parse(raw) : {});
+    } catch (error) {
+      done(error as Error, undefined);
+    }
+  });
+
+  // BPM 回调验签：配了 ROAM_BPM_SECRET 就必须带正确签名与时间戳（Q-06 未定，先用 HMAC 方案兜底）
+  app.addHook('preHandler', async (req: any, reply) => {
+    const path = String(req.url ?? '').split('?')[0];
+    if (path !== `${PREFIX}/integrations/bpm/callback`) return;
+
+    const secret = process.env.ROAM_BPM_SECRET;
+    if (!secret) return; // 未配置：保持幂等语义，不假装验过签（见 docs/implementation-status.md）
+
+    const result = verifyBpmSignature({
+      body: String(req.rawBody ?? ''),
+      signature: String(req.headers['x-bpm-signature'] ?? ''),
+      timestamp: String(req.headers['x-bpm-timestamp'] ?? ''),
+      secret,
+      maxSkewSeconds: Number(process.env.ROAM_BPM_MAX_SKEW_SECONDS ?? 300),
+      nowMs: Date.now(),
+    });
+
+    if (!result.ok) {
+      const status = result.code === 'INVALID_ARGUMENT' ? 400 : 401;
+      return reply.code(status).send({ error: { code: result.code, message: result.message, retryable: false } });
+    }
+  });
 
   // 服务发布文档：公开、免鉴权、无状态（设计见 docs/service-publish-discovery.md）
   // ---- A2A 协议面（对外联邦）----
