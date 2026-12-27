@@ -1,0 +1,62 @@
+{
+  "name": "@dsh-roam/comm",
+  "version": "0.1.0",
+  "description": "Communication layer for DSH Roam: transport, discovery and policy adapters over standard protocols (MCP, DNS-SD, mDNS, registry). Never executes peer code.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./comm": {
+      "types": "./dist/comm.d.ts",
+      "default": "./dist/comm.js"
+    },
+    "./discovery": {
+      "types": "./dist/discovery.d.ts",
+      "default": "./dist/discovery.js"
+    },
+    "./transport-mcp": {
+      "types": "./dist/transport-mcp.d.ts",
+      "default": "./dist/transport-mcp.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --experimental-strip-types --test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "mcp",
+    "service-discovery",
+    "dns-sd",
+    "mdns",
+    "transport",
+    "sandbox"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leiyikang-tech/dsh-roam.git",
+    "directory": "packages/comm"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -16,7 +16,7 @@
     "gate": "node --experimental-strip-types tools/contract-gate/src/cli.ts",
     "gate:update": "node --experimental-strip-types tools/contract-gate/src/cli.ts --update-snapshot",
     "verify:dsh": "node --experimental-strip-types tools/dsh-verify/src/cli.ts",
-    "test": "node --experimental-strip-types --test",
+    "test": "node --experimental-strip-types --test --test-force-exit",
     "test:api": "node --experimental-strip-types --test apps/roam-api/test/api.test.ts",
     "typecheck": "tsc -p tsconfig.json",
     "dev": "node --experimental-strip-types apps/roam-api/src/server.ts",

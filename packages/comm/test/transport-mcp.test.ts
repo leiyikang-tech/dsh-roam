@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { PeerClient, PeerDispatcher } from '../src/index.ts';
-import { RoamError } from '../../../packages/kernel/src/index.ts';
+import { CommError } from '../src/errors.ts';
 
 const TOKEN = 'peer-token-123';
 
@@ -80,7 +80,7 @@ test('token 不匹配 → UNAUTHENTICATED', async () => {
   const client = new PeerClient({ endpoint, token: 'wrong-token' });
   await assert.rejects(
     () => client.initialize(),
-    (error: unknown) => error instanceof RoamError && error.code === 'UNAUTHENTICATED',
+    (error: unknown) => error instanceof CommError && error.code === 'UNAUTHENTICATED',
   );
   await new Promise((resolve) => server.close(resolve));
 });
@@ -89,7 +89,7 @@ test('对端不可达 → UPSTREAM_UNAVAILABLE', async () => {
   const client = new PeerClient({ endpoint: 'http://127.0.0.1:1/mcp', token: TOKEN, timeoutMs: 500 });
   await assert.rejects(
     () => client.initialize(),
-    (error: unknown) => error instanceof RoamError && error.code === 'UPSTREAM_UNAVAILABLE',
+    (error: unknown) => error instanceof CommError && error.code === 'UPSTREAM_UNAVAILABLE',
   );
 });
 
@@ -104,7 +104,7 @@ test('tools/call 的 JSON-RPC error 透传为 INVALID_ARGUMENT', async () => {
   const client = new PeerClient({ endpoint, token: TOKEN });
   await assert.rejects(
     () => client.task('nope'),
-    (error: unknown) => error instanceof RoamError && error.code === 'INVALID_ARGUMENT' && /bad task id/.test(error.message),
+    (error: unknown) => error instanceof CommError && error.code === 'INVALID_ARGUMENT' && /bad task id/.test(error.message),
   );
   await new Promise((resolve) => server.close(resolve));
 });

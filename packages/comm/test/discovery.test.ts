@@ -10,7 +10,7 @@ import {
   StaticProvider,
   type ServiceRecord,
 } from '../src/index.ts';
-import { RoamError } from '../../../packages/kernel/src/index.ts';
+import { CommError } from '../src/errors.ts';
 
 const base = {
   displayName: '研发一部 Roam 控制面',
@@ -45,15 +45,15 @@ test('serviceId 派生幂等：同一 baseUrl 尾斜杠/大小写不同也算同
 test('发布文档拒绝内网地址与密钥字段', () => {
   assert.throws(
     () => buildPublishDocument({ ...base, baseUrl: 'http://192.168.1.10:7788' }),
-    (error: unknown) => error instanceof RoamError && error.code === 'INVALID_ARGUMENT',
+    (error: unknown) => error instanceof CommError && error.code === 'INVALID_ARGUMENT',
   );
   assert.throws(
     () => buildPublishDocument({ ...base, displayName: 'token=abc123' }),
-    (error: unknown) => error instanceof RoamError && error.code === 'INVALID_ARGUMENT',
+    (error: unknown) => error instanceof CommError && error.code === 'INVALID_ARGUMENT',
   );
   assert.throws(
     () => buildPublishDocument({ ...base, capabilities: [] }),
-    (error: unknown) => error instanceof RoamError,
+    (error: unknown) => error instanceof CommError,
   );
 });
 
@@ -168,7 +168,7 @@ test('注册表：announce → list 可见；withdraw 后再查为空；401 明�
   const bad = new RegistryProvider({ baseUrl: `http://127.0.0.1:${port}`, token: 'wrong' });
   await assert.rejects(
     () => bad.list(),
-    (error: unknown) => error instanceof RoamError && error.code === 'UNAUTHENTICATED',
+    (error: unknown) => error instanceof CommError && error.code === 'UNAUTHENTICATED',
   );
   await new Promise((resolve) => server.close(resolve));
 });
