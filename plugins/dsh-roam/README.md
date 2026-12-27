@@ -49,3 +49,14 @@ v1 是本机账本（对应 ADR-001 的模式 L）；S1 换成 PostgreSQL 仓储
 - 无网络请求，无遥测
 - 关闭插件即卸载六个工具；数据文件保留
 - DSH 是 Host 节点而不是 Roam 控制面，理由见 `docs/adr-001-dsh-as-host.md`
+
+## 安装（给别人看的那一版）
+
+1. 插件管理器 → 从本地 bundle 安装 → 选 `local-dsh-roam-0.5.1.tgz`
+2. **重启 DSH Desktop**（不重启不生效，原因见 docs/plugin-install.md）
+3. 验证：调 `roam_diagnostics`，返回里有 `guard` 字段即为新版本
+
+零运行时依赖，只用宿主注入的 `ctx.tools` / `ctx.on` / `ctx.inject('webServer')`；
+数据在 `%APPDATA%\dsh-desktop\harness\roam-ledger\`，不联网。
+
+完整说明：`docs/plugin-install.md`
