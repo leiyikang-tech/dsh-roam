@@ -505,7 +505,9 @@ const httpFail = (status, code, message) => ({ error: { code, message, retryable
 export async function handleHttpRequest(req, res) {
   const method = req.method ?? 'GET';
   const url = new URL(req.url ?? '/', 'http://x');
-  const path = url.pathname;
+  // webServer 同时注册了精确路径 /roam/healthz 与前缀 /api/roam/v1/，
+  // 两者都要落到同一张路由表上，否则精确路径那条会掉进"未知路由"。
+  const path = url.pathname === '/roam/healthz' ? `${HTTP_PREFIX}healthz` : url.pathname;
 
   if (method !== 'GET' && method !== 'HEAD') {
     res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'application/json; charset=utf-8' });
@@ -606,7 +608,9 @@ async function selfCheckHttp(webServer) {
     detail.origin = origin;
     const response = await fetch(`${origin}/roam/healthz`, { signal: AbortSignal.timeout(2000) });
     detail.selfRequestStatus = response.status;
-    detail.reachable = response.status === 200;
+    // 200 = 路由通且免鉴权；401/403 = 路由通但被上游网关拦住（同样是"可达"）
+    detail.reachable = response.status === 200 || response.status === 401 || response.status === 403;
+    detail.authGated = response.status === 401 || response.status === 403;
     try {
       const body = await response.json();
       detail.selfRequestBody = body;
