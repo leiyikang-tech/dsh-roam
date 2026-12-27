@@ -113,18 +113,18 @@ describe('幂等记录', () => {
     idempotencyKey: 'k1',
   };
 
-  test('同 key 同摘要返回首次结果，只执行一次', () => {
+  test('同 key 同摘要返回首次结果，只执行一次', async () => {
     const clock = new FixedClock('2026-12-25T00:00:00Z');
     const store = new InMemoryIdempotencyStore(clock);
     let executions = 0;
 
-    const first = store.begin<{ ok: boolean }>(scope, 'sha256:aaa');
+    const first = await store.begin<{ ok: boolean }>(scope, 'sha256:aaa');
     assert.equal(first.kind, 'proceed');
     if (first.kind !== 'proceed') return;
     executions += 1;
     first.commit({ status: 202, body: { ok: true } });
 
-    const second = store.begin<{ ok: boolean }>(scope, 'sha256:aaa');
+    const second = await store.begin<{ ok: boolean }>(scope, 'sha256:aaa');
     assert.equal(second.kind, 'replay');
     if (second.kind === 'replay') {
       assert.equal(second.response.status, 202);
@@ -133,11 +133,11 @@ describe('幂等记录', () => {
     assert.equal(executions, 1);
   });
 
-  test('同 key 不同摘要返回 conflict', () => {
+  test('同 key 不同摘要返回 conflict', async () => {
     const store = new InMemoryIdempotencyStore(new FixedClock(0));
-    const first = store.begin(scope, 'sha256:aaa');
+    const first = await store.begin(scope, 'sha256:aaa');
     if (first.kind === 'proceed') first.commit({ status: 200, body: {} });
-    const second = store.begin(scope, 'sha256:bbb');
+    const second = await store.begin(scope, 'sha256:bbb');
     assert.equal(second.kind, 'conflict');
     if (second.kind === 'conflict') {
       assert.equal(second.firstDigest, 'sha256:aaa');
@@ -145,34 +145,34 @@ describe('幂等记录', () => {
     }
   });
 
-  test('执行中重复请求返回 in_flight；失败 abort 后允许重试', () => {
+  test('执行中重复请求返回 in_flight；失败 abort 后允许重试', async () => {
     const store = new InMemoryIdempotencyStore(new FixedClock(0));
-    const first = store.begin(scope, 'sha256:aaa');
+    const first = await store.begin(scope, 'sha256:aaa');
     assert.equal(first.kind, 'proceed');
-    const inflight = store.begin(scope, 'sha256:aaa');
+    const inflight = await store.begin(scope, 'sha256:aaa');
     assert.equal(inflight.kind, 'in_flight');
     if (first.kind === 'proceed') first.abort();
-    const retry = store.begin(scope, 'sha256:aaa');
+    const retry = await store.begin(scope, 'sha256:aaa');
     assert.equal(retry.kind, 'proceed');
   });
 
-  test('超过 TTL 后同 key 可重新执行', () => {
+  test('超过 TTL 后同 key 可重新执行', async () => {
     const clock = new FixedClock('2026-12-25T00:00:00Z');
     const store = new InMemoryIdempotencyStore(clock, 1000);
-    const first = store.begin(scope, 'sha256:aaa');
+    const first = await store.begin(scope, 'sha256:aaa');
     if (first.kind === 'proceed') first.commit({ status: 200, body: {} });
     clock.advanceMs(1001);
-    const again = store.begin(scope, 'sha256:aaa');
+    const again = await store.begin(scope, 'sha256:aaa');
     assert.equal(again.kind, 'proceed');
   });
 
-  test('幂等作用域隔离到 tenant/principal/operation/资源', () => {
+  test('幂等作用域隔离到 tenant/principal/operation/资源', async () => {
     const store = new InMemoryIdempotencyStore(new FixedClock(0));
-    const a = store.begin(scope, 'sha256:aaa');
+    const a = await store.begin(scope, 'sha256:aaa');
     if (a.kind === 'proceed') a.commit({ status: 200, body: {} });
-    const otherTenant = store.begin({ ...scope, tenantId: 't2' }, 'sha256:aaa');
+    const otherTenant = await store.begin({ ...scope, tenantId: 't2' }, 'sha256:aaa');
     assert.equal(otherTenant.kind, 'proceed');
-    const otherScope = store.begin({ ...scope, scopeKey: 'sess_2' }, 'sha256:aaa');
+    const otherScope = await store.begin({ ...scope, scopeKey: 'sess_2' }, 'sha256:aaa');
     assert.equal(otherScope.kind, 'proceed');
   });
 });
@@ -295,10 +295,10 @@ describe('多端输入仲裁', () => {
     payloadDigest: `sha256:${inputId}`,
   });
 
-  test('串行分配 arbSeq 且严格递增', () => {
+  test('串行分配 arbSeq 且严格递增', async () => {
     const arbiter = new InputArbiter(new FixedClock(0));
-    const a = arbiter.submit(input('in_a', 1));
-    const b = arbiter.submit(input('in_b', 2));
+    const a = await arbiter.submit(input('in_a', 1));
+    const b = await arbiter.submit(input('in_b', 2));
     assert.equal(a.kind, 'accepted');
     assert.equal(b.kind, 'accepted');
     if (a.kind === 'accepted' && b.kind === 'accepted') {
@@ -310,10 +310,10 @@ describe('多端输入仲裁', () => {
     );
   });
 
-  test('同 inputId 重复提交返回首次记录，不重复入队', () => {
+  test('同 inputId 重复提交返回首次记录，不重复入队', async () => {
     const arbiter = new InputArbiter(new FixedClock(0));
-    const a = arbiter.submit(input('in_a', 1));
-    const dup = arbiter.submit(input('in_a', 1));
+    const a = await arbiter.submit(input('in_a', 1));
+    const dup = await arbiter.submit(input('in_a', 1));
     assert.equal(a.kind, 'accepted');
     assert.equal(dup.kind, 'duplicate');
     if (a.kind === 'accepted' && dup.kind === 'duplicate') {
@@ -322,30 +322,28 @@ describe('多端输入仲裁', () => {
     assert.equal(arbiter.records('sess_1').length, 1);
   });
 
-  test('Session 版本不一致时拒绝', () => {
+  test('Session 版本不一致时拒绝', async () => {
     const arbiter = new InputArbiter(new FixedClock(0));
     arbiter.setSessionVersion('sess_1', 42);
-    const r = arbiter.submit({ ...input('in_a', 1), expectedSessionVersion: 41 });
+    const r = await arbiter.submit({ ...input('in_a', 1), expectedSessionVersion: 41 });
     assert.equal(r.kind, 'version_conflict');
     if (r.kind === 'version_conflict') {
       assert.equal(r.actual, 42);
     }
   });
 
-  test('锁被占用时返回 busy 并给出 retryAfter', () => {
+  test('锁被占用时返回 busy 并给出 retryAfter', async () => {
     const clock = new FixedClock(0);
     const arbiter = new InputArbiter(clock, 3000);
-    // 手工制造占用：使用内部状态不暴露，改为两次不同 session 下的并发由锁租约模拟
-    const outcomes = [arbiter.submit(input('in_a', 1)), arbiter.submit(input('in_b', 2))];
+    const outcomes = [await arbiter.submit(input('in_a', 1)), await arbiter.submit(input('in_b', 2))];
     for (const o of outcomes) assert.ok(o.kind === 'accepted' || o.kind === 'busy');
-    // 同一时刻第二笔若未拿到锁，必须给 retryAfterMs
     const busy = outcomes.find((o) => o.kind === 'busy');
     if (busy && busy.kind === 'busy') assert.ok(busy.retryAfterMs > 0);
   });
 
-  test('dispatch 结果回写，未知结果不重复投递', () => {
+  test('dispatch 结果回写，未知结果不重复投递', async () => {
     const arbiter = new InputArbiter(new FixedClock(0));
-    arbiter.submit(input('in_a', 1));
+    await arbiter.submit(input('in_a', 1));
     const settled = arbiter.settle('sess_1', 'in_a', 'DISPATCHED');
     assert.equal(settled?.status, 'DISPATCHED');
     assert.equal(arbiter.get('sess_1', 'missing'), undefined);

@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T13:12:03.923Z
+> 生成时间：2026-12-27T13:20:29.223Z
 
-合计 **367** 项测试，失败 **0** 项；测试文件 35 个；自检脚本 17 个。
+合计 **371** 项测试，失败 **0** 项；测试文件 35 个；自检脚本 17 个。
 
 ## 关键模块覆盖
 
@@ -36,13 +36,13 @@
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/errors.test.ts` | 10 | 10 | 0 |
 | `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
-| `apps/roam-api/test/multi-node.test.ts` | 3 | 3 | 0 |
+| `apps/roam-api/test/multi-node.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/reachability.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/security-http.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
 | `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |
-| `db/test/integration.test.ts` | 6 | 6 | 0 |
+| `db/test/integration.test.ts` | 9 | 9 | 0 |
 | `db/test/migrations.test.ts` | 20 | 20 | 0 |
 | `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/client.test.ts` | 8 | 8 | 0 |

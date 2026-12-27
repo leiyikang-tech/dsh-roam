@@ -67,7 +67,7 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 |---|---|---|
 | 真实 DSH 会话绑定（G2 五个 seam） | **5/5 已核验** | 源码直读 + 实机面板验证；缺口（归档/跨设备审批/节点心跳）由 Roam 自建，见 `docs/dsh-verification.md` |
 | PostgreSQL 集成测试 | **已验证（6/6）** | `npm run test:db`：真实库上跑迁移幂等、PgDocumentStore CRUD/租户隔离/版本冲突、事务回滚、outbox 唯一约束、幂等记录主键；未配 `DATABASE_URL` 则显式跳过 |
-| 多机协同 | **正向已验证，2 处缺口** | 两节点共用一个库：任务/治理/版本锁/UI 状态跨节点生效；**幂等表与输入仲裁器仍是进程内存**，多副本部署会重复执行，见 `docs/multi-node.md` |
+| 多机协同 | **已验证（含双进程实测）** | 两节点共用一个库：任务/治理/版本锁/UI 状态跨节点生效；幂等（`PgIdempotencyStore`）与输入仲裁（`PgInputArbiter`）已落库，同 key 只执行一次、同 inputId 只受理一次；Outbox 仍未接入请求链路，见 `docs/multi-node.md` |
 | ~~A2A 流式~~ | **已完成** | SSE 绑定落地：5 项单测 + 2 项 HTTP 级测试 |
 | BPM 回调验签/重放窗口 | **已完成（HMAC 方案）** | 配 `ROAM_BPM_SECRET` 后强制校验 `x-bpm-signature` + `x-bpm-timestamp`，时间窗默认 300s；Q-06 定了再换协议 |
 | 设备证明（ADAS） | **已完成（可插拔）** | `hmacAttestationVerifier` + 默认 noop（一律未证明）；风险分级 fail-closed |
@@ -80,8 +80,8 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 ## 7. 质量基线（当前实测）
 
 ```
-npm test                 377 项（377 通过 / 0 跳过，配了本地 PostgreSQL）
-npm run test:inventory   367 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB/可达性/生命周期/多机）
+npm test                 381 项（381 通过 / 0 跳过，配了本地 PostgreSQL）
+npm run test:inventory   371 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB/可达性/生命周期/多机）
 npm run gate             PASS（spec 1.1.0）REST 85 / 内部 7 / SSE 2 / WS 1 = 95，29 包，schema 109
 npm run typecheck        0 error
 npm run version:check    0.1.0（0.x 阶段，各包一致）
@@ -92,9 +92,9 @@ npm run no-restart       注册面 8 工具 / 1 钩子 / 3 路由未漂移
 
 | 指标 | 数值 |
 |---|---|
-| 语句 | 91.78% |
-| 分支 | 76.90% |
-| 函数 | 85.53% |
+| 语句 | 91.72% |
+| 分支 | 76.41% |
+| 函数 | 85.70% |
 
 domain 层受"必须先有父资源"影响，仍有部分分支没走到（任务类接口只能由 A2A 建任务后进入）。
 补测试时顺带发现并修掉三个真 bug：`getHandler` 返回裸对象导致 7 个 GET 接口 `data: null`；

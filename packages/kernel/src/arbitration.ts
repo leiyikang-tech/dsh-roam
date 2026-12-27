@@ -18,6 +18,8 @@ export interface InputSubmission {
   clientSequence: number;
   expectedSessionVersion?: number;
   payloadDigest: string;
+  /** 多机仲裁要按租户隔离，内存实现可不看 */
+  tenantId?: string;
 }
 
 export interface ArbitrationRecord {
@@ -47,7 +49,18 @@ interface SessionState {
   sessionVersion: number;
 }
 
-export class InputArbiter {
+/**
+ * 输入仲裁的契约。
+ *
+ * 异步是刻意的：多机部署时同一 Session 的输入必须由**共享状态**仲裁
+ * （PostgreSQL 的 input_arbitration），内存实现只在单节点成立。
+ * 见 docs/multi-node.md 缺口 2。
+ */
+export interface InputArbiterLike {
+  submit(input: InputSubmission): Promise<SubmitResult>;
+}
+
+export class InputArbiter implements InputArbiterLike {
   private readonly sessions = new Map<string, SessionState>();
   private readonly clock: Clock;
   private readonly lockLeaseMs: number;
@@ -71,7 +84,7 @@ export class InputArbiter {
     this.state(sessionId).sessionVersion = version;
   }
 
-  submit(input: InputSubmission): SubmitResult {
+  async submit(input: InputSubmission): Promise<SubmitResult> {
     const s = this.state(input.sessionId);
 
     const existing = s.byInputId.get(input.inputId);

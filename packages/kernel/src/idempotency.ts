@@ -32,12 +32,23 @@ export interface StoredResult<T = unknown> {
 export type BeginOutcome<T> =
   | {
       kind: 'proceed';
-      commit: (result: { status: number; body: T }) => StoredResult<T>;
-      abort: () => void;
+      commit: (result: { status: number; body: T }) => Promise<StoredResult<T>>;
+      abort: () => Promise<void>;
     }
   | { kind: 'replay'; response: StoredResult<T> }
   | { kind: 'conflict'; firstDigest: string; thisDigest: string }
   | { kind: 'in_flight'; startedAt: string };
+
+/**
+ * 幂等存储的契约。
+ *
+ * 刻意是异步的：内存实现同步就够，但多机部署时幂等记录必须共享
+ * （PostgreSQL 的 idempotency_record），同步签名会把"两个节点各记一份"
+ * 这件事锁死在类型里。见 docs/multi-node.md 缺口 1。
+ */
+export interface IdempotencyStore {
+  begin<T>(scope: IdempotencyScope, requestDigest: string): Promise<BeginOutcome<T>>;
+}
 
 interface Entry {
   digest: string;
@@ -55,7 +66,7 @@ export function scopeKeyOf(scope: IdempotencyScope): string {
   );
 }
 
-export class InMemoryIdempotencyStore {
+export class InMemoryIdempotencyStore implements IdempotencyStore {
   private readonly entries = new Map<string, Entry>();
   private readonly clock: Clock;
   private readonly ttlMs: number;
@@ -65,7 +76,7 @@ export class InMemoryIdempotencyStore {
     this.ttlMs = ttlMs;
   }
 
-  begin<T>(scope: IdempotencyScope, requestDigest: string): BeginOutcome<T> {
+  async begin<T>(scope: IdempotencyScope, requestDigest: string): Promise<BeginOutcome<T>> {
     const key = scopeKeyOf(scope);
     const now = this.clock.nowMs();
     const existing = this.entries.get(key);
@@ -92,7 +103,7 @@ export class InMemoryIdempotencyStore {
 
     return {
       kind: 'proceed',
-      commit: ({ status, body }) => {
+      commit: async ({ status, body }) => {
         const result: StoredResult<T> = {
           status,
           body,
@@ -103,7 +114,7 @@ export class InMemoryIdempotencyStore {
         entry.result = result;
         return result;
       },
-      abort: () => {
+      abort: async () => {
         this.entries.delete(key);
       },
     };

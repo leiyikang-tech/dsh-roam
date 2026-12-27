@@ -227,6 +227,103 @@ test('幂等记录：同五元组重复占位被主键拒绝，不同 key 可并
   }
 });
 
+test('PgIdempotencyStore：进行中/回放/冲突/失败重试', { skip: skipReason ?? false }, async () => {
+  const { PgIdempotencyStore } = await import('../../packages/kernel/src/index.ts');
+  const client = await connect();
+  try {
+    const store = new PgIdempotencyStore(client);
+    const scope = {
+      tenantId: tenantOf('pgidem'),
+      principalId: 'p1',
+      operationId: 'createTemplate',
+      scopeKey: 'ws=1',
+      idempotencyKey: 'key-1',
+    };
+
+    const first = await store.begin<{ ok: boolean }>(scope, 'sha256:aaa');
+    assert.equal(first.kind, 'proceed');
+
+    // 别人正在处理：必须明确 in_flight，不能放行第二次
+    const inflight = await store.begin(scope, 'sha256:aaa');
+    assert.equal(inflight.kind, 'in_flight');
+
+    if (first.kind !== 'proceed') throw new Error('unreachable');
+    await first.commit({ status: 201, body: { ok: true } });
+
+    const replay = await store.begin<{ ok: boolean }>(scope, 'sha256:aaa');
+    assert.equal(replay.kind, 'replay');
+    if (replay.kind === 'replay') {
+      assert.equal(replay.response.status, 201);
+      assert.deepEqual(replay.response.body, { ok: true });
+    }
+
+    const conflict = await store.begin(scope, 'sha256:bbb');
+    assert.equal(conflict.kind, 'conflict');
+
+    // 失败释放：abort 之后同 key 必须能重新执行（否则失败的请求永远卡在"进行中"）
+    const second = await store.begin({ ...scope, idempotencyKey: 'key-2' }, 'sha256:ccc');
+    if (second.kind !== 'proceed') throw new Error('应可执行');
+    await second.abort();
+    const retry = await store.begin({ ...scope, idempotencyKey: 'key-2' }, 'sha256:ccc');
+    assert.equal(retry.kind, 'proceed');
+  } finally {
+    await client.end();
+  }
+});
+
+test('PgIdempotencyStore：过期记录可被抢占，不会永久阻塞', { skip: skipReason ?? false }, async () => {
+  const { PgIdempotencyStore } = await import('../../packages/kernel/src/index.ts');
+  const client = await connect();
+  try {
+    const tenantId = tenantOf('pgexpire');
+    const store = new PgIdempotencyStore(client);
+
+    // 直接种一条已过期的 IN_FLIGHT 记录（模拟上次进程崩溃，没来得及 commit/abort）
+    await client.query(
+      `INSERT INTO idempotency_record
+         (tenant_id, principal_id, operation_id, scope_key, idempotency_key, request_digest, state, expires_at)
+       VALUES ($1, 'p1', 'op', 's', 'stale', 'sha256:old', 'IN_FLIGHT', now() - interval '1 minute')`,
+      [tenantId],
+    );
+
+    const outcome = await store.begin(
+      { tenantId, principalId: 'p1', operationId: 'op', scopeKey: 's', idempotencyKey: 'stale' },
+      'sha256:new',
+    );
+    assert.equal(outcome.kind, 'proceed', '过期记录必须可抢占，否则一次崩溃会把该 key 永久锁死');
+  } finally {
+    await client.end();
+  }
+});
+
+test('PgInputArbiter：同一 Session 的 arbSeq 跨节点递增，重复/改内容分别回放与冲突', { skip: skipReason ?? false }, async () => {
+  const { PgInputArbiter } = await import('../../packages/kernel/src/index.ts');
+  const client = await connect();
+  try {
+    const arbiter = new PgInputArbiter(client);
+    const tenantId = tenantOf('pgarb');
+    const sessionId = `sess-${tenantId}`;
+    const base = { sessionId, tenantId, deviceId: 'd1', principalId: 'p1' };
+
+    const a = await arbiter.submit({ ...base, inputId: `in_a_${tenantId}`, clientSequence: 1, payloadDigest: 'sha256:a' });
+    const b = await arbiter.submit({ ...base, inputId: `in_b_${tenantId}`, clientSequence: 2, payloadDigest: 'sha256:b' });
+    assert.equal(a.kind, 'accepted');
+    assert.equal(b.kind, 'accepted');
+    if (a.kind === 'accepted' && b.kind === 'accepted') {
+      assert.equal(a.record.arbSeq, 1);
+      assert.equal(b.record.arbSeq, 2, 'arbSeq 必须按 Session 单调递增');
+    }
+
+    const dup = await arbiter.submit({ ...base, inputId: `in_a_${tenantId}`, clientSequence: 1, payloadDigest: 'sha256:a' });
+    assert.equal(dup.kind, 'duplicate');
+
+    const changed = await arbiter.submit({ ...base, inputId: `in_a_${tenantId}`, clientSequence: 1, payloadDigest: 'sha256:zzz' });
+    assert.equal(changed.kind, 'digest_conflict', '同 inputId 不同内容必须冲突，不能按首次内容静默受理');
+  } finally {
+    await client.end();
+  }
+});
+
 if (skipReason) {
   console.log(`\n[test:db] 已跳过真实集成：${skipReason}`);
 }

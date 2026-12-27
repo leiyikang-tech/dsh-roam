@@ -3,7 +3,6 @@
  * 与框架无关（不依赖 Fastify），便于在 Fastify 适配层、测试与后续 Worker 之间复用。
  */
 import {
-  InMemoryIdempotencyStore,
   RoamError,
   digestOf,
   fail,
@@ -12,6 +11,7 @@ import {
   ok,
   type Clock,
   type EventEnvelope,
+  type IdempotencyStore,
   type Outbox,
 } from '../../kernel/src/index.ts';
 import type { DocumentStore } from '../../store/src/index.ts';
@@ -43,10 +43,10 @@ export interface ApiResponse {
 export interface Deps {
   clock: Clock;
   store: DocumentStore;
-  idempotency: InMemoryIdempotencyStore;
+  idempotency: IdempotencyStore;
   outbox: Outbox;
-  /** 会话输入仲裁（SS-003 的串行化与幂等） */
-  arbiter: import('../../kernel/src/index.ts').InputArbiter;
+  /** 会话输入仲裁（SS-003 的串行化与幂等）：内存实现单节点成立，多机需 PgInputArbiter */
+  arbiter: import('../../kernel/src/index.ts').InputArbiterLike;
   /** 发布事件（写 Session 投影、审计等） */
   publish?: (event: Omit<EventEnvelope, 'eventId' | 'occurredAt'>) => void;
 }
@@ -190,14 +190,14 @@ export class ApiRuntime {
 
       // 幂等：写操作要求 Idempotency-Key
       const needsIdempotency = route.idempotent ?? req.method !== 'GET';
-      let begin: ReturnType<InMemoryIdempotencyStore['begin']> | undefined;
+      let begin: Awaited<ReturnType<IdempotencyStore['begin']>> | undefined;
       if (needsIdempotency) {
         const key = req.headers['idempotency-key'];
         if (!key || key.length < 8) {
           throw new RoamError('INVALID_ARGUMENT', '写操作必须携带 Idempotency-Key（长度 >= 8）');
         }
         const scopeKey = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join('&') || '-';
-        begin = this.deps.idempotency.begin(
+        begin = await this.deps.idempotency.begin(
           {
             tenantId: ctx.tenantId,
             principalId: ctx.principalId,
@@ -226,7 +226,7 @@ export class ApiRuntime {
       try {
         result = await route.handler({ req, ctx, params, query: req.query, body: req.body ?? {}, deps: this.deps });
       } catch (error) {
-        begin?.kind === 'proceed' && begin.abort();
+        if (begin?.kind === 'proceed') await begin.abort();
         throw error;
       }
 
@@ -235,7 +235,7 @@ export class ApiRuntime {
         body: ok(result.data ?? null, meta),
         headers: result.headers ?? {},
       };
-      begin?.kind === 'proceed' && begin.commit({ status: response.status, body: response.body });
+      if (begin?.kind === 'proceed') await begin.commit({ status: response.status, body: response.body });
       return response;
     } catch (error) {
       const roamError = normalizeError(error);

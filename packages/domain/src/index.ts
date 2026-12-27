@@ -420,13 +420,14 @@ const submitSessionInput: Handler = async (input) => {
       actualVersion: projectionVersion,
     });
   }
-  const result = input.deps.arbiter.submit({
+  const result = await input.deps.arbiter.submit({
     sessionId,
     inputId: body.inputId,
     deviceId: input.ctx.deviceId || 'unknown',
     principalId: input.ctx.principalId,
     clientSequence: body.clientSequence,
     payloadDigest: `sha256:${Buffer.from(JSON.stringify(body.content ?? {})).toString('hex').slice(0, 64)}`,
+    tenantId: input.ctx.tenantId,
   });
   if (result.kind === 'version_conflict') {
     throw new RoamError('STATE_CONFLICT', 'Session 版本已变化，请重新读取后再提交', {
