@@ -5,6 +5,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildRuntime, type RuntimeOptions } from './runtime.ts';
 import { attachTerminalStream } from './ws.ts';
+import { buildPublishDocument, WELL_KNOWN_PATH } from '../../../packages/discovery/src/index.ts';
 import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
 
 const PREFIX = '/api/roam/v1';
@@ -35,6 +36,28 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   app.decorate('roam', bundle);
 
   app.get('/healthz', async () => ({ status: 'ok', routes: bundle.runtime.routeCount }));
+
+  // 服务发布文档：公开、免鉴权、无状态（设计见 docs/service-publish-discovery.md）
+  app.get(WELL_KNOWN_PATH, async () =>
+    buildPublishDocument({
+      displayName: process.env.ROAM_DISPLAY_NAME ?? 'DSH Roam',
+      baseUrl: process.env.ROAM_PUBLIC_BASE_URL ?? 'http://127.0.0.1:7788',
+      version: process.env.ROAM_VERSION ?? '0.5.1',
+      specVersion: '1.1.0',
+      operations: bundle.runtime.routeCount,
+      capabilities: ['sessions.events', 'tasks.dispatch', 'media.upload', 'terminal.ws', 'approvals'],
+      auth: {
+        type: 'oauth2',
+        protectedResourceMetadata: '/.well-known/oauth-protected-resource',
+        scopes: ['session.read', 'task.write', 'interaction.write', 'security.write'],
+      },
+      transport: [
+        { kind: 'https' },
+        { kind: 'mcp', endpoint: '/mcp' },
+      ],
+      tenant: { mode: 'multi', hint: 'x-tenant-id' },
+    }),
+  );
 
   // WS：远程终端流（契约 API-RM-PTY）
   app.ready().then(() => attachTerminalStream(app.server, { store: bundle.store }));

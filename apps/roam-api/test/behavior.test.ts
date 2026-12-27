@@ -421,3 +421,21 @@ test('Fastify 适配层：/healthz、SSE once、包络与 404', async () => {
   assert.equal(missing.statusCode, 404);
   await app.close();
 });
+
+test('服务发布文档：/.well-known/dsh-roam 免鉴权可读，含四要素', async () => {
+  const app = buildServer({ clock: T0 });
+  const response = await app.inject({ method: 'GET', url: '/.well-known/dsh-roam' });
+  assert.equal(response.statusCode, 200);
+  const doc = response.json();
+  assert.equal(doc.schema, 'dsh-roam.publish/1');
+  assert.ok(doc.serviceId.startsWith('roam_'));
+  assert.ok(doc.api.baseUrl.startsWith('http'));
+  assert.equal(doc.api.spec, '1.1.0');
+  assert.ok(doc.api.operations >= 85);
+  assert.equal(doc.auth.type, 'oauth2');
+  assert.equal(doc.auth.protectedResourceMetadata, '/.well-known/oauth-protected-resource');
+  assert.ok(Array.isArray(doc.capabilities) && doc.capabilities.includes('tasks.dispatch'));
+  assert.equal(doc.tenant.hint, 'x-tenant-id');
+  assert.ok(doc.ttlSeconds > 0);
+  await app.close();
+});
