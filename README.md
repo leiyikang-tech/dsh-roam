@@ -3,7 +3,7 @@
 DSH Roam 是围绕 DSH Agent Runtime 的**跨端访问、远程执行、移动协作与企业治理**控制层，不是新的 Agent Runtime。
 本仓库是《DSH Roam 系统设计说明书 V1.0》对应的 **Sprint 0 工程骨架**：先把"契约、内核、状态机、数据、核验"五件事立起来，再进入功能实现。
 
-设计依据：`D:\work\项目文档\01 AI智能体框架\dsh-roam机制\DSH Roam 设计文档 V1.0\DSH Roam 系统设计说明书 V1.0.docx`（章节号在下文以「说明书 x.y」引用）。
+设计依据：《DSH Roam 系统设计说明书 V1.0》（内部文档，不随仓库发布；下文以「说明书 x.y」引用章节号）。
 
 ## 这一版做了什么（Sprint 0 五项）
 
@@ -20,7 +20,7 @@ DSH Roam 是围绕 DSH Agent Runtime 的**跨端访问、远程执行、移动�
 以及 `plugins/dsh-roam`：**已装进 DSH 的插件**（Cordis bundle），提供 `roam_task_create / list / update` 三个工具与跨会话任务状态机。详见 [docs/dsh-plugin.md](docs/dsh-plugin.md)。
 
 ```
-164 tests / 30 suites / 0 fail   （node --test，零测试框架依赖）
+217 tests / 0 fail   （node --test，零测试框架依赖）
 78 页设计说明书 → 95 项操作 → 29 契约 → 12 状态机 → 30 张表  全链可机械核对
 ```
 

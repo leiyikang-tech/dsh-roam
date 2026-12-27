@@ -14,3 +14,7 @@ db/.data/
 # 生成的报告不忽略，便于评审追溯
 !docs/dsh-verification.md
 !docs/gate-report.md
+.dev.out
+.dev.err
+.canvas.out
+.canvas.err

@@ -624,6 +624,20 @@ async function selfCheckHttp(webServer) {
 /** 有副作用、需要"任务处于等人的决定"时拦住的工具 */
 const GUARDED_TOOLS = new Set(['pwsh', 'bash', 'write', 'edit', 'run_code']);
 
+/** 本插件注册的工具名（用于诊断：确认这一份 bundle 到底装了几个工具） */
+const TOOL_NAMES = [
+  'roam_task_create',
+  'roam_task_list',
+  'roam_task_view',
+  'roam_task_update',
+  'roam_task_bind',
+  'roam_task_current',
+  'roam_diagnostics',
+];
+
+/** 守卫安装结果，供 roam_diagnostics 回答"守卫生效了没有" */
+let lastGuard = { status: 'not-attempted' };
+
 /**
  * tools/pre-execute 权限门（契约见 DSH 扩展手册"permission-gate"）：
  * 本会话绑定的任务处于 WAITING（等人回答/等外部依赖）时，拒绝副作用工具，
@@ -631,7 +645,8 @@ const GUARDED_TOOLS = new Set(['pwsh', 'bash', 'write', 'edit', 'run_code']);
  */
 function installGuard(ctx) {
   if (typeof ctx?.on !== 'function') {
-    void recordDiagnostic({ guard: { status: 'unsupported', reason: 'ctx.on 不存在' } });
+    lastGuard = { status: 'unsupported', reason: 'ctx.on 不存在' };
+    void recordDiagnostic({ guard: lastGuard });
     return;
   }
   try {
@@ -640,9 +655,11 @@ function installGuard(ctx) {
       if (decision) return decision;
       return next();
     });
-    void recordDiagnostic({ guard: { status: 'registered', tools: [...GUARDED_TOOLS] } });
+    lastGuard = { status: 'registered', tools: [...GUARDED_TOOLS] };
+    void recordDiagnostic({ guard: lastGuard });
   } catch (error) {
-    void recordDiagnostic({ guard: { status: 'failed', error: String(error?.message ?? error) } });
+    lastGuard = { status: 'failed', error: String(error?.message ?? error) };
+    void recordDiagnostic({ guard: lastGuard });
   }
 }
 
@@ -776,9 +793,11 @@ export function apply(ctx) {
               properties: {
                 pid: { type: 'integer' },
                 http: { type: 'object', additionalProperties: true },
+                guard: { type: 'object', additionalProperties: true },
+                bundle: { type: 'object', additionalProperties: true },
                 ledger: { type: 'object', additionalProperties: true },
               },
-              required: ['pid', 'http', 'ledger'],
+              required: ['pid', 'http', 'guard', 'bundle', 'ledger'],
             },
             errorSchema(['internal_error']),
           ],
@@ -793,6 +812,8 @@ export function apply(ctx) {
         return {
           pid: process.pid,
           http: lastHttp,
+          guard: lastGuard,
+          bundle: { moduleUrl: import.meta.url, tools: TOOL_NAMES.length, guardTools: [...GUARDED_TOOLS] },
           ledger: {
             tasks: tasks.length,
             bindings: Object.keys(ledger.bindings).length,

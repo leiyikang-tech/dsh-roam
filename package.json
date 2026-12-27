@@ -19,10 +19,12 @@
     "test": "node --experimental-strip-types --test --test-force-exit",
     "test:api": "node --experimental-strip-types --test apps/roam-api/test/api.test.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "dev": "node --experimental-strip-types apps/roam-api/src/server.ts",
+    "dev": "node --experimental-strip-types apps/roam-api/src/index.ts",
     "db:up": "docker compose -f db/docker-compose.yml up -d",
     "db:migrate": "node db/migrate.mjs",
-    "db:down": "docker compose -f db/docker-compose.yml down"
+    "db:down": "docker compose -f db/docker-compose.yml down",
+    "verify:run": "node tools/run-smoke.mjs",
+    "plugin:host-load": "node plugins/dsh-roam/test/host-load.mjs"
   },
   "dependencies": {
     "fastify": "^5.2.1",

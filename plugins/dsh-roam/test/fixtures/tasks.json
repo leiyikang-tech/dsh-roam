@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "tasks": {
+    "task_fixture_001": {
+      "taskId": "task_fixture_001",
+      "title": "画布样例：接入审批",
+      "state": "WAITING",
+      "priority": "high",
+      "createdAt": "2026-12-27T00:00:00.000Z",
+      "updatedAt": "2026-12-27T00:10:00.000Z",
+      "waitingOn": "等人批"
+    },
+    "task_fixture_002": {
+      "taskId": "task_fixture_002",
+      "title": "画布样例：跑通冒烟",
+      "state": "RUNNING",
+      "priority": "normal",
+      "createdAt": "2026-12-27T00:05:00.000Z",
+      "updatedAt": "2026-12-27T00:20:00.000Z"
+    },
+    "task_fixture_003": {
+      "taskId": "task_fixture_003",
+      "title": "画布样例：已完成",
+      "state": "COMPLETED",
+      "createdAt": "2026-12-27T00:01:00.000Z",
+      "updatedAt": "2026-12-27T00:30:00.000Z"
+    }
+  },
+  "clientKeys": {},
+  "bindings": {}
+}

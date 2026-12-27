@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+/**
+ * 宿主加载测试：不启动 DSH，也能证明插件 bundle 装得上、守卫生效。
+ *
+ * 做法：用假的 cordis ctx 调 apply(ctx)，检查
+ *   1) 7 个工具都注册了；
+ *   2) tools/pre-execute 钩子注册了；
+ *   3) 绑定任务 WAITING 时，write 被 deny，read 放行；
+ *   4) 任务恢复 RUNNING 后，write 放行。
+ *
+ * 用法：
+ *   node plugins/dsh-roam/test/host-load.mjs            # 测仓库里的 bundle
+ *   node plugins/dsh-roam/test/host-load.mjs <bundle>   # 测已安装的 bundle
+ */
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const bundleArg = process.argv[2];
+const bundlePath = bundleArg
+  ? resolve(bundleArg)
+  : resolve(import.meta.dirname, '..', 'index.js');
+
+let failures = 0;
+const check = (label, ok, detail = '') => {
+  if (ok) {
+    console.log(`  ✔ ${label}`);
+  } else {
+    failures += 1;
+    console.log(`  ✖ ${label}${detail ? ` — ${detail}` : ''}`);
+  }
+};
+
+const home = await mkdtemp(join(tmpdir(), 'roam-host-'));
+process.env.DSH_HOME = home;
+const ledgerDir = join(home, 'roam-ledger');
+await mkdir(ledgerDir, { recursive: true });
+
+const sessionId = 'session-host-load-test';
+const ledger = {
+  schemaVersion: 1,
+  tasks: {
+    task_probe: {
+      taskId: 'task_probe',
+      title: '守卫探针',
+      goal: '证明 WAITING 时拦截写操作',
+      priority: 'high',
+      state: 'WAITING',
+      waitingOn: '等人回答',
+      version: 3,
+      createdAt: '2026-12-27T00:00:00.000Z',
+      updatedAt: '2026-12-27T00:00:00.000Z',
+      history: [],
+    },
+  },
+  clientKeys: {},
+  bindings: { [sessionId]: { taskId: 'task_probe', boundAt: '2026-12-27T00:00:00.000Z' } },
+};
+await writeFile(join(ledgerDir, 'tasks.json'), JSON.stringify(ledger, null, 2), 'utf8');
+
+console.log(`bundle: ${bundlePath}`);
+const mod = await import(pathToFileURL(bundlePath).href);
+
+const tools = [];
+const hooks = new Map();
+const ctx = {
+  tools: {
+    register(tool) {
+      tools.push(tool);
+      return tool;
+    },
+  },
+  on(event, handler) {
+    hooks.set(event, handler);
+  },
+  inject() {},
+  slots: { inject() {} },
+  logger: { info() {}, warn() {}, error() {} },
+};
+
+check('bundle 导出 apply()', typeof mod.apply === 'function');
+mod.apply(ctx);
+
+check('注册了 7 个工具', tools.length === 7, `实际 ${tools.length}: ${tools.map((t) => t.name).join(',')}`);
+for (const name of [
+  'roam_task_create',
+  'roam_task_list',
+  'roam_task_view',
+  'roam_task_update',
+  'roam_task_bind',
+  'roam_task_current',
+  'roam_diagnostics',
+]) {
+  check(`工具 ${name}`, tools.some((tool) => (tool.name ?? tool?.definition?.name) === name));
+}
+
+check('注册了 tools/pre-execute 钩子', hooks.has('tools/pre-execute'));
+const guard = hooks.get('tools/pre-execute');
+if (typeof guard === 'function') {
+  const exec = (name) => ({ name, arguments: {}, agent: { session: { id: sessionId } } });
+  let nextCalled = 0;
+  const next = async () => {
+    nextCalled += 1;
+    return { kind: 'allow' };
+  };
+
+  const denied = await guard(exec('write'), next);
+  check('WAITING 时 write 被 deny', denied?.kind === 'deny', JSON.stringify(denied));
+  check('deny 理由提到 WAITING', /WAITING/.test(denied?.reason ?? ''));
+
+  const bashDenied = await guard(exec('pwsh'), next);
+  check('WAITING 时 pwsh 被 deny', bashDenied?.kind === 'deny');
+
+  const readAllowed = await guard(exec('read'), next);
+  check('WAITING 时 read 放行（无副作用）', readAllowed?.kind !== 'deny' && nextCalled === 1);
+
+  // 恢复 RUNNING 后放行
+  const path = join(ledgerDir, 'tasks.json');
+  const current = JSON.parse(await readFile(path, 'utf8'));
+  current.tasks.task_probe.state = 'RUNNING';
+  await writeFile(path, JSON.stringify(current, null, 2), 'utf8');
+  const afterResume = await guard(exec('write'), next);
+  check('RUNNING 后 write 放行', afterResume?.kind !== 'deny' && nextCalled === 2);
+}
+
+// 诊断文件应记录 guard 状态
+const diagPath = join(home, 'roam-ledger', 'diagnostics.json');
+try {
+  const diag = JSON.parse(await readFile(diagPath, 'utf8'));
+  check('diagnostics 记录 guard 状态', Boolean(diag.guard?.status), JSON.stringify(diag.guard ?? null));
+} catch (error) {
+  check('diagnostics 记录 guard 状态', false, String(error.message));
+}
+
+console.log(failures === 0 ? '\n宿主加载测试通过' : `\n宿主加载测试失败 ${failures} 项`);
+process.exit(failures === 0 ? 0 : 1);
