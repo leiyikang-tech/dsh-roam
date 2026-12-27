@@ -1,0 +1,65 @@
+{
+  "version": "2.0.0",
+  "bootstrapSha1": "13fc8ebd9c6a2191",
+  "tools": [
+    {
+      "name": "roam_a2a_delegate",
+      "spec": "b228a1a7cae04a53"
+    },
+    {
+      "name": "roam_diagnostics",
+      "spec": "f52d8cc6abaa5212"
+    },
+    {
+      "name": "roam_task_bind",
+      "spec": "7709cc39ef62d8c4"
+    },
+    {
+      "name": "roam_task_create",
+      "spec": "8842b00217a30231"
+    },
+    {
+      "name": "roam_task_current",
+      "spec": "5207fc28aa86c83b"
+    },
+    {
+      "name": "roam_task_list",
+      "spec": "ac79fb518300a2c4"
+    },
+    {
+      "name": "roam_task_update",
+      "spec": "fc0366ec89258b47"
+    },
+    {
+      "name": "roam_task_view",
+      "spec": "7d3993a61cd85dfd"
+    }
+  ],
+  "hooks": [
+    "tools/pre-execute"
+  ],
+  "routes": [
+    {
+      "kind": "exact",
+      "path": "/roam/healthz"
+    },
+    {
+      "kind": "exact",
+      "path": "/roam/tasks"
+    },
+    {
+      "kind": "prefix",
+      "path": "/api/roam/v1/"
+    }
+  ],
+  "acceptedRestarts": [
+    {
+      "at": "2026-12-27T08:48:22.197Z",
+      "reason": "基线：2.0.0 引导层『注册一次、只换活体』的初始注册面",
+      "changes": [
+        "建立初始基线"
+      ],
+      "version": "2.0.0"
+    }
+  ]
+}

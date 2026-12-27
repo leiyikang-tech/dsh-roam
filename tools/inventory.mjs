@@ -84,6 +84,7 @@ const scripts = [
   { file: 'plugins/dsh-roam/test/smoke.mjs', label: '插件冒烟（47 项断言）' },
   { file: 'plugins/dsh-roam/test/host-load.mjs', label: '插件宿主加载（8 工具 + 守卫 + 面板路由）' },
   { file: 'plugins/dsh-roam/test/hot-reload.mjs', label: '插件热升级（换实现免重启）' },
+  { file: 'tools/restart-gate.mjs', label: '免重启门禁（注册面未漂移）' },
   { file: 'tools/run-smoke.mjs', label: '一键验收（API + 画布 + 插件）' },
 ];
 const scriptResults = [];
