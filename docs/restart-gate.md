@@ -65,3 +65,46 @@ node tools/restart-gate.mjs --update "原因"  # 接受一次重启，原因写�
 
 > 这条规矩的目的不是"记录重启"，而是让每次重启都成为一次待消除的债务，
 > 而不是习惯。
+
+## 6. 平台能力核查：DSH 自带的 HMR 能不能替掉这 44 行
+
+核查方式：直接读安装包（`app.asar`）里的源码与依赖清单，不靠猜。
+
+**结论：平台有，但当前 profile 没开。**
+
+| 事实 | 证据 |
+|---|---|
+| DSH 自带 `@deepseek-ai/cordis-plugin-hmr` v1.1.0（源码在 vendor/hmr） | asar 文件表里的 `node_modules/@deepseek-ai/cordis-plugin-hmr/lib/index.js`，以及依赖清单中 `direct: true` |
+| 它暴露 `ctx.hmr` 服务与两个事件 | 源码里的 `interface Context { hmr: Hmr }`、`'hmr/change'(url)`、`'hmr/reload'(reloads)` |
+| 它会在文件变化时**重新 import 入口并重挂载 fiber** | `const attempts = {}` 循环里 `await this.ctx.loader.import(filename, ...)`，随后 `oldFiber.parent.registry.plugin(plugin, oldFiber.rawConfig, ...)` |
+| 它 watch 的是配置里的 `root`，支持 `ignored`/`debounce`/`base` | `const { root, ignored } = this.config`、`watch(root, { ...this.config, cwd, ignored, ignoreInitial })`、`this.ctx.debounce(..., this.config.debounce)` |
+| 桌面版 profile **没有**启用它 | `profiles/desktop/package.json` 的 bundles 只有 base/web-app/插件，`cordis.patch.yml` 里没有 hmr 行 |
+| 该包**随 DSH 安装包发布**，profile 里没有，但可以被 bundle 引用 | `resources/app.asar/node_modules/@deepseek-ai/cordis-plugin-hmr` 存在；profile 的 `node_modules` 里没有 |
+| 浏览器侧另有 `dsh-client-hmr`（面板热更新） | asar 里有 `packages/client/hmr` 的文档与实现；接收器是常开的，但要它真正重编 bundle 需要同时跑 `pnpm run dev:web` |
+
+所以"改入口文件也能生效"在平台层是成立的，只是桌面 profile 走的是"代际安装 + 启动装配"，
+没有把插件目录纳入 watch 范围。这也解释了为什么我们现在需要那 44 行微内核：
+它是在**没有 HMR**的前提下，用轮询 + 子插件重挂载模拟出同样的效果。
+
+### 要用上它，需要什么
+
+1. 在 bundle 的 `cordis.patch.yml` 里插入一行 hmr，`root` 指向插件源码目录
+   （`ignored` 排除 `node_modules`、`dist`；`debounce` 200–500ms）；
+2. 插件那一行也要指向**同一个源码目录**——否则 loader 的 entry 不在 watch 范围内，
+   HMR 收不到它的变更；
+3. 这属于"开发模式装配"，不适合随正式包发布；建议做成独立的 dev bundle
+   （例如 `plugins/dsh-roam/dev.bundle.yml`），只在开发机安装。
+
+### 已知代价（来自 DSH 文档原文）
+
+> a hot reload, MCP reconnect, or skill reload that **re-registers a tool mid-step fails
+> that step's unstarted calls** of it（该步骤中尚未开始的调用会返回 `UNKNOWN_TOOL`）
+
+也就是说 HMR 重挂载期间，如果模型正好在调用我们的工具，那一次未开始的调用会失败。
+我们的轮询方案有同样的窗口，只是当前实现里窗口更短（只在文件变化后触发一次）。
+
+### 决策
+
+- **现在**：保留 44 行微内核。它不依赖平台开关，任何部署都能用，改动只发生在平台契约变化时。
+- **要彻底消掉它**：等 DSH 在桌面 profile 暴露 HMR 开关（或提供"重载某个插件 entry"的 API），
+  届时把微内核换成 dev bundle 里的 hmr 行即可。这条作为待办，不假装已解决。
