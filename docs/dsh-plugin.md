@@ -121,7 +121,7 @@ JS 变更需要**重启 DSH** 才换新模块代；只改图标/文案可以只�
 
 ## 会话面板（0.7.x）
 
-面板挂在 `conversation.composer.dock`（输入区上方），只读：
+面板挂在 `conversation.composer.dock`（**输入框下方**，实测位置），只读：
 
 - 5 秒轮询 `/roam/tasks`（插件本机路由，不带凭证，只返回标题/状态/优先级）
 - 展示进行中与等待中的任务（最多 3 条），没有则显示"暂无任务"
@@ -131,3 +131,18 @@ JS 变更需要**重启 DSH** 才换新模块代；只改图标/文案可以只�
 渲染验证：用 Playwright + 迷你 React 桩渲染 `client.js`，断言槽位注册为
 `{name: conversation.composer.dock, id: roam-tasks, order: 20}`、文本与状态点数量，
 截图见 `artifacts/panel-render.png`。真实 GUI 内的位置与主题继承需重启宿主后确认。
+
+### 如何自证面板（不靠肉眼）
+
+GUI 页面要带 token，裸请求 `http://127.0.0.1:<端口>/` 会得到 401。token 形式的 URL
+写在 `%APPDATA%\dsh-desktop\logs\harness.log` 里，用：
+
+```
+node tools/check-panel-live.mjs <端口>
+```
+
+它会读日志里该端口的 token、用 Playwright 打开页面、断言 `[data-testid="roam-dock"]`
+存在并打印面板文本，截图落 `artifacts/panel-live.png`。token 只在内存里使用，不打印。
+
+> 注意：日志里可能同时存在多个历史端口，脚本按端口精确匹配；匹配不到就明确报错，
+> 不会拿旧 token 去试。曾因为直接裸请求 401 页面，误判成"面板没渲染"。

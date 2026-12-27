@@ -113,14 +113,23 @@ window.__ModuleLoader__.load({
     }
 
     return {
+      name: '@local/dsh-roam',
       inject: ['slots'],
       apply(ctx) {
-        ctx.slots.inject('conversation.composer.dock', () =>
-          ctx.slots.register(
-            { name: 'conversation.composer.dock', id: 'roam-tasks', order: 20 },
-            RoamDock,
-          ),
-        );
+        // 槽位可能在不同版本里换名字；失败要有痕迹，而不是静默什么都不显示
+        ctx.slots.inject('conversation.composer.dock', () => {
+          try {
+            return ctx.slots.register(
+              { name: 'conversation.composer.dock', id: 'roam-tasks', order: 20 },
+              RoamDock,
+            );
+          } catch (error) {
+            if (typeof console !== 'undefined' && console.warn) {
+              console.warn('[dsh-roam] 任务面板注册失败（会话面板槽位不可用）', error);
+            }
+            return () => {};
+          }
+        });
       },
     };
   },
