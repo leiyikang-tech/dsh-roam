@@ -35,6 +35,8 @@ export interface ArbitrationRecord {
 export type SubmitResult =
   | { kind: 'accepted'; record: ArbitrationRecord }
   | { kind: 'duplicate'; record: ArbitrationRecord }
+  /** 同 inputId 但内容不同：客户端缺陷，必须显式冲突，不能当成重复提交吞掉 */
+  | { kind: 'digest_conflict'; record: ArbitrationRecord }
   | { kind: 'busy'; retryAfterMs: number }
   | { kind: 'version_conflict'; expected: number; actual: number };
 
@@ -74,9 +76,9 @@ export class InputArbiter {
 
     const existing = s.byInputId.get(input.inputId);
     if (existing) {
+      // 同 inputId 不同内容属于客户端缺陷：必须让调用方看到冲突，而不是静默按首次内容处理
       if (existing.payloadDigest !== input.payloadDigest) {
-        // 同 inputId 不同内容属于客户端缺陷，交由调用方按 IDEMPOTENCY_CONFLICT 处理
-        return { kind: 'duplicate', record: existing };
+        return { kind: 'digest_conflict', record: existing };
       }
       return { kind: 'duplicate', record: existing };
     }

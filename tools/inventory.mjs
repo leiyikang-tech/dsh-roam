@@ -91,6 +91,9 @@ const scripts = [
   { file: 'apps/roam-api/test/reachability.test.ts', label: '85 项操作全量可达（无 500）' },
   { file: 'apps/roam-api/test/lifecycle.test.ts', label: '生命周期链（副作用/策略/订阅/用量）' },
   { file: 'apps/roam-api/test/errors.test.ts', label: '错误路径与边界（拒绝得对）' },
+  { file: 'apps/roam-api/test/deep-branches.test.ts', label: '深层分支（交互/媒体/会话/ACL/提醒）' },
+  { file: 'apps/roam-api/test/deep-branches-2.test.ts', label: '深层分支（层级/克隆/截止/宿主/回滚）' },
+  { file: 'apps/roam-api/test/deep-branches-3.test.ts', label: '深层分支（输入仲裁/回滚边界/用量）' },
   { file: 'tools/restart-gate.mjs', label: '免重启门禁（注册面未漂移）' },
   { file: 'tools/run-smoke.mjs', label: '一键验收（API + 画布 + 插件）' },
 ];

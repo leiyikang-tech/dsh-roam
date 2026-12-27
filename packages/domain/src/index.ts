@@ -434,6 +434,11 @@ const submitSessionInput: Handler = async (input) => {
       actualVersion: result.actual,
     });
   }
+  if (result.kind === 'digest_conflict') {
+    throw new RoamError('IDEMPOTENCY_CONFLICT', '同一 inputId 提交了不同内容，已拒绝第二次', {
+      inputId: body.inputId,
+    });
+  }
   if (result.kind === 'busy') {
     throw new RoamError('QUOTA_EXCEEDED', '会话输入正在串行处理，请退避重试', {
       retryAfterMs: result.retryAfterMs,

@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T10:48:10.196Z
+> 生成时间：2026-12-27T10:54:52.462Z
 
-合计 **337** 项测试，失败 **0** 项；测试文件 31 个；自检脚本 12 个。
+合计 **357** 项测试，失败 **0** 项；测试文件 34 个；自检脚本 15 个。
 
 ## 关键模块覆盖
 
@@ -17,10 +17,10 @@
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
 | A2A 互操作（状态映射/Agent Card/contextId） | 5 | ✅ |
-| 控制面 HTTP（契约 95 项 + 行为 + WS） | 10 | ✅ |
+| 控制面 HTTP（契约 95 项 + 行为 + WS） | 13 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 12 | ✅ |
+| 插件（smoke + 宿主加载） | 15 | ✅ |
 
 ## 逐文件明细
 
@@ -30,6 +30,9 @@
 | `apps/roam-api/test/a2a-stream.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/behavior.test.ts` | 18 | 18 | 0 |
 | `apps/roam-api/test/contract.test.ts` | 6 | 6 | 0 |
+| `apps/roam-api/test/deep-branches-2.test.ts` | 6 | 6 | 0 |
+| `apps/roam-api/test/deep-branches-3.test.ts` | 6 | 6 | 0 |
+| `apps/roam-api/test/deep-branches.test.ts` | 8 | 8 | 0 |
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/errors.test.ts` | 10 | 10 | 0 |
 | `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
@@ -72,6 +75,9 @@
 | `apps/roam-api/test/reachability.test.ts` | 85 项操作全量可达（无 500） | ✅ |
 | `apps/roam-api/test/lifecycle.test.ts` | 生命周期链（副作用/策略/订阅/用量） | ✅ |
 | `apps/roam-api/test/errors.test.ts` | 错误路径与边界（拒绝得对） | ✅ |
+| `apps/roam-api/test/deep-branches.test.ts` | 深层分支（交互/媒体/会话/ACL/提醒） | ✅ |
+| `apps/roam-api/test/deep-branches-2.test.ts` | 深层分支（层级/克隆/截止/宿主/回滚） | ✅ |
+| `apps/roam-api/test/deep-branches-3.test.ts` | 深层分支（输入仲裁/回滚边界/用量） | ✅ |
 | `tools/restart-gate.mjs` | 免重启门禁（注册面未漂移） | ✅ |
 | `tools/run-smoke.mjs` | 一键验收（API + 画布 + 插件） | ✅ |
 
