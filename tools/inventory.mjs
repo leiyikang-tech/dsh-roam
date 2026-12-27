@@ -85,6 +85,7 @@ const scripts = [
   { file: 'plugins/dsh-roam/test/host-load.mjs', label: '插件宿主加载（8 工具 + 守卫 + 面板路由）' },
   { file: 'plugins/dsh-roam/test/hot-reload.mjs', label: '插件热升级（换实现免重启）' },
   { file: 'plugins/dsh-roam/test/hot-boot.mjs', label: '引导层热重载（改注册面也不重启）' },
+  { file: 'tools/version-gate.mjs', label: '版本门禁（0.x 阶段、各包一致）' },
   { file: 'tools/restart-gate.mjs', label: '免重启门禁（注册面未漂移）' },
   { file: 'tools/run-smoke.mjs', label: '一键验收（API + 画布 + 插件）' },
 ];

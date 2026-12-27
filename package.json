@@ -26,7 +26,9 @@
     "verify:run": "node tools/run-smoke.mjs",
     "plugin:host-load": "node plugins/dsh-roam/test/host-load.mjs",
     "test:inventory": "node tools/inventory.mjs --write",
-    "no-restart": "node tools/restart-gate.mjs"
+    "no-restart": "node tools/restart-gate.mjs",
+    "version:check": "node tools/version-gate.mjs",
+    "version:bump": "node tools/version-gate.mjs --set"
   },
   "dependencies": {
     "fastify": "^5.2.1",

@@ -59,7 +59,7 @@ describe('契约门禁（真实 OpenAPI 3.1 基线）', () => {
 
 describe('规则能捕获违规契约', () => {
   const base = (): OpenAPI => ({
-    openapi: '3.1.0',
+    openapi: '0.1.0',
     info: { title: 't', version: '1.0' },
     servers: [{ url: '/api/roam/v1' }],
     security: [{ bearerAuth: [] }],

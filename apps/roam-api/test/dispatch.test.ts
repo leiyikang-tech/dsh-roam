@@ -37,7 +37,7 @@ function fakePeer() {
         return;
       }
       if (payload.method === 'initialize') {
-        reply({ protocolVersion: '2025-06-18', serverInfo: { name: 'fake-peer', version: '1.0.0' }, capabilities: { tools: {} } });
+        reply({ protocolVersion: '2025-06-18', serverInfo: { name: 'fake-peer', version: '0.1.0' }, capabilities: { tools: {} } });
         return;
       }
       if (payload.method === 'tools/list') {

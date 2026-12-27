@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '1.0.1';
+export const IMPL_VERSION = '0.1.0';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 

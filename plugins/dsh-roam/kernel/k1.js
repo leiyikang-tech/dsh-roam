@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '1.0.0';
+export const KERNEL_VERSION = '0.1.0';
 
 const POLL_MS = 2000;
 

@@ -50,7 +50,7 @@ Roam 不是一个新的 Agent Runtime（说明书 ADR-01/ADR-02）。它拆成�
 |---|---|---|
 | 安装后未重启 | 模块级探针无输出；诊断文件不存在 | 宿主不 import 新 bundle 的模块 |
 | 重启后（05:59） | `diagnostics.json` 出现，`http.status = registered` | 模块已加载，`apply()` 已执行 |
-| 重启后调用工具 | `roam_task_create` 返回 `task_1KAQ63L4701`，`bind`/`current`/`update` 全通 | **工具真实可用**（0.7.x 起 8 个） |
+| 重启后调用工具 | `roam_task_create` 返回 `task_1KAQ63L4701`，`bind`/`current`/`update` 全通 | **工具真实可用**（0.1.0 起 8 个） |
 
 已验证可用（2026-12-27 实机）：
 
@@ -119,7 +119,7 @@ JS 变更需要**重启 DSH** 才换新模块代；只改图标/文案可以只�
 `roam_a2a_delegate` 只发一次请求、不轮询（节奏交给调用方）；对端不可达返回
 `upstream_unavailable`，缺参返回 `invalid_input`。
 
-## 会话面板（0.7.x）
+## 会话面板（0.1.0）
 
 面板挂在 `conversation.composer.dock`（**输入框下方**，实测位置），只读：
 
@@ -147,7 +147,7 @@ node tools/check-panel-live.mjs <端口>
 > 注意：日志里可能同时存在多个历史端口，脚本按端口精确匹配；匹配不到就明确报错，
 > 不会拿旧 token 去试。曾因为直接裸请求 401 页面，误判成"面板没渲染"。
 
-## 热升级：换实现不需要重启宿主（1.0.0 起）
+## 热升级：换实现不需要重启宿主（0.1.0 起）
 
 插件分成两层：
 
