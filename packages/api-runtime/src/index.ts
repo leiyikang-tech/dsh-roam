@@ -64,6 +64,11 @@ export interface Deps {
   }) => import('../../kernel/src/index.ts').EventEnvelope | null;
   /** Outbox 写入失败时的回调：事件写不进去不该让业务请求失败，但必须有人知道 */
   onOutboxError?: (error: unknown) => void;
+  /**
+   * 请求级事务：写请求整体放进一个 UnitOfWork。
+   * 多机部署必须配（否则幂等记录、业务写入、事件各写各的，崩溃就丢事件）。
+   */
+  unitOfWork?: import('../../kernel/src/index.ts').UnitOfWork;
 }
 
 export interface HandlerInput {
@@ -203,6 +208,26 @@ export class ApiRuntime {
 
       const params = matchPath(route.path, req.path) ?? {};
 
+      // 写请求整体放进一个事务：幂等记录 + 业务写入 + 事件，要么全成、要么全不成
+      const runWrite = () => this.executeMatched(route, req, ctx, params, meta);
+      const response =
+        req.method !== 'GET' && this.deps.unitOfWork
+          ? await this.deps.unitOfWork.run(runWrite)
+          : await runWrite();
+      return response;
+    } catch (error) {
+      const roamError = normalizeError(error);
+      return { status: roamError.status, body: fail(roamError, meta), headers: {} };
+    }
+  }
+
+  private async executeMatched(
+    route: Route,
+    req: ApiRequest,
+    ctx: RequestContext,
+    params: Record<string, string>,
+    meta: ReturnType<typeof makeMeta>,
+  ): Promise<ApiResponse> {
       // 幂等：写操作要求 Idempotency-Key
       const needsIdempotency = route.idempotent ?? req.method !== 'GET';
       let begin: Awaited<ReturnType<IdempotencyStore['begin']>> | undefined;
@@ -253,10 +278,6 @@ export class ApiRuntime {
       if (begin?.kind === 'proceed') await begin.commit({ status: response.status, body: response.body });
       await this.appendOutboxEvent(route, req, ctx, response);
       return response;
-    } catch (error) {
-      const roamError = normalizeError(error);
-      return { status: roamError.status, body: fail(roamError, meta), headers: {} };
-    }
   }
 
   /**
@@ -290,6 +311,9 @@ export class ApiRuntime {
       if (!event) return;
       await this.deps.outbox.append(event);
     } catch (error) {
+      // 在事务里不能吞：语句失败会让事务进入 aborted 状态，
+      // 继续 COMMIT 等于 ROLLBACK——业务写入会静默丢失（2026-12-27 踩过）。
+      if (this.deps.unitOfWork) throw error;
       this.deps.onOutboxError?.(error);
     }
   }

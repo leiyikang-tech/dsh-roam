@@ -324,6 +324,95 @@ test('PgInputArbiter：同一 Session 的 arbSeq 跨节点递增，重复/改内
   }
 });
 
+test('outbox 唯一性按租户隔离：不同租户可用相同 aggregate_id + version', { skip: skipReason ?? false }, async () => {
+  const client = await connect();
+  try {
+    const insert = `INSERT INTO outbox_event
+        (event_id, aggregate_type, aggregate_id, aggregate_version, event_type, schema_version, tenant_id, payload, occurred_at)
+      VALUES ($1, 'session', $2, 1, 'roam.session.changed', '1.0', $3, '{}'::jsonb, now())`;
+
+    const aggregateId = `sess-${tenantOf('shared')}`;
+    await client.query(insert, [`evt_${tenantOf('a')}`, aggregateId, tenantOf('tenantA')]);
+    // 换一个租户、同样的 aggregate_id 与版本：必须允许（0004 之前这里会失败）
+    await client.query(insert, [`evt_${tenantOf('b')}`, aggregateId, tenantOf('tenantB')]);
+
+    const { rows } = await client.query(
+      'SELECT count(*)::int AS n FROM outbox_event WHERE aggregate_id = $1',
+      [aggregateId],
+    );
+    assert.equal(rows[0].n, 2, '两个租户各自的事件都应存在');
+  } finally {
+    await client.end();
+  }
+});
+
+test('事务内事件写失败：整体回滚，业务数据与幂等记录都不留', { skip: skipReason ?? false }, async () => {
+  const { buildServer } = await import('../../apps/roam-api/src/server.ts');
+  const { createPgRuntimeOptions } = await import('../../apps/roam-api/src/pg-wiring.ts');
+  const { options, close } = await createPgRuntimeOptions(process.env.DATABASE_URL!);
+
+  // 让事件写入必然失败，观察请求整体是否回滚
+  const failing = {
+    async append(): Promise<void> {
+      throw new Error('outbox 挂了');
+    },
+    async pending() {
+      return [];
+    },
+    async markPublished() {},
+    async recordAttempt() {
+      return 0;
+    },
+  };
+
+  const server = buildServer({ ...options, outbox: failing });
+  await server.ready();
+
+  const tenantId = tenantOf('txfail');
+  const headers = {
+    authorization: 'Bearer t',
+    'x-tenant-id': tenantId,
+    'x-principal-id': 'p1',
+    'x-device-id': 'd1',
+    'x-scopes': '*',
+    'idempotency-key': 'tx-fail-key-0001',
+  };
+
+  const response = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/workspace-templates',
+    headers,
+    payload: { name: '不该被提交的模板' },
+  });
+
+  assert.ok(response.statusCode >= 500, `事件写失败应让请求失败，实际 ${response.statusCode}`);
+
+  const client = await connect();
+  try {
+    const docs = await client.query(
+      `SELECT count(*)::int AS n FROM roam_document WHERE tenant_id = $1`,
+      [tenantId],
+    );
+    assert.equal(docs.rows[0].n, 0, '事务回滚后不应留下业务数据');
+
+    const idem = await client.query(
+      `SELECT count(*)::int AS n FROM idempotency_record WHERE tenant_id = $1`,
+      [tenantId],
+    );
+    assert.equal(idem.rows[0].n, 0, '幂等记录也应随事务回滚（否则重试会被当成"已完成"）');
+
+    const outbox = await client.query(
+      `SELECT count(*)::int AS n FROM outbox_event WHERE tenant_id = $1`,
+      [tenantId],
+    );
+    assert.equal(outbox.rows[0].n, 0, '不应留下事件');
+  } finally {
+    await client.end();
+    await server.close();
+    await close();
+  }
+});
+
 if (skipReason) {
   console.log(`\n[test:db] 已跳过真实集成：${skipReason}`);
 }

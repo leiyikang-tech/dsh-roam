@@ -16,6 +16,7 @@ import {
   type IdempotencyStore,
   type InputArbiterLike,
   type OutboxStore,
+  type UnitOfWork,
 } from '../../../packages/kernel/src/index.ts';
 import { MemoryDocumentStore, type DocumentStore } from '../../../packages/store/src/index.ts';
 import { ApiRuntime, type Deps } from '../../../packages/api-runtime/src/index.ts';
@@ -32,6 +33,8 @@ export interface RuntimeOptions {
   arbiter?: InputArbiterLike;
   /** 覆盖 Outbox 实现；多机部署传 PgOutbox */
   outbox?: OutboxStore;
+  /** 请求级事务；多机部署传 PgUnitOfWork（否则幂等/业务/事件各写各的） */
+  unitOfWork?: UnitOfWork;
   /** Outbox 写入失败的回调（默认收集在 bundle.outboxErrors 里便于排查） */
   onOutboxError?: (error: unknown) => void;
 }
@@ -57,6 +60,7 @@ export function buildRuntime(options: RuntimeOptions = {}): RuntimeBundle {
     outbox: options.outbox ?? new Outbox(clock),
     arbiter: options.arbiter ?? new InputArbiter(clock),
     outboxMapper: (input) => toOutboxEvent(input, clock),
+    unitOfWork: options.unitOfWork,
     onOutboxError: (error) => {
       outboxErrors.push(error);
       options.onOutboxError?.(error);

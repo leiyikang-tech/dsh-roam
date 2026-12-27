@@ -36,6 +36,7 @@ node --experimental-strip-types --test apps/roam-api/test/multi-node.test.ts
 | 幂等跨节点冲突 | 同 key 不同内容 → 409 `IDEMPOTENCY_CONFLICT`，不静默按首次内容执行 | ✅ |
 | 输入仲裁跨节点唯一 | 同一 `inputId`：一个节点 202 受理，另一个 200 回放，**arbSeq 相同** | ✅ |
 | 事件不重复 | 幂等回放不再追加 `outbox_event`，同一聚合只有一条事件 | ✅ |
+| 事务原子性 | 事件写失败 → 请求失败，业务数据、幂等记录、事件三者一起回滚 | ✅ |
 
 ## 3. 双进程实测（真实 HTTP，不是 inject）
 
@@ -77,19 +78,31 @@ node apps/roam-api/src/index.ts
 | `apps/roam-api/src/pg-wiring.ts` | 新增：一次装配存储/幂等/仲裁/Outbox，外加探活 |
 | `apps/roam-api/src/outbox-mapping.ts` | 新增：REST 写操作 → Outbox 事件（按路径首段定事件族，只带 operationId/status/id） |
 | `packages/kernel/src/outbox.ts` | 抽出 `OutboxStore` 接口并改异步；名称即 `Outbox`（内存实现），接口是 `OutboxStore` |
-| `packages/kernel/src/outbox-pg.ts` | 新增 `PgOutbox`：落 `outbox_event`，待投递走 `ix_outbox_pending` 部分索引 |
-| `packages/api-runtime/src/index.ts` | 写成功后按 mapper 追加事件；**幂等回放不追加**；事件写失败不拖垮业务请求，但记入 `outboxErrors` |
+| `packages/kernel/src/outbox-pg.ts` | 新增 `PgOutbox`：落 `outbox_event`，待投递走 `ix_outbox_pending` 部分索引；`claim()` 用 `FOR UPDATE SKIP LOCKED` 支持多副本抢占 |
+| `packages/api-runtime/src/index.ts` | 写成功后按 mapper 追加事件；**幂等回放不追加**；**在事务内事件失败必须上抛**（否则 COMMIT 变 ROLLBACK），非事务模式下才吞并记录 |
+| `packages/kernel/src/pg-context.ts` | 新增：`PgUnitOfWork` + `AsyncLocalStorage`，让四个 PG 实现共用一条事务连接 |
 | `apps/roam-api/src/index.ts` | `ROAM_STORE=pg` 时启用 PostgreSQL 模式 |
 
 ## 5. 还剩什么（如实列出）
 
-1. **Outbox 的"同事务"还没做到**：事件已经落库（`PgOutbox` → `outbox_event`），
-   但 api-runtime 用连接池逐条执行，业务写入与事件写入**不在同一个 BEGIN 里**。
-   进程在两次写入之间崩溃会丢事件；投递侧的多副本抢占（`FOR UPDATE SKIP LOCKED`）也还没做。
-   这两条要在接入真实投递方之前补上，否则"至少一次投递"只是纸面承诺。
+1. **投递侧多副本抢占还没接**：`PgOutbox.claim()` 已经用 `FOR UPDATE SKIP LOCKED` 实现了，
+   但还没有常驻 dispatcher 在跑（现在只有请求链路写事件，没有进程去发）。
 2. **两台物理真机**：上面验的是"两个进程、一个库"。真机还要多验两条**网络与客户端**相关的：
    面板在另一台机器上 5 秒内刷新、断网后 SSE 从 `Last-Event-Seq` 续传。这两条需要两台机器同时在线，我这边只能给出步骤，给不出结论。
 3. **跨节点 SSE 语义**：会话流读取的是共享库里的投影，理论上可跨节点续传，但没有用两个进程实测过断线重连。
+
+## 5.1 这一轮抓出来的三个真问题（都已修）
+
+多机验证的价值不在"证明能跑"，而在"逼出单机看不见的错"。这三个都不靠读代码发现，靠两个节点摆在一起跑出来的：
+
+| # | 现象 | 根因 | 修法 |
+|---|---|---|---|
+| 1 | 事务没生效，连接状态出现 `idle in transaction` | 在**连接池**上执行 `BEGIN`：池会给每条语句换连接，锁和写入分属两个事务 | `PgUnitOfWork` 借一条连接 + ALS 上下文，四个 PG 实现统一走 `currentPg()` |
+| 2 | 接口返回 200，但库里没有数据（**最危险的一类**） | 事务内事件写入违反唯一约束 → 错误被吞 → 事务已 aborted → `COMMIT` 实际是 `ROLLBACK` | 事务内事件失败必须上抛（`if (this.deps.unitOfWork) throw error`） |
+| 3 | 第二个租户写同 id 同版本事件失败 | `UNIQUE (aggregate_id, aggregate_version)` 少了租户维度，聚合 id 只在租户内唯一 | 迁移 `0004_outbox_tenant_scope.sql` 改成 `UNIQUE (tenant_id, aggregate_id, aggregate_version)` |
+
+第 2 条的教训值得单独记：**在事务里 catch 异常等于把事务变成只读**。
+现在有测试守着——`事务内事件写失败：整体回滚，业务数据与幂等记录都不留`。
 
 ## 6. 两台真机怎么验（手动）
 

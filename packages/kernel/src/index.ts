@@ -3,6 +3,7 @@ export * from './ids.ts';
 export * from './canonical.ts';
 export * from './errors.ts';
 export * from './envelope.ts';
+export * from './pg-context.ts';
 export * from './idempotency.ts';
 export * from './idempotency-pg.ts';
 export * from './outbox.ts';

@@ -17,6 +17,7 @@ import {
   PgIdempotencyStore,
   PgInputArbiter,
   PgOutbox,
+  PgUnitOfWork,
   systemClock,
 } from '../../../packages/kernel/src/index.ts';
 import { PgDocumentStore } from '../../../packages/store/src/index.ts';
@@ -47,6 +48,8 @@ export async function createPgRuntimeOptions(connectionString: string): Promise<
       idempotency: new PgIdempotencyStore(pool, clock),
       arbiter: new PgInputArbiter(pool, clock),
       outbox: new PgOutbox(pool, clock),
+      // 写请求整体一个事务：幂等记录、业务写入、事件同生共死
+      unitOfWork: new PgUnitOfWork(pool),
     },
     pool,
     async close() {

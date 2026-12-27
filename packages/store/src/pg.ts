@@ -1,4 +1,5 @@
 import { RoamError } from '../../kernel/src/index.ts';
+import { currentPg } from '../../kernel/src/index.ts';
 import {
   clampLimit,
   decodeCursor,
@@ -38,7 +39,7 @@ export class PgDocumentStore implements DocumentStore {
   }
 
   async get(tenantId: string, collection: string, id: string): Promise<Document | null> {
-    const { rows } = await this.pool.query(
+    const { rows } = await currentPg(this.pool).query(
       'SELECT * FROM roam_document WHERE tenant_id = $1 AND collection = $2 AND id = $3',
       [tenantId, collection, id],
     );
@@ -46,7 +47,7 @@ export class PgDocumentStore implements DocumentStore {
   }
 
   async put(input: PutInput): Promise<Document> {
-    const { rows } = await this.pool.query(
+    const { rows } = await currentPg(this.pool).query(
       `INSERT INTO roam_document (tenant_id, collection, id, data, version)
        VALUES ($1, $2, $3, $4::jsonb, 1)
        ON CONFLICT (tenant_id, collection, id) DO UPDATE
@@ -90,7 +91,7 @@ export class PgDocumentStore implements DocumentStore {
       }
     }
     params.push(limit + 1);
-    const { rows } = await this.pool.query(
+    const { rows } = await currentPg(this.pool).query(
       `SELECT * FROM roam_document WHERE ${where} ORDER BY ${column} ${order}, id ${order} LIMIT $${params.length}`,
       params,
     );
@@ -103,7 +104,7 @@ export class PgDocumentStore implements DocumentStore {
   }
 
   async delete(tenantId: string, collection: string, id: string): Promise<boolean> {
-    const { rowCount } = await this.pool.query(
+    const { rowCount } = await currentPg(this.pool).query(
       'DELETE FROM roam_document WHERE tenant_id = $1 AND collection = $2 AND id = $3',
       [tenantId, collection, id],
     );
@@ -117,7 +118,7 @@ export class PgDocumentStore implements DocumentStore {
       params.push(JSON.stringify(filter));
       where += ` AND data @> $${params.length}::jsonb`;
     }
-    const { rows } = await this.pool.query(`SELECT count(*)::int AS n FROM roam_document WHERE ${where}`, params);
+    const { rows } = await currentPg(this.pool).query(`SELECT count(*)::int AS n FROM roam_document WHERE ${where}`, params);
     return Number(rows[0]?.n ?? 0);
   }
 }

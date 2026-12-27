@@ -121,3 +121,46 @@ test('接线：Outbox 写失败不影响业务响应，但错误会被记录', a
   assert.equal(outboxErrors.length, 1, '事件写失败必须被记录，不能静默');
   assert.match(String((outboxErrors[0] as Error).message), /outbox 挂了/);
 });
+
+test('接线：配了请求级事务时，事件写失败必须让整个请求失败（而不是静默丢数据）', async () => {
+  let committed = false;
+  const { runtime } = buildRuntime({
+    clock: T0,
+    outbox: {
+      async append() {
+        throw new Error('outbox 挂了');
+      },
+      async pending() {
+        return [];
+      },
+      async markPublished() {},
+      async recordAttempt() {
+        return 0;
+      },
+    },
+    unitOfWork: {
+      async run(work) {
+        const result = await work();
+        committed = true;
+        return result;
+      },
+    },
+  });
+
+  const response = await runtime.handle({
+    method: 'POST',
+    path: '/workspace-templates',
+    query: {},
+    headers: {
+      authorization: 'Bearer t',
+      'x-tenant-id': 'tenant-ob3',
+      'x-principal-id': 'p1',
+      'x-scopes': '*',
+      'idempotency-key': 'idem-outbox-0003',
+    },
+    body: { name: '事务内事件失败' },
+  });
+
+  assert.equal(response.status, 500, '事务内事件写失败必须向上抛，让事务回滚');
+  assert.equal(committed, false, '不能提交一个"业务写了但事件没写"的事务');
+});

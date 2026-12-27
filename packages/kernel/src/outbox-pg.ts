@@ -14,6 +14,7 @@
  */
 import type { Clock } from './clock.ts';
 import { systemClock } from './clock.ts';
+import { currentPg, inTransaction } from './pg-context.ts';
 import type { EventEnvelope, OutboxStore } from './outbox.ts';
 import type { PgLike } from './idempotency-pg.ts';
 
@@ -29,11 +30,12 @@ export class PgOutbox implements OutboxStore {
   }
 
   async append(event: EventEnvelope): Promise<void> {
-    await this.pool.query(
+    await currentPg(this.pool).query(
       `INSERT INTO outbox_event
          (event_id, aggregate_type, aggregate_id, aggregate_version, event_type, schema_version,
           tenant_id, principal_id, workspace_id, correlation_id, causation_id, payload, occurred_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::timestamptz)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::timestamptz)
+       ON CONFLICT ON CONSTRAINT uq_outbox_aggregate_version DO NOTHING`,
       [
         event.eventId,
         event.aggregateType,
@@ -53,7 +55,7 @@ export class PgOutbox implements OutboxStore {
   }
 
   async pending(limit = 50): Promise<EventEnvelope[]> {
-    const { rows } = await this.pool.query(
+    const { rows } = await currentPg(this.pool).query(
       `SELECT * FROM outbox_event
         WHERE published_at IS NULL
         ORDER BY occurred_at ASC
@@ -63,15 +65,42 @@ export class PgOutbox implements OutboxStore {
     return rows.map((row) => this.toEnvelope(row));
   }
 
+  /**
+   * 抢占一批待投递事件（多副本安全）。
+   *
+   * 用 `FOR UPDATE SKIP LOCKED` 把"取任务"变成原子操作：两个副本同时 drain 时，
+   * 各自拿到不同的事件，而不是拿到同一批各发一遍。
+   * 只有在事务里才成立（SKIP LOCKED 需要行锁），所以这里显式在事务内调用。
+   */
+  async claim(limit = 50): Promise<EventEnvelope[]> {
+    if (!inTransaction()) {
+      throw new Error('claim() 必须在事务内调用（FOR UPDATE SKIP LOCKED 依赖行锁）');
+    }
+    const { rows } = await currentPg(this.pool).query(
+      `UPDATE outbox_event
+          SET attempts = attempts + 1
+        WHERE event_id IN (
+          SELECT event_id FROM outbox_event
+           WHERE published_at IS NULL
+           ORDER BY occurred_at ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED
+        )
+        RETURNING *`,
+      [limit],
+    );
+    return rows.map((row) => this.toEnvelope(row));
+  }
+
   async markPublished(eventId: string): Promise<void> {
-    await this.pool.query(
+    await currentPg(this.pool).query(
       `UPDATE outbox_event SET published_at = $2::timestamptz WHERE event_id = $1 AND published_at IS NULL`,
       [eventId, this.clock.now().toISOString()],
     );
   }
 
   async recordAttempt(eventId: string): Promise<number> {
-    const { rows } = await this.pool.query(
+    const { rows } = await currentPg(this.pool).query(
       `UPDATE outbox_event SET attempts = attempts + 1 WHERE event_id = $1 RETURNING attempts`,
       [eventId],
     );
