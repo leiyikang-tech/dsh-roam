@@ -13,7 +13,7 @@ DSH Roam 是围绕 DSH Agent Runtime 的**跨端访问、远程执行、移动�
 | S0-2 平台内核 | 幂等、Outbox/Inbox、游标、输入仲裁、错误包络、ID/摘要 | `npm test` | ✅ 24 用例 |
 | S0-3 状态机 | 12 个对象的状态转换表 + 穷举非法转换 | `npm test` | ✅ 79 用例（含 DB 一致性交叉校验） |
 | S0-4 数据层 | 30+ 张核心表、唯一约束、部分索引、迁移器 | `npm run db:up && npm run db:migrate` | ✅ DDL 静态校验 + 与状态机一致 |
-| S0-5 DSH 核验表 | 5 个 seam 的六要素证据表 + 门禁判定 | `npm run verify:dsh` | ⛔ NOT_READY（5 项待核验，符合预期） |
+| S0-5 DSH 核验表 | 5 个 seam 的六要素证据表 + 门禁判定 | `npm run verify:dsh` | ✅ READY（5/5 已核验：2 SUPPORTED / 3 PARTIAL） |
 
 另有 `apps/roam-api`：把内核串成可跑的 HTTP 骨架（包络/幂等/仲裁/SSE/交互响应/任务状态机），20 个端到端用例。
 

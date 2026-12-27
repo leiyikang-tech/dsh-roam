@@ -94,6 +94,7 @@ const scripts = [
   { file: 'apps/roam-api/test/deep-branches.test.ts', label: '深层分支（交互/媒体/会话/ACL/提醒）' },
   { file: 'apps/roam-api/test/deep-branches-2.test.ts', label: '深层分支（层级/克隆/截止/宿主/回滚）' },
   { file: 'apps/roam-api/test/deep-branches-3.test.ts', label: '深层分支（输入仲裁/回滚边界/用量）' },
+  { file: 'tools/dsh-verify/test/verify.test.ts', label: 'G2 核验表（证据/支持度/门禁）' },
   { file: 'tools/restart-gate.mjs', label: '免重启门禁（注册面未漂移）' },
   { file: 'tools/run-smoke.mjs', label: '一键验收（API + 画布 + 插件）' },
 ];

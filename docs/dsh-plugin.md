@@ -94,14 +94,18 @@ JS 变更需要**重启 DSH** 才换新模块代；只改图标/文案可以只�
 - **不写 Session 事件**：DSH 只接受自己产生的 `plugin:` 记录，第三方插件写新事件类型会让 Session 打不开（见 dsh-doc 的 practices）。
 - **没有自定义 UI**：Client 插件读 Host 数据要走 Remote 通道，当前环境没有 `cordis_inspect_query`，无法确认槽位 props 与命令注册的准确形状；先不做，避免"看着像但连不上"。
 - **没有把 DSH 当控制面**：它可以当服务端（本 GUI 就跑在它上面），但它是单机单 owner 的 Host 节点；决策与反面证据见 `docs/adr-001-dsh-as-host.md`。
-- **没有接控制面**：等 G2（Q-01～Q-04）核验出 Session Provider / 输入通道的真实签名，再决定是进程内直连还是走 REST。
-- **没有审批与凭证**：这两块必须走 `ctx.tools.guard` 与 `ctx.approval`，属于高风险面，S1 单独做。
+- **没有接控制面**：G2 核验已完成（5/5），真实签名见 `docs/dsh-verification.md`：
+  进程内用 `ctx.sessions` / `ctx.sessionController`，跨进程走 Remote stream（`follow` 带 `lastCommittedSeq` 游标续传）。
+  本插件目前只读写自己的账本，尚未接 `ctx.sessions`——这是下一步，不是"未核验"。
+- **没有审批与凭证**：`ctx.approval` 只提供进程内一次性决定（无持久化/过期/幂等），
+  跨设备审批必须由控制面承担（`API-MB-003/004` 已实现并测试）；插件侧接 `ctx.tools.guard` 属 S1 高风险面。
 
 ## 6. 下一步（按依赖排序）
 
-1. 把账本换成 PostgreSQL 仓储（`db/migrations/0001_core.sql` 的 `root_task` 已就位），同一接口两种实现。
-2. 接 `tools/pre-execute`：把"高风险操作"与任务状态绑定（等待审批的任务不允许执行副作用工具）——Roam 最核心的价值点。
-3. 在拿到 Client 槽位契约后，加一个只读任务面板（列表 + 状态点 + 当前绑定），不做写操作。
+1. 接 `tools/pre-execute`：把"高风险操作"与任务状态绑定（等待审批的任务不允许执行副作用工具）——Roam 最核心的价值点。
+   G2 已确认该水位存在，且 `ctx.tools.guard()` 可做单调否决。
+2. 接 `ctx.sessions` / `ctx.sessionController.follow`：把账本里的任务与会话事件对齐（任务状态由真实事件驱动，而不是只靠工具调用）。
+3. 把账本换成 PostgreSQL 仓储（`db/migrations/0001_core.sql` 的 `root_task` 已就位），同一接口两种实现。
 
 ## 工具清单（0.6.0 起 8 个）
 

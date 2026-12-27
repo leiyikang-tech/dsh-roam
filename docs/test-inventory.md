@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T10:54:52.462Z
+> 生成时间：2026-12-27T11:16:18.114Z
 
-合计 **357** 项测试，失败 **0** 项；测试文件 34 个；自检脚本 15 个。
+合计 **362** 项测试，失败 **0** 项；测试文件 34 个；自检脚本 16 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 95 项 + 行为 + WS） | 13 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 15 | ✅ |
+| 插件（smoke + 宿主加载） | 16 | ✅ |
 
 ## 逐文件明细
 
@@ -59,7 +59,7 @@
 | `packages/security/test/security.test.ts` | 16 | 16 | 0 |
 | `packages/state-machines/test/transitions.test.ts` | 79 | 79 | 0 |
 | `tools/contract-gate/test/gate.test.ts` | 13 | 13 | 0 |
-| `tools/dsh-verify/test/verify.test.ts` | 7 | 7 | 0 |
+| `tools/dsh-verify/test/verify.test.ts` | 12 | 12 | 0 |
 
 ## 自检脚本
 
@@ -78,6 +78,7 @@
 | `apps/roam-api/test/deep-branches.test.ts` | 深层分支（交互/媒体/会话/ACL/提醒） | ✅ |
 | `apps/roam-api/test/deep-branches-2.test.ts` | 深层分支（层级/克隆/截止/宿主/回滚） | ✅ |
 | `apps/roam-api/test/deep-branches-3.test.ts` | 深层分支（输入仲裁/回滚边界/用量） | ✅ |
+| `tools/dsh-verify/test/verify.test.ts` | G2 核验表（证据/支持度/门禁） | ✅ |
 | `tools/restart-gate.mjs` | 免重启门禁（注册面未漂移） | ✅ |
 | `tools/run-smoke.mjs` | 一键验收（API + 画布 + 插件） | ✅ |
 

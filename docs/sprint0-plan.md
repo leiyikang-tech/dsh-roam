@@ -58,7 +58,7 @@ Sprint 0 的策略是：**先把与这些事实无关的部分做到可验收**�
 - 5 个 seam：session-provider、session-stream-input、tool-guard-approval、ui-slot、host-sandbox-pty。
 - 每个 seam 记录六要素（repo/branch/commit/file/symbol/test/command/result/时间/复核人）+ 3 个必须回答的问题 + 阻塞契约。
 - 规则：状态为 VERIFIED 才允许对应契约进入实现；commit 必须 40 位十六进制；结论必须可判定；缺字段即报错。
-- **出口**：`npm run verify:dsh` 在 5 项待核验时返回 1 并列出被阻塞契约（当前状态，符合预期）。
+- **出口**：`npm run verify:dsh` 在证据齐备时返回 0，不足时返回 1 并列出被阻塞契约。**已达成**：5/5 VERIFIED。
 
 ## 3. 时间盒（2 周，2 人）
 

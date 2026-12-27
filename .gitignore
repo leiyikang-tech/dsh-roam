@@ -18,3 +18,6 @@ db/.data/
 .dev.err
 .canvas.out
 .canvas.err
+
+# G2 证据采集的临时切片（正式证据在 docs/g2）
+.g2/
