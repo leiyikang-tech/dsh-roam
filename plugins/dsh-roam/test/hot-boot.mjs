@@ -95,7 +95,10 @@ for (let i = 0; i < 20 && !tools.has('roam_probe'); i += 1) {
   await new Promise((r) => setTimeout(r, 100));
 }
 check('引导层挂上后工具可用', (await call()) === 'A');
-check('stub 报告 hotBoot=true', stub.info().hotBoot === true, JSON.stringify(stub.info()));
+// 微内核不再导出 info；热内核把信息挂在 globalThis 上
+const info = globalThis.__dshRoamStub?.info?.() ?? {};
+check('热内核报告 hotBoot=true', info.hotBoot === true, JSON.stringify(info));
+check('热内核自己也是可换的一层', typeof info.kernel === 'string', JSON.stringify(info));
 
 // 换引导层：逻辑变了
 await writeFile(join(bootDir, 'v2.js'), bootSource('B'), 'utf8');

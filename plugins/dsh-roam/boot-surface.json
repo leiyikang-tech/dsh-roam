@@ -1,6 +1,6 @@
 {
-  "version": "3.0.0",
-  "bootstrapSha1": "f31b04bad267003f",
+  "version": "3.1.0",
+  "bootstrapSha1": "b64993b32bf662d4",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -76,6 +76,14 @@
         "引导层 index.js 变了（启动期代码）"
       ],
       "version": "3.0.0"
+    },
+    {
+      "at": "2026-12-27T09:03:19.441Z",
+      "reason": "微内核拆分：index.js 削到 44 行，所有策略上移到 kernel/k1.js",
+      "changes": [
+        "引导层 index.js 变了（启动期代码）"
+      ],
+      "version": "3.1.0"
     }
   ]
 }

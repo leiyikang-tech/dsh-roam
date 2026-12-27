@@ -77,7 +77,8 @@ const ctx = {
 };
 
 const bootstrap = await import(pathToFileURL(join(import.meta.dirname, '..', 'index.js')).href + '?hot=1');
-const info = () => bootstrap.info();
+// 微内核不导出 info；热内核把信息挂在 globalThis 上
+const info = () => globalThis.__dshRoamStub?.info?.() ?? {};
 const implVersion = () => info().impl?.implVersion;
 
 let failures = 0;
@@ -123,7 +124,7 @@ check('坏实现被拒绝，旧实现继续可用', (await callTool()) === 'B' &
 
 // current.json 钉住 v1
 await writeFile(join(implDir, 'current.json'), JSON.stringify({ file: 'v1.js' }), 'utf8');
-await bootstrap.reload(ctx);
+await globalThis.__dshRoamStub.reload();
 check('current.json 可钉住指定实现', (await callTool()) === 'A' && (await callRoute()) === 'A');
 check('钉版本也不额外注册', registrations.tools === 1 && registrations.routes === 1, JSON.stringify(registrations));
 
