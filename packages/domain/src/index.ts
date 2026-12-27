@@ -1155,13 +1155,24 @@ export function domainRoutes(): RouteSpec[] {
       async (input) => {
         const id = param(input, 'uploadSessionId');
         const doc = await load(input, media.collection, id);
+
+        // 分片没传齐就不许进扫描：否则"完成"变成一句空话，扫描器会拿到残缺文件
+        const total = Number(doc.data.totalChunks ?? 0);
+        const uploaded = Array.isArray(doc.data.uploadedChunks) ? (doc.data.uploadedChunks as unknown[]).length : 0;
+        if (total > 0 && uploaded < total) {
+          throw new RoamError('STATE_CONFLICT', `还有 ${total - uploaded} 个分片未上传（${uploaded}/${total}）`);
+        }
+        if (doc.data.state === 'EXPIRED' || doc.data.state === 'CANCELLED') {
+          throw new RoamError('STATE_CONFLICT', `上传会话已结束：${String(doc.data.state)}`);
+        }
+
         const updated = await input.deps.store.put({
           id,
           tenantId: input.ctx.tenantId,
           collection: media.collection,
           data: { ...doc.data, state: 'SCANNING', completedAt: nowIso(input.deps) },
         });
-        return { data: { mediaId: id, state: updated.data.state, scanExpected: true } };
+        return { data: { mediaId: id, state: updated.data.state, scanExpected: true, chunks: uploaded } };
       }),
     r('cancelMediaUpload', 'DELETE', '/media/upload-sessions/{uploadSessionId}', 'API-MOBILE-MEDIA', scope('media', 'write'),
       async (input) => {

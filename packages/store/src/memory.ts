@@ -13,6 +13,15 @@ import {
 
 export class MemoryDocumentStore implements DocumentStore {
   private readonly docs = new Map<string, Document>();
+  private readonly clock?: { now(): Date };
+
+  /**
+   * 时钟可注入：测试里用 FixedClock 时，createdAt/updatedAt 必须是那个时间，
+   * 否则断言时间字段的测试会莫名其妙地跟着真实日期漂移。
+   */
+  constructor(options: { clock?: { now(): Date } } = {}) {
+    this.clock = options.clock;
+  }
 
   private key(tenantId: string, collection: string, id: string): string {
     return `${tenantId}\u0000${collection}\u0000${id}`;
@@ -26,7 +35,7 @@ export class MemoryDocumentStore implements DocumentStore {
   async put(input: PutInput): Promise<Document> {
     const key = this.key(input.tenantId, input.collection, input.id);
     const existing = this.docs.get(key);
-    const now = new Date().toISOString();
+    const now = (this.clock?.now() ?? new Date()).toISOString();
 
     if (existing && input.expectedVersion !== undefined && existing.version !== input.expectedVersion) {
       throw new RoamError('VERSION_CONFLICT', '资源版本已变化', {

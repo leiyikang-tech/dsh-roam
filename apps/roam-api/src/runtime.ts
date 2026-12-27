@@ -28,7 +28,7 @@ export interface RuntimeBundle {
 
 export function buildRuntime(options: RuntimeOptions = {}): RuntimeBundle {
   const clock = options.clock ?? systemClock;
-  const store = options.store ?? new MemoryDocumentStore();
+  const store = options.store ?? new MemoryDocumentStore({ clock });
   const deps: Deps = {
     clock,
     store,

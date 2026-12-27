@@ -78,8 +78,8 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 ## 7. 质量基线（当前实测）
 
 ```
-npm test                 337 项（333 通过 / 4 跳过=未配数据库）
-npm run test:inventory   327 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB/可达性/生命周期）
+npm test                 347 项（343 通过 / 4 跳过=未配数据库）
+npm run test:inventory   337 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB/可达性/生命周期）
 npm run gate             PASS（spec 1.1.0）REST 85 / 内部 7 / SSE 2 / WS 1 = 95，29 包，schema 109
 npm run typecheck        0 error
 npm run version:check    0.1.0（0.x 阶段，各包一致）
@@ -90,13 +90,14 @@ npm run no-restart       注册面 8 工具 / 1 钩子 / 3 路由未漂移
 
 | 指标 | 数值 |
 |---|---|
-| 语句 | 90.96% |
-| 分支 | 75.19% |
-| 函数 | 85.24% |
+| 语句 | 91.23% |
+| 分支 | 75.54% |
+| 函数 | 85.39% |
 
 domain 层受"必须先有父资源"影响，仍有部分分支没走到（任务类接口只能由 A2A 建任务后进入）。
-补测试时顺带发现并修掉两个真 bug：`getHandler` 返回裸对象导致 7 个 GET 接口 `data: null`；
-A2A 任务写 `a2a-task` 而 REST 读 `task`，两边对不上。
+补测试时顺带发现并修掉三个真 bug：`getHandler` 返回裸对象导致 7 个 GET 接口 `data: null`；
+A2A 任务写 `a2a-task` 而 REST 读 `task`，两边对不上；媒体上传未校验分片是否齐就进扫描。
+另外把 `MemoryDocumentStore` 的 createdAt/updatedAt 改成走注入时钟，测试时间不再随真实日期漂移。
 
 ## 8. 下一步建议（按价值排序）
 

@@ -90,6 +90,7 @@ const scripts = [
   { file: 'db/test/integration.test.ts', label: 'PostgreSQL 集成（无库显式跳过）', args: ['--test'] },
   { file: 'apps/roam-api/test/reachability.test.ts', label: '85 项操作全量可达（无 500）' },
   { file: 'apps/roam-api/test/lifecycle.test.ts', label: '生命周期链（副作用/策略/订阅/用量）' },
+  { file: 'apps/roam-api/test/errors.test.ts', label: '错误路径与边界（拒绝得对）' },
   { file: 'tools/restart-gate.mjs', label: '免重启门禁（注册面未漂移）' },
   { file: 'tools/run-smoke.mjs', label: '一键验收（API + 画布 + 插件）' },
 ];
