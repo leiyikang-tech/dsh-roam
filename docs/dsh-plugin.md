@@ -146,3 +146,33 @@ node tools/check-panel-live.mjs <端口>
 
 > 注意：日志里可能同时存在多个历史端口，脚本按端口精确匹配；匹配不到就明确报错，
 > 不会拿旧 token 去试。曾因为直接裸请求 401 页面，误判成"面板没渲染"。
+
+## 调测回路：哪些改动要重启，哪些不用
+
+宿主进程把插件当 ES 模块 `import` 一次，模块体已经在内存里；磁盘上换了新文件不会
+重新求值。DSH 的安装是"代际（generation）"模型：安装只写一个新代际目录，
+`staged ... on restart` 时才切指针，所以装坏了也不会污染正在跑的会话。
+（我试过用目录安装，它同样是打包拷贝成 `file:source\*.tgz`，不是符号链接，
+因此改工作区文件也不会自动生效。）
+
+DSH 内部确实有热重载（cordis loader 的 watcher → partialReload），但那适用于
+"宿主直接从可写源码目录加载"的开发场景；桌面版 profile 走代际安装，不在 watch 范围。
+
+| 改动 | 生效方式 | 成本 |
+|---|---|---|
+| `index.js` 工具/守卫/路由 | 重新安装 + **重启宿主** | 安装约 3 秒 + 重启十几秒 |
+| `client.js` 面板 | 同上（客户端模块也来自代际目录） | 同上 |
+| 纯逻辑（状态机、守卫判定、A2A 映射） | **不重启**：`node plugins/dsh-roam/test/host-load.mjs` | 约 1 秒 |
+| 面板外观/数据 | **不重启**：Playwright + 迷你 React 桩渲染 `client.js` | 约 3 秒 |
+| 协议面（REST/A2A/注册表） | **不重启**：`npm test` | 约 6 秒 |
+
+也就是说：**逻辑和渲染都不进宿主调，只有"真实宿主集成"这一层才需要重启**——
+确认工具真的注册了、面板真的在输入框下方、守卫真的拦得住。这三件重启一次一起验。
+
+快速自检顺序：
+
+```
+node plugins/dsh-roam/test/host-load.mjs     # 8 工具 + 守卫 + A2A + /roam/tasks
+node plugins/dsh-roam/test/smoke.mjs         # 47 项断言
+node tools/check-panel-live.mjs <端口>        # 真实页面里的面板（需 token，从日志取）
+```
