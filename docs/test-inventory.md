@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/test-inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T03:41:28.285Z
+> 生成时间：2026-12-27T03:47:13.441Z
 
-合计 **277** 项测试，失败 **0** 项；测试文件 21 个；自检脚本 3 个。
+合计 **279** 项测试，失败 **0** 项；测试文件 22 个；自检脚本 3 个。
 
 ## 关键模块覆盖
 
@@ -17,7 +17,7 @@
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
 | A2A 互操作（状态映射/Agent Card/contextId） | 3 | ✅ |
-| 控制面 HTTP（契约 95 项 + 行为 + WS） | 4 | ✅ |
+| 控制面 HTTP（契约 95 项 + 行为 + WS） | 5 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
 | 插件（smoke + 宿主加载） | 3 | ✅ |
@@ -29,6 +29,7 @@
 | `apps/roam-api/test/a2a-http.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/behavior.test.ts` | 18 | 18 | 0 |
 | `apps/roam-api/test/contract.test.ts` | 6 | 6 | 0 |
+| `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
 | `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |

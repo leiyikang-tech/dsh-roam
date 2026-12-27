@@ -10,6 +10,7 @@ import { createA2AServer } from '../../../packages/a2a/src/server.ts';
 import { DocumentTaskPort } from '../../../packages/a2a/src/task-port.ts';
 import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
+import { PeerClient, PeerDispatcher } from '../../../packages/comm/src/transport-mcp.ts';
 import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
 
 const PREFIX = '/api/roam/v1';
@@ -60,6 +61,33 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     const tenantId = headers['x-tenant-id'] ?? 'tenant-default';
     const result = await a2a.handleJsonRpc(req.body ?? {}, { tenantId, headers });
     return reply.code(result.status).send(result.body);
+  });
+
+  // ---- 任务派发（复用 dsh-peer 作运输层，见 ADR-003）----
+  const taskPort = new DocumentTaskPort(bundle.store, bundle.deps.clock);
+
+  app.post('/tasks/:taskId/dispatch', async (req: any, reply) => {
+    const tenantId = String(req.headers?.['x-tenant-id'] ?? 'tenant-default');
+    const body = (req.body ?? {}) as { endpoint?: string; token?: string; goal?: string; workspaceHint?: string };
+    if (!body.endpoint || !body.token) {
+      return reply.code(422).send({ error: { code: 'INVALID_ARGUMENT', message: 'endpoint 与 token 必填', retryable: false } });
+    }
+
+    const task = await taskPort.get(tenantId, String(req.params?.taskId ?? ''));
+    if (!task) {
+      return reply.code(404).send({ error: { code: 'RESOURCE_NOT_FOUND', message: '任务不存在', retryable: false } });
+    }
+
+    try {
+      const client = new PeerClient({ endpoint: body.endpoint, token: body.token, identity: `roam:${tenantId}` });
+      const dispatcher = new PeerDispatcher(client);
+      const result = await dispatcher.dispatch({ taskId: task.taskId, title: task.title, goal: body.goal ?? task.goal, workspaceHint: body.workspaceHint });
+      await taskPort.appendMessage(tenantId, task.taskId, `dispatch_${result.peerTaskId ?? 'unknown'}`, `已派发到对端：${result.peerTaskId ?? '未知'}（${result.status}）`);
+      return reply.code(200).send({ data: { taskId: task.taskId, peerTaskId: result.peerTaskId ?? null, status: result.status } });
+    } catch (error) {
+      const message = String((error as Error)?.message ?? error);
+      return reply.code(502).send({ error: { code: 'UPSTREAM_UNAVAILABLE', message, retryable: true } });
+    }
   });
 
   // ---- 服务注册表（发布/发现的服务端）----
