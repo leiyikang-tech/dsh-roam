@@ -69,3 +69,27 @@ npm run typecheck  0 error
 2. ~~插件 	ools/pre-execute 守卫~~ 已完成（v0.5.0，重启后生效）。
 3. 插件可见面板：Client 插件渲染当前 Roam 任务（需确认槽位数据通道）。
 4. PostgreSQL 集成测试：`docker compose up` 后跑 `db:migrate` + 同一套 173 项测试。
+
+## 协议面与派发（2026-12-27 新增，不属于 95 项冻结契约）
+
+| 端点 | 说明 | 测试文件 |
+|---|---|---|
+| `GET /.well-known/agent-card.json` | A2A Agent Card（协议 1.0、技能、oauth2） | apps/roam-api/test/a2a-http.test.ts |
+| `POST /a2a` | JSON-RPC：SendMessage / GetTask / CancelTask / ListTasks | 同上 |
+| `POST /registry/announce` | 注册表自报（HMAC 签名 + TTL 夹取） | 同上 |
+| `GET /registry/services` | 按能力/关键字查询，过期不可见 | 同上 |
+| `DELETE /registry/services/{id}` | 撤销（幂等） | 同上 |
+| `GET /.well-known/dsh-roam` | 服务发布文档 | apps/roam-api/test/behavior.test.ts |
+| `POST /tasks/{taskId}/dispatch` | 复用 dsh-peer 派发（幂等键 = taskId） | apps/roam-api/test/dispatch.test.ts |
+
+A2A 任务落库在 `a2a-task` 集合，状态转换由 `MACHINES.RootTask` + `apply()` 裁决；
+contextId 走映射表（`packages/a2a/src/context-map.ts`），不透出租户明文。
+
+## 仍未完成（附阻塞原因）
+
+| 项 | 状态 | 阻塞 |
+|---|---|---|
+| 插件 UI 面板（conversation.composer.dock） | 未做 | 需要客户端打包链；宿主已预打包 React，接入方式未验证 |
+| PostgreSQL 集成测试 | 未做 | `docker ps` 报 `npipe //./pipe/dockerDesktopLinuxEngine` 不存在，daemon 未启动；当前只有 fake-pool 单测 |
+| DSH 内 HTTP 面 `/api/roam/v1/*` | 部分 | 请求能到 DSH 网关但被 401 拦（需宿主会话凭证）；`/roam/healthz` 的 404 已在插件 0.5.3 修复，待重启生效 |
+| A2A 流式（SendStreamingMessage） | 未做 | 明确返回 -32004，不假装支持 |
