@@ -1,95 +1,96 @@
-# 实现状态（2026-12-27）
+# 实现状态（2026-12-27，版本 0.1.0）
 
-口径：**「已实现」= 有代码、有测试、按契约返回正确状态码与包络；不代表已联调外部系统。**
+口径分三档，不混用：
 
-## 1. 契约覆盖
+- **已验证**：在真实宿主/真实进程里跑过，有输出或截图。
+- **仅单测**：有代码有测试，但没和外部系统联调过。
+- **未完成**：没有实现，或实现了但按设计不完整。
+
+## 1. 一句话结论
+
+**契约面 95 项已全部实现并通过门禁；插件在真实 DSH 里跑起来了（8 个工具 + 守卫 + 面板 + 热升级）；
+真正卡住的是三类外部联调：真实 DSH 会话绑定（G2 0/5）、PostgreSQL 集成、以及四个"协议未定"的
+安全能力（BPM 验签、设备证明、Vault 租约、策略引擎）。**
+
+## 2. 契约覆盖（`npm run gate` PASS）
 
 | 层次 | 数量 | 状态 |
 |---|---|---|
-| REST 操作 | 85 | **全部注册并实现**（方法/路径/契约标注与 spec 逐条比对） |
-| 内部契约（INTERNAL） | 7 | 端口 + 进程内 Fake 实现；真实绑定等 G2 |
-| SSE 流 | 2 | 已实现（`/sessions/{id}/stream`、`/runtimes/{id}/telemetry/stream`） |
-| WS 流 | 1 | **已实现**（零依赖 RFC 6455：101 握手、terminal.opened、ping/pong、close） |
-| 契约包 | 29 | REST 覆盖 25；其余 4 由内部契约与流承担 |
+| REST 操作 | 85 | 已实现，方法/路径/契约标注与 spec 逐条比对 |
+| 内部契约（INTERNAL） | 7 | 端口 + 进程内 Fake（未接真实 DSH） |
+| SSE 流 | 2 | 已实现（会话流、遥测流） |
+| WS 流 | 1 | 已实现（零依赖 RFC 6455） |
+| 契约包 | 29 | schema 109 个 |
+| 合计 | 95 | error 0 / warn 0 |
 
-## 2. 按契约包的实现深度
+**仅单测**：这 95 项全部由 `apps/roam-api` 在进程内起服务验证过，没有对着真实 PostgreSQL、
+真实 DSH 会话、真实移动端跑过。
 
-### 完整业务规则（状态机 + 守卫 + 幂等 + 越权）
+## 3. 业务深度
 
-| 契约包 | 实现要点 |
+**完整业务规则**（状态机 + 守卫 + 幂等 + 越权，18 个包）：工作区归档/层级/模板、会话增量补拉与输入仲裁、
+移动端审批（版本冲突、摘要绑定、nonce 防重放、审批≠授权）、任务重试与截止时间与副作用三态、
+工具生命周期、移动端分片上传与扫描门禁、凭证 TTL 与撤销、设备风险分级、RBAC、
+BPM 适配器幂等、策略校验/模拟/回滚。
+
+**记录级语义**（持久化 + 校验 + 生命周期字段，约 12 个包）：工具 schema/绑定/用量、工作区克隆与导入导出、
+运行时文件与 PTY 与遥测、通知订阅、插件 UI。
+
+## 4. 插件（DSH 侧，`@local/dsh-roam` 0.1.0）
+
+| 能力 | 状态 | 证据 |
+|---|---|---|
+| 8 个工具（任务增删改查/绑定/当前/A2A 委派/诊断） | **已验证** | 真实宿主里 8 个工具可调用 |
+| 写操作守卫（WAITING 时拦截） | **已验证** | 真实宿主 `guard.tools` 5 项；而拒绝路径有单测 |
+| HTTP 面 `/roam/healthz`、`/api/roam/v1/*` | **已验证** | 真实宿主返回 200 |
+| 会话面板（输入框下方，3 行状态） | **已验证** | 用户肉眼确认；Playwright 截图留档 |
+| 换实现免重启（impl 热升级） | **已验证** | 真实宿主 implVersion 0.1.0 已热切，pid 未变 |
+| 换目录免重启（指针文件） | **已验证** | 真实宿主 moduleUrl 从安装目录切到工作区 |
+| 换引导层/加工具/加路由免重启 | **仅单测** | `hot-boot.mjs` 9 项通过，尚未在真实宿主验证 |
+| 微内核自举（连 44 行也能热换） | **未完成** | 平台有 HMR 但桌面 profile 未启用，见 `restart-gate.md` §6 |
+
+## 5. 协议面（不属于 95 项冻结契约）
+
+| 端点 | 状态 |
 |---|---|
-| `API-WS-ARCHIVE` | ACTIVE→ARCHIVING→ARCHIVED→RESTORING，非法迁移 409 |
-| `API-WS-HIERARCHY` | 子树递归（深度上限 16）、移动时向上追溯成环 → `WORKSPACE_CYCLE_DETECTED` |
-| `API-WS-TEMPLATE` | 模板落库 → apply 生成工作区并记录来源 |
-| `API-SS-001` | 增量补拉、`oldestAvailableSeq` 之外的游标 → `CURSOR_EXPIRED`(410) |
-| `API-SS-003` | 输入仲裁：同 `inputId` 幂等、版本冲突 409、并发忙 429 |
-| `API-MB-003` | 被指派人校验、过期 410、请求版本、操作摘要绑定、nonce 防重放 |
-| `API-MB-004` | 未批准不得授权、摘要不匹配拒（审批≠授权） |
-| `API-TS-RETRY` | 仅 FAILED 可重试；需 `retryAllowlisted` + `sideEffectsReconciled`；写 attempt |
-| `API-TS-DEADLINE` | 时间格式校验、状态 SCHEDULED/CANCELLED |
-| `API-TS-SIDEEFFECT` | INTENT → COMMITTED/NOT_STARTED/UNKNOWN |
-| `API-TH-LIFECYCLE` | DRAFT→PUBLISHED→ACTIVE→…→REVOKED，非法迁移 409 |
-| `API-MOBILE-MEDIA` | 分片累积、完成后进 SCANNING、**未通过扫描不可预览**(422) |
-| `API-SG-CREDENTIAL` | TTL 上限 24h、只存 `credentialRef` 不存秘密、撤销后不可续期(422) |
-| `API-SG-DEVICE` | 高危信号（root/越狱/模拟器/未证明）→ HIGH |
-| `API-RB-ACL` | 授予/列出/更新/撤销，按 `resourceId` 过滤 |
-| `API-BPM-ADAPTER` | 同 `approvalId+verdict` 重复投递幂等 |
-| `API-SG-POLICY-ADMIN` | validate 校验规则形状；simulate 命中 deny 则 DENY；rollback 切版本 |
+| `GET /.well-known/agent-card.json` | 已实现（A2A 1.0、技能、oauth2） |
+| `POST /a2a` SendMessage / GetTask / CancelTask / ListTasks | 已实现并测试 |
+| `SendStreamingMessage` | **未实现**，明确返回 `-32004` |
+| `POST /registry/announce`、`GET /registry/services`、`DELETE /registry/services/{id}` | 已实现（HMAC、TTL 夹取、撤销幂等） |
+| `POST /tasks/{taskId}/dispatch` | 已实现（复用 dsh-peer，幂等键 = taskId） |
+| `GET /.well-known/dsh-roam` | 已实现 |
 
-### 记录级语义（持久化 + 校验 + 生命周期字段）
-
-`API-TH-SCHEMA`、`API-TH-BINDING`、`API-TH-USAGE`、`API-WS-CLONE`、`API-WS-IMPORT-EXPORT`
-（job 以 QUEUED 落库）、`API-RM-FS`（分片累积、完成态）、`API-RM-PTY`（开/关、离线主机拒绝）、
-`API-RM-TELEMETRY`、`API-NT-SUBSCRIPTION`、`API-PL-UI`。
-
-## 3. 明确未完成
-
-| 项 | 阻塞原因 | 替代方案 |
-|---|---|---|
-| ~~WS 终端流~~ | 已完成（零依赖实现，5 项测试） | — |
-| BPM 回调签名/重放窗口 | Q-06 协议未定 | 当前只做幂等，不验签——**生产禁用** |
-| ADAS 设备证明 | Q-05 协议未定 | 风险等级基于客户端上报信号 |
-| Vault 租约 | Q-07 协议未定 | 只存 `vault://` 引用，不换取真实凭证 |
-| 策略在线判定 | Q-09 规则语言未定 | simulate 是示例求值器，非生产引擎 |
-| 真实 DSH Session 调用 | G2 未核验（0/5） | 内部端口 + Fake |
-| PostgreSQL 集成测试 | 本机 Docker 未运行 | 已用假连接池验证 SQL 形状（6 项） |
-
-## 4. 质量基线
-
-```
-npm test       173 项通过（契约 6 / 行为 16 / 文档存储 6 / 内核 24 / 状态机 79 /
-                          门禁 13 / 核验 7 / DDL 20 / 插件冒烟 41）
-npm run gate   PASS（spec 1.1.0）REST 85 / 内部 7 / SSE 2 / WS 1 = 95，29 契约包，error 0 warn 0
-npm run typecheck  0 error
-```
-
-## 5. 下一步
-
-1. ~~WS 终端流~~ 已完成（pps/roam-api/src/ws.ts）。
-2. ~~插件 	ools/pre-execute 守卫~~ 已完成（v0.5.0，重启后生效）。
-3. 插件可见面板：Client 插件渲染当前 Roam 任务（需确认槽位数据通道）。
-4. PostgreSQL 集成测试：`docker compose up` 后跑 `db:migrate` + 同一套 173 项测试。
-
-## 协议面与派发（2026-12-27 新增，不属于 95 项冻结契约）
-
-| 端点 | 说明 | 测试文件 |
-|---|---|---|
-| `GET /.well-known/agent-card.json` | A2A Agent Card（协议 1.0、技能、oauth2） | apps/roam-api/test/a2a-http.test.ts |
-| `POST /a2a` | JSON-RPC：SendMessage / GetTask / CancelTask / ListTasks | 同上 |
-| `POST /registry/announce` | 注册表自报（HMAC 签名 + TTL 夹取） | 同上 |
-| `GET /registry/services` | 按能力/关键字查询，过期不可见 | 同上 |
-| `DELETE /registry/services/{id}` | 撤销（幂等） | 同上 |
-| `GET /.well-known/dsh-roam` | 服务发布文档 | apps/roam-api/test/behavior.test.ts |
-| `POST /tasks/{taskId}/dispatch` | 复用 dsh-peer 派发（幂等键 = taskId） | apps/roam-api/test/dispatch.test.ts |
-
-A2A 任务落库在 `a2a-task` 集合，状态转换由 `MACHINES.RootTask` + `apply()` 裁决；
-contextId 走映射表（`packages/a2a/src/context-map.ts`），不透出租户明文。
-
-## 仍未完成（附阻塞原因）
+## 6. 明确未完成（附真实阻塞）
 
 | 项 | 状态 | 阻塞 |
 |---|---|---|
-| 插件 UI 面板（conversation.composer.dock） | 未做 | 需要客户端打包链；宿主已预打包 React，接入方式未验证 |
-| PostgreSQL 集成测试 | 未做 | `docker ps` 报 `npipe //./pipe/dockerDesktopLinuxEngine` 不存在，daemon 未启动；当前只有 fake-pool 单测 |
-| DSH 内 HTTP 面 `/api/roam/v1/*` | 部分 | 请求能到 DSH 网关但被 401 拦（需宿主会话凭证）；`/roam/healthz` 的 404 已在插件 0.5.3 修复，待重启生效 |
-| A2A 流式（SendStreamingMessage） | 未做 | 明确返回 -32004，不假装支持 |
+| 真实 DSH 会话绑定（G2 五个 seam） | **0/5 未核验** | 需要按核验表逐项跑真实会话；当前用内部端口 + Fake |
+| PostgreSQL 集成测试 | 未做 | 本机 Docker daemon 未启动；本地 PG 端口有服务但凭据未知 |
+| A2A 流式 | 未做 | 协议与传输未打通，明确返回 -32004 |
+| BPM 回调验签/重放窗口 | 未做 | Q-06 协议未定，当前只做幂等，**生产禁用** |
+| 设备证明（ADAS） | 未做 | Q-05 未定，风险等级靠客户端上报信号 |
+| Vault 租约 | 未做 | Q-07 未定，只存 `vault://` 引用 |
+| 策略在线判定引擎 | 未做 | Q-09 规则语言未定，simulate 是示例求值器 |
+| 面板交互（点击切换绑定/查看详情） | 未做 | 当前只读展示 |
+| npm 发布 | 未做 | token 与 scope 未定 |
+| 远端推送 | 暂停 | 用户要求，`origin` 落后本地多个提交 |
+
+## 7. 质量基线（当前实测）
+
+```
+npm test                 292 项通过（连跑三次稳定）
+npm run test:inventory   287 项 TAP + 12 个关键模块 + 4 个脚本（版本/免重启/热升级/引导层）
+npm run gate             PASS（spec 1.1.0）REST 85 / 内部 7 / SSE 2 / WS 1 = 95，29 包，schema 109
+npm run typecheck        0 error
+npm run version:check    0.1.0（0.x 阶段，各包一致）
+npm run no-restart       注册面 8 工具 / 1 钩子 / 3 路由未漂移
+```
+
+## 8. 下一步建议（按价值排序）
+
+1. **G2 真实会话核验**：把 5 个 seam 从"Fake"打到"真实"，这是整套设计的前提假设；
+   核验不过则内部契约的 Fake 都要重做。
+2. **PostgreSQL 集成**：起 Docker 后跑 `db:migrate` + 同一套测试，验证 SQL 与事务边界。
+3. **面板交互**：从只读升级为可操作（切换绑定、查看详情），这是用户每天看到的那块。
+4. A2A 流式（补齐协议面最后一块）。
+5. 四个"协议未定"项等标准，不先做。
