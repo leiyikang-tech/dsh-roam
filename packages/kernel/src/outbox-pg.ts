@@ -20,6 +20,16 @@ import type { PgLike } from './idempotency-pg.ts';
 
 export type { PgLike };
 
+export interface ClaimOptions {
+  limit?: number;
+  /** 租约持有者标识（副本 id），便于排查"谁把事件捞走了" */
+  owner?: string;
+  /** 租约时长；到期未标记发布即允许他人接手 */
+  leaseMs?: number;
+  /** 只捞某个租户的事件（不传则全局，多租户 dispatcher 用） */
+  tenantId?: string;
+}
+
 export class PgOutbox implements OutboxStore {
   private readonly pool: PgLike;
   private readonly clock: Clock;
@@ -68,34 +78,57 @@ export class PgOutbox implements OutboxStore {
   /**
    * 抢占一批待投递事件（多副本安全）。
    *
-   * 用 `FOR UPDATE SKIP LOCKED` 把"取任务"变成原子操作：两个副本同时 drain 时，
-   * 各自拿到不同的事件，而不是拿到同一批各发一遍。
-   * 只有在事务里才成立（SKIP LOCKED 需要行锁），所以这里显式在事务内调用。
+   * 两道防线，缺一不可：
+   *   1. `FOR UPDATE SKIP LOCKED`：防**同时**抢同一行；
+   *   2. 租约（lease_owner + lease_expires_at）：防**前后脚**抢同一行——
+   *      没有租约时，前一个消费者刚提交、后一个再来一次，会把同一批重发一遍。
+   *      租约到期说明消费者挂了，允许别人接手（至少一次投递的代价）。
    */
-  async claim(limit = 50): Promise<EventEnvelope[]> {
+  async claim(options: ClaimOptions = {}): Promise<EventEnvelope[]> {
     if (!inTransaction()) {
       throw new Error('claim() 必须在事务内调用（FOR UPDATE SKIP LOCKED 依赖行锁）');
     }
+    const limit = options.limit ?? 50;
+    const owner = options.owner ?? 'dispatcher';
+    const leaseMs = options.leaseMs ?? 30_000;
+    const tenantId = options.tenantId ?? null;
+
     const { rows } = await currentPg(this.pool).query(
       `UPDATE outbox_event
-          SET attempts = attempts + 1
+          SET attempts = attempts + 1,
+              lease_owner = $2,
+              lease_expires_at = now() + ($3::bigint || ' milliseconds')::interval
         WHERE event_id IN (
           SELECT event_id FROM outbox_event
            WHERE published_at IS NULL
+             AND (lease_expires_at IS NULL OR lease_expires_at <= now())
+             AND ($4::text IS NULL OR tenant_id = $4::text)
            ORDER BY occurred_at ASC
            LIMIT $1
            FOR UPDATE SKIP LOCKED
         )
         RETURNING *`,
-      [limit],
+      [limit, owner, leaseMs, tenantId],
     );
     return rows.map((row) => this.toEnvelope(row));
   }
 
   async markPublished(eventId: string): Promise<void> {
     await currentPg(this.pool).query(
-      `UPDATE outbox_event SET published_at = $2::timestamptz WHERE event_id = $1 AND published_at IS NULL`,
+      `UPDATE outbox_event
+          SET published_at = $2::timestamptz, lease_owner = NULL, lease_expires_at = NULL
+        WHERE event_id = $1 AND published_at IS NULL`,
       [eventId, this.clock.now().toISOString()],
+    );
+  }
+
+  /** 主动放弃租约（处理失败但还想立刻重试时用，不必等租约过期） */
+  async release(eventIds: string[]): Promise<void> {
+    if (eventIds.length === 0) return;
+    await currentPg(this.pool).query(
+      `UPDATE outbox_event SET lease_owner = NULL, lease_expires_at = NULL
+        WHERE event_id = ANY($1::text[]) AND published_at IS NULL`,
+      [eventIds],
     );
   }
 

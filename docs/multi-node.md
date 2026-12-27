@@ -85,8 +85,8 @@ node apps/roam-api/src/index.ts
 
 ## 5. 还剩什么（如实列出）
 
-1. **投递侧多副本抢占还没接**：`PgOutbox.claim()` 已经用 `FOR UPDATE SKIP LOCKED` 实现了，
-   但还没有常驻 dispatcher 在跑（现在只有请求链路写事件，没有进程去发）。
+1. **投递侧还没起进程**：`PgOutbox.claim()` 已带租约（`SKIP LOCKED` + `lease_owner/lease_expires_at`，迁移 0005），
+   但还没有常驻 dispatcher 去调它——现在只是"写事件"，没有"发事件"。
 2. **两台物理真机**：上面验的是"两个进程、一个库"。真机还要多验两条**网络与客户端**相关的：
    面板在另一台机器上 5 秒内刷新、断网后 SSE 从 `Last-Event-Seq` 续传。这两条需要两台机器同时在线，我这边只能给出步骤，给不出结论。
 3. **跨节点 SSE 语义**：会话流读取的是共享库里的投影，理论上可跨节点续传，但没有用两个进程实测过断线重连。
@@ -100,9 +100,22 @@ node apps/roam-api/src/index.ts
 | 1 | 事务没生效，连接状态出现 `idle in transaction` | 在**连接池**上执行 `BEGIN`：池会给每条语句换连接，锁和写入分属两个事务 | `PgUnitOfWork` 借一条连接 + ALS 上下文，四个 PG 实现统一走 `currentPg()` |
 | 2 | 接口返回 200，但库里没有数据（**最危险的一类**） | 事务内事件写入违反唯一约束 → 错误被吞 → 事务已 aborted → `COMMIT` 实际是 `ROLLBACK` | 事务内事件失败必须上抛（`if (this.deps.unitOfWork) throw error`） |
 | 3 | 第二个租户写同 id 同版本事件失败 | `UNIQUE (aggregate_id, aggregate_version)` 少了租户维度，聚合 id 只在租户内唯一 | 迁移 `0004_outbox_tenant_scope.sql` 改成 `UNIQUE (tenant_id, aggregate_id, aggregate_version)` |
+| 4 | 两个消费者先后抢到同一批事件 | 只有 `SKIP LOCKED`，它只防"同时"，不防"前后脚" | 迁移 `0005_outbox_lease.sql` 加租约（`lease_owner`/`lease_expires_at`），到期才允许接手 |
 
 第 2 条的教训值得单独记：**在事务里 catch 异常等于把事务变成只读**。
-现在有测试守着——`事务内事件写失败：整体回滚，业务数据与幂等记录都不留`。
+第 4 条说明 `SKIP LOCKED` 常被当成"多副本去重"的银弹，它其实只保证同一瞬间的互斥。
+
+这些都有测试守着（`db/test/transactions.test.ts` 8 项 + `db/test/integration.test.ts` 11 项）：
+
+| 测试 | 防的是什么 |
+|---|---|
+| 同一事务里所有语句走同一条连接（比 `pg_backend_pid()`） | 事务静默失效 |
+| 回滚后什么都不留 / 嵌套复用外层事务 | 内层提前提交导致回滚不彻底 |
+| 一批请求跑完后没有 `idle in transaction` | 连接与锁泄漏（单测永远发现不了） |
+| 两个消费者拿互不重叠的事件 + 租约期内不重复领取 | 事件重复投递 |
+| 租约过期后可被接手 | 消费者崩溃导致事件永久卡住 |
+| 同 Session 并发提交 arbSeq 为 1..5 不重不漏 | 乱序 / 串行化失效 |
+| 同一幂等 key 并发只有一个 proceed | 重复执行副作用 |
 
 ## 6. 两台真机怎么验（手动）
 

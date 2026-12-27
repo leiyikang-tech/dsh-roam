@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T14:18:51.608Z
+> 生成时间：2026-12-27T14:43:37.442Z
 
-合计 **378** 项测试，失败 **0** 项；测试文件 36 个；自检脚本 17 个。
+合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 18 个。
 
 ## 关键模块覆盖
 
@@ -13,14 +13,14 @@
 | 状态机（12 个对象） | 1 | ✅ |
 | 领域处理器（85 个 REST） | 1 | ✅ |
 | API 运行时（鉴权/幂等/包络） | 1 | ✅ |
-| 存储（内存 + PG 文档存储） | 3 | ✅ |
+| 存储（内存 + PG 文档存储） | 4 | ✅ |
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
 | A2A 互操作（状态映射/Agent Card/contextId） | 5 | ✅ |
 | 控制面 HTTP（契约 95 项 + 行为 + WS） | 15 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 17 | ✅ |
+| 插件（smoke + 宿主加载） | 18 | ✅ |
 
 ## 逐文件明细
 
@@ -45,6 +45,7 @@
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |
 | `db/test/integration.test.ts` | 11 | 11 | 0 |
 | `db/test/migrations.test.ts` | 20 | 20 | 0 |
+| `db/test/transactions.test.ts` | 8 | 8 | 0 |
 | `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/client.test.ts` | 8 | 8 | 0 |
 | `packages/a2a/test/context-map.test.ts` | 9 | 9 | 0 |
@@ -74,6 +75,7 @@
 | `plugins/dsh-roam/test/panel.test.mjs` | 会话面板渲染与交互（无浏览器） | ✅ |
 | `tools/version-gate.mjs` | 版本门禁（0.x 阶段、各包一致） | ✅ |
 | `db/test/integration.test.ts` | PostgreSQL 集成（无库显式跳过） | ✅ |
+| `db/test/transactions.test.ts` | 事务与并发护栏（连接复用/回滚/租约/并发仲裁） | ✅ |
 | `apps/roam-api/test/multi-node.test.ts` | 多机协同（两节点共用一个库） | ✅ |
 | `apps/roam-api/test/reachability.test.ts` | 85 项操作全量可达（无 500） | ✅ |
 | `apps/roam-api/test/lifecycle.test.ts` | 生命周期链（副作用/策略/订阅/用量） | ✅ |

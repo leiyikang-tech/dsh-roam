@@ -88,6 +88,7 @@ const scripts = [
   { file: 'plugins/dsh-roam/test/panel.test.mjs', label: '会话面板渲染与交互（无浏览器）' },
   { file: 'tools/version-gate.mjs', label: '版本门禁（0.x 阶段、各包一致）' },
   { file: 'db/test/integration.test.ts', label: 'PostgreSQL 集成（无库显式跳过）', args: ['--test'] },
+  { file: 'db/test/transactions.test.ts', label: '事务与并发护栏（连接复用/回滚/租约/并发仲裁）', args: ['--test'] },
   { file: 'apps/roam-api/test/multi-node.test.ts', label: '多机协同（两节点共用一个库）', args: ['--test'] },
   { file: 'apps/roam-api/test/reachability.test.ts', label: '85 项操作全量可达（无 500）' },
   { file: 'apps/roam-api/test/lifecycle.test.ts', label: '生命周期链（副作用/策略/订阅/用量）' },

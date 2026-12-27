@@ -80,8 +80,8 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 ## 7. 质量基线（当前实测）
 
 ```
-npm test                 388 项（388 通过 / 0 跳过，配了本地 PostgreSQL）
-npm run test:inventory   378 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB/可达性/生命周期/多机/事务）
+npm test                 396 项（396 通过 / 0 跳过，配了本地 PostgreSQL）
+npm run test:inventory   386 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB/可达性/生命周期/多机/事务与并发）
 npm run gate             PASS（spec 1.1.0）REST 85 / 内部 7 / SSE 2 / WS 1 = 95，29 包，schema 109
 npm run typecheck        0 error
 npm run version:check    0.1.0（0.x 阶段，各包一致）
@@ -92,9 +92,9 @@ npm run no-restart       注册面 8 工具 / 1 钩子 / 3 路由未漂移
 
 | 指标 | 数值 |
 |---|---|
-| 语句 | 91.55% |
-| 分支 | 76.70% |
-| 函数 | 85.36% |
+| 语句 | 91.85% |
+| 分支 | 76.63% |
+| 函数 | 85.64% |
 
 domain 层受"必须先有父资源"影响，仍有部分分支没走到（任务类接口只能由 A2A 建任务后进入）。
 补测试时顺带发现并修掉三个真 bug：`getHandler` 返回裸对象导致 7 个 GET 接口 `data: null`；
