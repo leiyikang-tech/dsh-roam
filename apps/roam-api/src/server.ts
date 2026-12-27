@@ -47,7 +47,7 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   const a2a = createA2AServer({
     port: new DocumentTaskPort(bundle.store, bundle.deps.clock),
     mapper: new ContextMapper({ clock: () => bundle.deps.clock.now() }),
-    version: process.env.ROAM_VERSION ?? '0.5.3',
+    version: process.env.ROAM_VERSION ?? '0.1.0',
   });
   const origin = () => process.env.ROAM_PUBLIC_BASE_URL ?? 'http://127.0.0.1:7788';
 
@@ -59,6 +59,31 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
       headers[k] = Array.isArray(v) ? String(v[0]) : v === undefined ? undefined : String(v);
     }
     const tenantId = headers['x-tenant-id'] ?? 'tenant-default';
+    const body = (req.body ?? {}) as { method?: string };
+
+    // SendStreamingMessage 走 SSE：一条事件一个 JSON-RPC 响应，最后一条 final=true
+    if (body.method === 'SendStreamingMessage') {
+      reply.raw.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+      });
+      await a2a.handleStreaming(
+        body,
+        { tenantId, headers },
+        (event) => {
+          reply.raw.write(`event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`);
+        },
+        {
+          timeoutMs: Number(process.env.ROAM_A2A_STREAM_TIMEOUT_MS ?? 30_000),
+          intervalMs: Number(process.env.ROAM_A2A_STREAM_INTERVAL_MS ?? 200),
+        },
+      );
+      reply.raw.end();
+      return reply;
+    }
+
     const result = await a2a.handleJsonRpc(req.body ?? {}, { tenantId, headers });
     return reply.code(result.status).send(result.body);
   });

@@ -60,7 +60,7 @@ Roam ──A2A(SendMessage)──▶ 外部 Agent（把子任务派出去）
 |---|---|
 | `GET /.well-known/agent-card.json` | Agent Card：协议版本、能力、技能（由契约生成）、鉴权方案、治理扩展 |
 | `POST /a2a`（JSON-RPC） | `SendMessage` / `GetTask` / `CancelTask` / `ListTasks`（**已实现**，`packages/a2a/src/server.ts`） |
-| `POST /a2a/stream`（SSE） | `SendStreamingMessage` 的流式绑定 |
+| `POST /a2a` + `SendStreamingMessage`（SSE） | 流式绑定，与普通方法共用同一入口（按 method 分流） |
 
 **客户端**（把任务派给外部 Agent）：复用 `packages/comm` 的 Transport 适配器，新增 `a2a` 一种，
 `Guard` 照旧裁决隔离等级 —— 外部 Agent 一律 `L3`。
@@ -100,7 +100,7 @@ URI 为 `https://dsh-roam.dev/a2a/extensions/governance/v1`；不声明也不影
 | `POST /a2a` `GetTask` | 返回映射后的状态；跨租户/不存在统一 -32001 | 同上 |
 | `POST /a2a` `CancelTask` | QUEUED→CANCELED；终态再取消 -32002 | 同上 |
 | `POST /a2a` `ListTasks` | 按租户隔离，支持 contextId 过滤（别人的 contextId → -32602） | 同上 |
-| `POST /a2a` `SendStreamingMessage` | -32004 明确不支持，而不是假装流式 | 同上 |
+| `POST /a2a` `SendStreamingMessage` | **已支持**：`text/event-stream`，每条事件一个 JSON-RPC 响应；终态 `final=true`，超时 `final=false, reason=timeout` | `packages/a2a/test/streaming.test.ts`、`apps/roam-api/test/a2a-stream.test.ts` |
 
 任务落库在 `a2a-task` 集合，状态转换由 `MACHINES.RootTask` + `apply()` 裁决，非法转换不写库。
 
@@ -172,3 +172,14 @@ CREATE TABLE roam_a2a_context (
 
 插件侧：`roam_a2a_delegate` 工具让 DSH 会话直接把活派给外部 A2A Agent，
 返回 `peerTaskId` 与状态；同一条链路在宿主加载测试里用假对端跑通。
+
+### 流式语义（SendStreamingMessage）
+
+- 入口：`POST /a2a`，`method: "SendStreamingMessage"`，响应 `Content-Type: text/event-stream`
+- 每条事件：`event: task` + `data: {jsonrpc,id,result:{task,final}}`
+- 先推当前快照（`final=false`），之后每次状态变化推一条
+- 到终态（COMPLETED / FAILED / CANCELED / REJECTED）推 `final=true` 并结束
+- 超时（默认 30s，`ROAM_A2A_STREAM_TIMEOUT_MS` 可调）推 `final=false, reason:"timeout"` 并结束，
+  **不把超时伪装成完成**；订阅方继续 `GetTask` 轮询即可
+- 任务不存在：推 `event: error` + `-32001`，不静默断开
+- 非流式入口收到 `SendStreamingMessage`：返回 `-32004` 并提示走 SSE 通道

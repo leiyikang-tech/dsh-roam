@@ -55,7 +55,7 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 |---|---|
 | `GET /.well-known/agent-card.json` | 已实现（A2A 1.0、技能、oauth2） |
 | `POST /a2a` SendMessage / GetTask / CancelTask / ListTasks | 已实现并测试 |
-| `SendStreamingMessage` | **未实现**，明确返回 `-32004` |
+| `SendStreamingMessage` | **已实现（SSE）**：快照 → 状态变化 → 终态 `final=true`；超时标 `reason=timeout` |
 | `POST /registry/announce`、`GET /registry/services`、`DELETE /registry/services/{id}` | 已实现（HMAC、TTL 夹取、撤销幂等） |
 | `POST /tasks/{taskId}/dispatch` | 已实现（复用 dsh-peer，幂等键 = taskId） |
 | `GET /.well-known/dsh-roam` | 已实现 |
@@ -65,8 +65,8 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 | 项 | 状态 | 阻塞 |
 |---|---|---|
 | 真实 DSH 会话绑定（G2 五个 seam） | **0/5 未核验** | 需要按核验表逐项跑真实会话；当前用内部端口 + Fake |
-| PostgreSQL 集成测试 | 未做 | 本机 Docker daemon 未启动；本地 PG 端口有服务但凭据未知 |
-| A2A 流式 | 未做 | 协议与传输未打通，明确返回 -32004 |
+| PostgreSQL 集成测试 | **已就绪，待数据库** | `npm run test:db`：未配 `DATABASE_URL` 则显式跳过，配了但连不上则失败；本机 Docker daemon 未启动 |
+| ~~A2A 流式~~ | **已完成** | SSE 绑定落地：5 项单测 + 2 项 HTTP 级测试 |
 | BPM 回调验签/重放窗口 | 未做 | Q-06 协议未定，当前只做幂等，**生产禁用** |
 | 设备证明（ADAS） | 未做 | Q-05 未定，风险等级靠客户端上报信号 |
 | Vault 租约 | 未做 | Q-07 未定，只存 `vault://` 引用 |
