@@ -82,7 +82,7 @@ const ctx = {
 check('bundle 导出 apply()', typeof mod.apply === 'function');
 mod.apply(ctx);
 
-check('注册了 7 个工具', tools.length === 7, `实际 ${tools.length}: ${tools.map((t) => t.name).join(',')}`);
+check('注册了 8 个工具', tools.length === 8, `实际 ${tools.length}: ${tools.map((t) => t.name).join(',')}`);
 for (const name of [
   'roam_task_create',
   'roam_task_list',
@@ -90,6 +90,7 @@ for (const name of [
   'roam_task_update',
   'roam_task_bind',
   'roam_task_current',
+  'roam_a2a_delegate',
   'roam_diagnostics',
 ]) {
   check(`工具 ${name}`, tools.some((tool) => (tool.name ?? tool?.definition?.name) === name));
@@ -122,6 +123,43 @@ if (typeof guard === 'function') {
   await writeFile(path, JSON.stringify(current, null, 2), 'utf8');
   const afterResume = await guard(exec('write'), next);
   check('RUNNING 后 write 放行', afterResume?.kind !== 'deny' && nextCalled === 2);
+}
+
+// A2A 委派：起一个假对端，验证请求与返回
+{
+  const { createServer } = await import('node:http');
+  const calls = [];
+  const peer = createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      const payload = JSON.parse(body || '{}');
+      calls.push({ method: payload.method, params: payload.params, headers: req.headers });
+      if (payload.method === 'SendMessage') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, result: { id: 'peer_task_9', status: { state: 'TASK_STATE_SUBMITTED' } } }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, error: { code: -32601, message: 'nope' } }));
+    });
+  });
+  await new Promise((done) => peer.listen(0, '127.0.0.1', done));
+  const port = peer.address().port;
+  const delegate = tools.find((t) => t.name === 'roam_a2a_delegate');
+
+  const ok = await delegate.execute({ endpoint: `http://127.0.0.1:${port}/a2a`, text: '帮我把构建跑一遍' }, {});
+  check('roam_a2a_delegate 能派发并拿到对端任务号', ok?.peerTaskId === 'peer_task_9' && ok?.state === 'TASK_STATE_SUBMITTED', JSON.stringify(ok));
+  check('派发请求带 a2a-version 与 SendMessage', calls[0]?.method === 'SendMessage' && calls[0]?.headers['a2a-version'] === '1.0');
+  check('委派文本进 parts', calls[0]?.params?.message?.parts?.[0]?.text === '帮我把构建跑一遍');
+
+  const bad = await delegate.execute({ endpoint: 'http://127.0.0.1:1/a2a', text: 'x', timeoutSeconds: 2 }, {});
+  check('对端不可达返回 upstream_unavailable', bad?.error?.code === 'upstream_unavailable', JSON.stringify(bad));
+
+  const missing = await delegate.execute({ endpoint: '', text: '' }, {});
+  check('缺参数返回 invalid_input', missing?.error?.code === 'invalid_input');
+
+  await new Promise((done) => peer.close(done));
 }
 
 // 诊断文件应记录 guard 状态

@@ -156,3 +156,19 @@ CREATE TABLE roam_a2a_context (
   UNIQUE (tenant_id, scope, scope_id)
 );
 ```
+
+## 10. 客户端与插件工具（2026-12-27 补）
+
+`packages/a2a/src/client.ts`：`A2AClient`（fetch-only）
+
+| 方法 | 说明 |
+|---|---|
+| `agentCard()` | 读对端 `/.well-known/agent-card.json` |
+| `sendMessage({text, taskId?, contextId?, messageId?})` | 不带 taskId 即新建，带则追加 |
+| `getTask(id)` / `cancelTask(id)` / `listTasks()` | 查询与取消 |
+
+错误统一 `A2AError`（带 JSON-RPC code）：-32001 任务不存在、-32002 终态不可取消、
+-32000 网络/非 JSON；`isTerminal()` 用于轮询退出。
+
+插件侧：`roam_a2a_delegate` 工具让 DSH 会话直接把活派给外部 A2A Agent，
+返回 `peerTaskId` 与状态；同一条链路在宿主加载测试里用假对端跑通。

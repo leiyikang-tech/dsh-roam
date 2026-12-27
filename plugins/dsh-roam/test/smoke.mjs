@@ -49,10 +49,11 @@ const check = (label, fn) => {
 };
 
 console.log('注册与元数据');
-check('注册七个工具且 inject 声明 tools', () => {
+check('注册八个工具且 inject 声明 tools', () => {
   assert.deepEqual(
     [...registered.keys()].sort(),
     [
+      'roam_a2a_delegate',
       'roam_diagnostics',
       'roam_task_bind',
       'roam_task_create',

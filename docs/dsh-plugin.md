@@ -102,3 +102,19 @@ JS 变更需要**重启 DSH** 才换新模块代；只改图标/文案可以只�
 1. 把账本换成 PostgreSQL 仓储（`db/migrations/0001_core.sql` 的 `root_task` 已就位），同一接口两种实现。
 2. 接 `tools/pre-execute`：把"高风险操作"与任务状态绑定（等待审批的任务不允许执行副作用工具）——Roam 最核心的价值点。
 3. 在拿到 Client 槽位契约后，加一个只读任务面板（列表 + 状态点 + 当前绑定），不做写操作。
+
+## 工具清单（0.6.0 起 8 个）
+
+| 工具 | 作用 |
+|---|---|
+| `roam_task_create` | 建任务（幂等键可选） |
+| `roam_task_list` | 列任务（按状态过滤） |
+| `roam_task_view` | 看单个任务 |
+| `roam_task_update` | 状态机推进（start/wait/resume/pause/complete/fail/retry/cancel） |
+| `roam_task_bind` | 把当前会话绑到任务 |
+| `roam_task_current` | 读当前绑定（重启/压缩后恢复上下文） |
+| `roam_a2a_delegate` | **新增**：用 A2A SendMessage 把活派给外部 Agent |
+| `roam_diagnostics` | 自证：HTTP 面、守卫状态、bundle 信息、账本统计 |
+
+`roam_a2a_delegate` 只发一次请求、不轮询（节奏交给调用方）；对端不可达返回
+`upstream_unavailable`，缺参返回 `invalid_input`。

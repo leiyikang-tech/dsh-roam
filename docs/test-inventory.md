@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/test-inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-27T03:47:13.441Z
+> 生成时间：2026-12-27T06:16:05.531Z
 
-合计 **279** 项测试，失败 **0** 项；测试文件 22 个；自检脚本 3 个。
+合计 **287** 项测试，失败 **0** 项；测试文件 23 个；自检脚本 3 个。
 
 ## 关键模块覆盖
 
@@ -16,7 +16,7 @@
 | 存储（内存 + PG 文档存储） | 2 | ✅ |
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
-| A2A 互操作（状态映射/Agent Card/contextId） | 3 | ✅ |
+| A2A 互操作（状态映射/Agent Card/contextId） | 4 | ✅ |
 | 控制面 HTTP（契约 95 项 + 行为 + WS） | 5 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
@@ -35,6 +35,7 @@
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |
 | `db/test/migrations.test.ts` | 20 | 20 | 0 |
 | `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
+| `packages/a2a/test/client.test.ts` | 8 | 8 | 0 |
 | `packages/a2a/test/context-map.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/server.test.ts` | 10 | 10 | 0 |
 | `packages/api-runtime/test/runtime.test.ts` | 10 | 10 | 0 |

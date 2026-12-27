@@ -636,11 +636,98 @@ const TOOL_NAMES = [
   'roam_task_update',
   'roam_task_bind',
   'roam_task_current',
+  'roam_a2a_delegate',
   'roam_diagnostics',
 ];
 
 /** 守卫安装结果，供 roam_diagnostics 回答"守卫生效了没有" */
 let lastGuard = { status: 'not-attempted' };
+
+/** A2A 委派参数 */
+const A2A_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    endpoint: { type: 'string', description: '对端 A2A 端点，形如 https://peer.example.com/a2a' },
+    text: { type: 'string', description: '交给对端做的事（自然语言）' },
+    token: { type: 'string', description: 'Bearer 凭证（对端要求鉴权时）' },
+    taskId: { type: 'string', description: '追加到已存在的对端任务' },
+    timeoutSeconds: { type: 'integer', minimum: 1, maximum: 120 },
+  },
+  required: ['endpoint', 'text'],
+};
+
+const A2A_OUTPUT = {
+  oneOf: [
+    {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        peerTaskId: { type: 'string' },
+        state: { type: 'string' },
+        endpoint: { type: 'string' },
+      },
+      required: ['peerTaskId', 'state', 'endpoint'],
+    },
+    errorSchema(['invalid_input', 'upstream_unavailable', 'internal_error']),
+  ],
+};
+
+/**
+ * 把任务委派给外部 A2A Agent：JSON-RPC SendMessage。
+ * 只发一次请求，不轮询（轮询由调用方用 A2A GetTask 决定节奏）。
+ */
+async function delegateToA2A(args) {
+  const endpoint = String(args?.endpoint ?? '').trim();
+  const text = String(args?.text ?? '').trim();
+  if (!endpoint || !text) {
+    return { error: { code: 'invalid_input', message: 'endpoint 与 text 必填' } };
+  }
+
+  const timeoutSeconds = Math.min(Math.max(Number(args?.timeoutSeconds ?? 30), 1), 120);
+  const message = {
+    messageId: `msg_${Date.now().toString(36)}${Math.random().toString(16).slice(2, 8)}`,
+    role: 'user',
+    parts: [{ text }],
+    ...(args?.taskId ? { taskId: String(args.taskId) } : {}),
+  };
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'a2a-version': '1.0',
+        ...(args?.token ? { authorization: `Bearer ${args.token}` } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'roam-a2a-1', method: 'SendMessage', params: { message } }),
+      signal: AbortSignal.timeout(timeoutSeconds * 1000),
+    });
+
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      return { error: { code: 'upstream_unavailable', message: `对端返回非 JSON：HTTP ${response.status}` } };
+    }
+    if (payload?.error) {
+      return {
+        error: {
+          code: 'upstream_unavailable',
+          message: `对端错误 ${payload.error.code}: ${payload.error.message}`,
+        },
+      };
+    }
+    const task = payload?.result ?? {};
+    return {
+      peerTaskId: String(task.id ?? ''),
+      state: String(task.status?.state ?? 'unknown'),
+      endpoint,
+    };
+  } catch (error) {
+    return { error: { code: 'upstream_unavailable', message: String(error?.message ?? error) } };
+  }
+}
 
 /**
  * tools/pre-execute 权限门（契约见 DSH 扩展手册"permission-gate"）：
@@ -774,6 +861,19 @@ export function apply(ctx) {
       run: currentTask,
       isConcurrencySafe: () => true,
       presentCall: () => present('Current Roam task', 'read'),
+    }),
+  );
+
+  ctx.tools.register(
+    tool({
+      name: 'roam_a2a_delegate',
+      description:
+        'Delegate a piece of work to an external agent that speaks the A2A protocol (JSON-RPC SendMessage). Use it when another team or vendor runs an agent that should do the work on its own side; the returned peerTaskId can be polled with the A2A GetTask method. This is a network call to a caller-supplied endpoint, so only point it at an agent you trust.',
+      parameters: A2A_PARAMETERS,
+      output: { schema: A2A_OUTPUT, render },
+      run: delegateToA2A,
+      isConcurrencySafe: () => true,
+      presentCall: (args) => present('Delegate via A2A', 'other', args.endpoint),
     }),
   );
 
