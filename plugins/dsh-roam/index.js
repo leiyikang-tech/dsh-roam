@@ -1,35 +1,38 @@
 /**
- * DSH Roam 插件入口：稳定的引导层，负责把实现（impl/v*.js）挂上并在不重启宿主的前提下换版。
+ * DSH Roam 插件入口：稳定的引导层。
  *
- * 宿主启动时会 import 这个文件一次，所以这里要尽量小、尽量不变；
- * 所有业务逻辑都在 impl/v*.js 里，换版只替换 impl 文件，最多 2 秒自动生效。
+ * 宿主启动时只 import 这个文件一次，所以这里注册一次、之后再也不碰注册表：
+ * 工具、守卫钩子、HTTP 路由都绑在一个"活体"（current）上，热升级只换 current，
+ * 不重新注册任何东西——因此不会撞上"路由重复注册抛错""注册句柄是否可释放"这类差异。
  *
- * 选哪个实现：
- *   1. 环境变量 ROAM_IMPL_DIR 指向实现目录（开发时指向工作区，改完即生效）；
- *   2. 否则用 <插件目录>/impl；目录里按 v<数字>.js 取最大版本；
- *   3. 也可用 <impl 目录>/current.json 的 {"file":"v2.js"} 显式钉住。
+ * 实现（impl/v*.js）每 2 秒按 sha1 比对一次，变了就换：
+ *   1. 环境变量 ROAM_IMPL_DIR
+ *   2. <DSH_HOME>/roam-ledger/impl-dir.txt（内容是一行目录路径）
+ *   3. <插件目录>/impl（按 v<数字>.js 取最大；current.json 可钉住）
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const BOOTSTRAP_VERSION = '1.0.0';
+export const BOOTSTRAP_VERSION = '2.0.0';
 
 const PLUGIN_DIR = dirname(fileURLToPath(import.meta.url));
 const POLL_MS = 2000;
 
-let active = { ctx: null, file: null, hash: null, implVersion: null, dispose: null };
+/** 当前活着的实现：工具处理器 / 守卫 / HTTP 处理器 */
+let current = { handlers: {}, guard: null, http: null, specs: new Map() };
+let active = { ctx: null, file: null, hash: null, implVersion: null };
 let pollTimer = null;
 let reloading = false;
+let registered = false;
 
 function implDir() {
   const fromEnv = process.env.ROAM_IMPL_DIR;
   if (fromEnv && fromEnv.trim()) return resolve(fromEnv.trim());
 
-  // 指针文件：把已安装的插件指向工作区实现目录，改完 2 秒生效，不需要重装
   try {
     const home = process.env.DSH_HOME;
     if (home) {
@@ -43,7 +46,6 @@ function implDir() {
   return join(PLUGIN_DIR, 'impl');
 }
 
-/** 挑一个实现文件：current.json 优先，否则 v<数字>.js 取最大 */
 function pickImpl(dir) {
   let files = [];
   try {
@@ -72,48 +74,108 @@ function hashOf(file) {
   }
 }
 
+/**
+ * 用一个捕获用的 ctx 调实现：实现的注册调用全部被记下来，不落到真实注册表。
+ * 首次挂载时把"转发到 current"的包装注册进真实 ctx，之后只换 current。
+ */
+function captureCtx(realCtx, { forward }) {
+  const captured = { tools: new Map(), hooks: [], routes: [], version: null };
+  const proxy = {
+    tools: {
+      register(definition) {
+        captured.tools.set(definition.name, definition);
+        if (!forward) return () => {};
+        const wrapped = {
+          ...definition,
+          // 关键：运行时按名字取当前实现，热升级后行为立刻变
+          execute: (args, exec) => current.handlers[definition.name](args, exec),
+          run: (args, exec) => current.handlers[definition.name](args, exec),
+        };
+        const off = realCtx.tools?.register?.(wrapped);
+        return typeof off === 'function' ? off : () => {};
+      },
+    },
+    on(event, handler) {
+      captured.hooks.push({ event, handler });
+      if (!forward || typeof realCtx.on !== 'function') return () => {};
+      const off = realCtx.on(event, (exec, next) => (current.guard ? current.guard(exec, next) : next()));
+      return typeof off === 'function' ? off : () => {};
+    },
+    inject(services, callback) {
+      if (!forward || typeof realCtx.inject !== 'function') {
+        // 捕获阶段：给实现一个假的 webServer，让它完成注册流程
+        callback({
+          effect: (factory) => factory(),
+          webServer: {
+            host: '127.0.0.1',
+            port: 0,
+            register(route) {
+              captured.routes.push(route);
+              return () => {};
+            },
+          },
+        });
+        return;
+      }
+      realCtx.inject(services, (scope) => {
+        callback({
+          effect: (factory) => factory(),
+          webServer: {
+            host: scope.webServer?.host,
+            port: scope.webServer?.port,
+            register(route) {
+              captured.routes.push(route);
+              const off = scope.webServer.register({
+                ...route,
+                handler: (req, res) => current.http(req, res),
+              });
+              return typeof off === 'function' ? off : () => {};
+            },
+          },
+        });
+      });
+    },
+    effect(fn) {
+      return typeof realCtx.effect === 'function' && forward ? realCtx.effect(fn) : fn();
+    },
+    logger: realCtx.logger ?? { info() {}, warn() {}, error() {} },
+  };
+  return { proxy, captured };
+}
+
 async function mount(ctx, { force = false } = {}) {
   const dir = implDir();
   const file = pickImpl(dir);
-  if (!file) {
-    throw new Error(`实现目录里没有 v<数字>.js：${dir}`);
-  }
+  if (!file) throw new Error(`实现目录里没有 v<数字>.js：${dir}`);
+
   const hash = hashOf(file);
-  // 同一个 ctx 且文件没变 → 不重复挂载；换了 ctx（自检脚本、重载）必须重挂
   if (!force && active.ctx === ctx && active.hash === hash && active.file === file) return active;
 
-  const previous = active;
+  const forward = !registered;
+  const { proxy, captured } = captureCtx(ctx, { forward });
 
-  // 先卸载旧实现，再挂新的：顺序反了会让旧实现的清理函数把新注册删掉
-  if (typeof previous.dispose === 'function') {
-    try {
-      previous.dispose();
-    } catch (error) {
-      console.warn('[dsh-roam] 卸载旧实现时出错', error);
-    }
-  }
+  const mod = await import(`${pathToFileURL(file).href}?v=${hash}`);
+  const dispose = (await mod.apply(proxy)) ?? null;
 
-  try {
-    const mod = await import(`${pathToFileURL(file).href}?v=${hash}`);
-    const dispose = (await mod.apply(ctx)) ?? null;
-    active = { ctx, file, hash, implVersion: mod.IMPL_VERSION ?? 'unknown', dispose, mod };
-    return active;
-  } catch (error) {
-    // 新实现加载失败：回滚到旧实现，不能让升级把插件弄死
-    if (previous.mod) {
-      try {
-        previous.dispose = (await previous.mod.apply(ctx)) ?? null;
-      } catch (rollbackError) {
-        console.warn('[dsh-roam] 回滚旧实现也失败了', rollbackError);
-      }
-    }
-    active = previous;
-    console.warn('[dsh-roam] 新实现加载失败，继续使用旧实现', error);
-    throw error;
+  const handlers = {};
+  // 实现里可能给 run（tool() 包装前的原始函数）或直接给 execute；两者都认
+  for (const [toolName, definition] of captured.tools) {
+    handlers[toolName] = definition.run ?? definition.execute;
   }
+  const guardHook = captured.hooks.find((hook) => hook.event === 'tools/pre-execute');
+
+  current = {
+    handlers,
+    guard: guardHook ? guardHook.handler : null,
+    http: captured.routes[0]?.handler ?? null,
+    specs: captured.tools,
+  };
+  registered = true;
+  active = { ctx, file, hash, implVersion: mod.IMPL_VERSION ?? 'unknown' };
+  if (typeof dispose === 'function') active.dispose = dispose;
+  return active;
 }
 
-/** 手动重载（诊断工具里用） */
 export async function reload(ctx) {
   if (reloading) return active;
   reloading = true;
@@ -124,7 +186,6 @@ export async function reload(ctx) {
   }
 }
 
-/** 当前实现信息，供诊断输出 */
 export function implInfo() {
   return {
     bootstrap: BOOTSTRAP_VERSION,
@@ -133,14 +194,21 @@ export function implInfo() {
     hash: active.hash,
     implVersion: active.implVersion,
     live: active.hash !== null,
+    tools: Object.keys(current.handlers),
+    registered,
   };
 }
 
 export async function apply(ctx) {
   globalThis.__dshRoamBootstrap = { info: () => implInfo(), reload: () => reload(ctx) };
-  await mount(ctx);
 
-  // 定时看实现文件是否变了：变了就原地换，不需要重启宿主
+  try {
+    await mount(ctx);
+  } catch (error) {
+    console.warn('[dsh-roam] 首次加载实现失败', error);
+    throw error;
+  }
+
   if (!pollTimer) {
     pollTimer = setInterval(() => {
       if (reloading) return;
@@ -150,7 +218,7 @@ export async function apply(ctx) {
       if (hash && (hash !== active.hash || file !== active.file)) {
         reloading = true;
         mount(ctx)
-          .catch(() => {})
+          .catch((error) => console.warn('[dsh-roam] 热升级失败，继续用旧实现', error))
           .finally(() => {
             reloading = false;
           });
@@ -164,7 +232,5 @@ export async function apply(ctx) {
       clearInterval(pollTimer);
       pollTimer = null;
     }
-    if (typeof active.dispose === 'function') active.dispose();
-    active = { ctx: null, file: null, hash: null, implVersion: null, dispose: null };
   };
 }
