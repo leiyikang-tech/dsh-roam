@@ -15,7 +15,7 @@
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const bundleArg = process.argv[2];
 const bundlePath = bundleArg
@@ -211,6 +211,35 @@ try {
   check('diagnostics 记录 guard 状态', Boolean(diag.guard?.status), JSON.stringify(diag.guard ?? null));
 } catch (error) {
   check('diagnostics 记录 guard 状态', false, String(error.message));
+}
+
+// 宿主契约探测：适配矩阵的守门人（在热内核里，不在 index.js——探测不该逼人重启）
+{
+  const kernel = await import(pathToFileURL(join(dirname(bundlePath), 'kernel', 'k1.js')).href);
+  const { assertHostContract, SUPPORTED_DSH } = kernel;
+
+  check('声明了适配的 DSH 版本范围', typeof SUPPORTED_DSH === 'string' && SUPPORTED_DSH.length > 0, SUPPORTED_DSH);
+
+  // 连工具都注册不了的宿主：必须当场报错，而不是装成功之后一片哑
+  let threw = null;
+  try {
+    assertHostContract({});
+  } catch (error) {
+    threw = error;
+  }
+  check('缺少 ctx.tools.register 时拒绝挂载', threw instanceof Error && /tools\.register/.test(threw.message), String(threw?.message));
+
+  // 能力不全但能挂：降级而不是拒绝（没有 webServer 的 CLI 宿主也应当能用工具）
+  const degraded = assertHostContract({ tools: { register() {} } });
+  check('缺 inject/on/plugin 时返回降级清单', Array.isArray(degraded) && degraded.length === 3, JSON.stringify(degraded));
+
+  const full = assertHostContract({
+    tools: { register() {} },
+    inject() {},
+    on() {},
+    plugin() {},
+  });
+  check('能力齐备时无降级', Array.isArray(full) && full.length === 0, JSON.stringify(full));
 }
 
 console.log(failures === 0 ? '\n宿主加载测试通过' : `\n宿主加载测试失败 ${failures} 项`);

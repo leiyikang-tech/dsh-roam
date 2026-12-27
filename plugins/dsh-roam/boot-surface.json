@@ -1,6 +1,6 @@
 {
-  "version": "0.1.0",
-  "bootstrapSha1": "a65c1944a07fe9d0",
+  "version": "0.1.1",
+  "bootstrapSha1": "bd0891cc4cadbbfb",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -92,6 +92,14 @@
         "引导层 index.js 变了（启动期代码）"
       ],
       "version": "0.1.0"
+    },
+    {
+      "at": "2026-12-27T23:36:48.122Z",
+      "reason": "把版本常量从启动期指纹里归一化：发版改版本号不等于注册面变化",
+      "changes": [
+        "引导层 index.js 变了（启动期代码）"
+      ],
+      "version": "0.1.1"
     }
   ]
 }

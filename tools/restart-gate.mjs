@@ -72,7 +72,13 @@ async function captureSurface() {
   const pkg = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8'));
   // 只有 stub 是启动期冻结的；boot/*.js 与 impl/*.js 都能热换
   const bootstrapFile = join(pluginDir, 'index.js');
-  const bootstrapSha1 = sha1(readFileSync(bootstrapFile, 'utf8'));
+  // 版本常量不算"启动期代码变化"：改它不会改变宿主已注册的任何东西，
+  // 归一化之后再哈希，避免每次发版都误报"必须重启"。
+  const bootstrapSource = readFileSync(bootstrapFile, 'utf8').replace(
+    /(export const (?:KERNEL_ENTRY|BOOTSTRAP_VERSION|IMPL_VERSION|KERNEL_VERSION)\s*=\s*')[^']*(')/g,
+    '$1<version>$2',
+  );
+  const bootstrapSha1 = sha1(bootstrapSource);
 
   const mod = await import(pathToFileURL(bootstrapFile).href + `?gate=${Date.now()}`);
   const dispose = await mod.apply(ctx);

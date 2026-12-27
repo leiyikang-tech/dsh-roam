@@ -13,7 +13,43 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.0';
+export const KERNEL_VERSION = '0.1.1';
+
+/**
+ * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
+ *
+ * 依据不是"猜"：docs/dsh-verification.md 的五条 seam 全部取自 DSH Desktop 1.2.41
+ * （app.asar sha256 51841695…）。范围写宽没有意义——入口契约（name/inject/apply）
+ * 或 ctx.plugin / ctx.tools.register 一旦变形，热升级链会直接断。
+ *
+ * 放在热内核而不是 index.js：契约探测不该让"换宿主适配"变成一次强制重启。
+ */
+export const SUPPORTED_DSH = '>=1.2.41 <2.0.0';
+
+/**
+ * 启动期契约探测。探的是**能力**而不是版本号：拿不到宿主版本时，能力仍在就还能跑。
+ *
+ * 硬要求只有 ctx.tools.register（没有它插件没有任何可做的事）；
+ * 其余缺失按降级处理——内核本来就按能力分支，静默降级比装不上更难查。
+ */
+export function assertHostContract(ctx) {
+  if (!ctx?.tools || typeof ctx.tools.register !== 'function') {
+    throw new Error(
+      `[dsh-roam] 当前 DSH 缺少 ctx.tools.register，插件无法挂载。` +
+        `适配范围 ${SUPPORTED_DSH}（已核验 1.2.41），请对照 docs/dsh-plugin.md 的适配矩阵。`,
+    );
+  }
+
+  const degraded = [];
+  if (typeof ctx?.inject !== 'function') degraded.push('ctx.inject → 无 HTTP 面/面板');
+  if (typeof ctx?.on !== 'function') degraded.push('ctx.on → 无生命周期钩子');
+  if (typeof ctx?.plugin !== 'function') degraded.push('ctx.plugin → 热升级退化为直接 apply');
+
+  if (degraded.length > 0) {
+    ctx?.logger?.warn?.(`[dsh-roam] 宿主能力不全，以下功能降级：${degraded.join('；')}`);
+  }
+  return degraded;
+}
 
 const POLL_MS = 2000;
 
@@ -158,6 +194,7 @@ export async function reload(ctx) {
 }
 
 export async function run(ctx, options = {}) {
+  assertHostContract(ctx);
   rootCtx = ctx;
   if (options.pluginDir) pluginDir = options.pluginDir;
   await mount(ctx, { force: true });

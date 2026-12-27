@@ -1,7 +1,35 @@
 # DSH 侧插件：dsh-roam
 
-> 位置：`plugins/dsh-roam/`　版本：0.4.0　已装入 desktop profile（`include:dsh-roam`，active）
+> 位置：`plugins/dsh-roam/`　版本：0.1.1　已装入 desktop profile（`include:dsh-roam`，active）
 > 相关决策：`docs/adr-001-dsh-as-host.md`（DSH 是 Host 节点，不是控制面）
+> 适配的 DSH 版本见 §0。
+
+## 0. 适配的 DSH 版本
+
+**声明范围：`>=1.2.41 <2.0.0`**（`package.json` 的 `engines.dsh`，与 `index.js` 的 `SUPPORTED_DSH` 同源）。
+
+| DSH 版本 | 状态 | 依据 |
+|---|---|---|
+| **1.2.41**（Desktop） | **已核验** | 五条 seam 全部取自这一版 `app.asar`（sha256 `51841695b0028379eeb07f034c583596102067ca80dd2f17cf8e6be373d777d3`），见 `docs/dsh-verification.md`；本机实际运行中 |
+| 1.2.x（≥1.2.41） | 未核验，理论上兼容 | 同一 minor 内插件入口契约不变；**没有**实证 |
+| 1.3 ~ 1.x | 未核验 | 若 `name/inject/apply` 或 `ctx.plugin`/`ctx.tools.register` 变形，需重新走一遍 G2 |
+| 0.x | **不支持** | `docs/adr-001-dsh-as-host.md` 里记的 `0.2.2-rc.5` 是早期观测，早于 seam 核验，已作废 |
+| 2.x | **不支持** | 大版本按"可能破坏契约"处理 |
+
+为什么把范围写这么窄：热升级链依赖四个具体能力——`ctx.tools.register`、`ctx.inject(['webServer'])`、
+`ctx.plugin`（重挂载）、`ctx.on('tools/pre-execute')`（守卫）。任何一项变了，插件不是"功能少一点"，
+而是"装上了但一片哑"。所以宁可在安装期被 `engines.dsh` 拦下，也不要运行时才发现。
+
+启动期还有一道**能力探测**（`index.js` 的 `assertHostContract`），不依赖版本号：
+
+| 能力 | 缺失时 |
+|---|---|
+| `ctx.tools.register` | **拒绝挂载**并报错（没有它插件没有任何可做的事） |
+| `ctx.inject` | 降级：无 HTTP 面、无会话面板（工具仍可用） |
+| `ctx.on` | 降级：无 `tools/pre-execute` 守卫 |
+| `ctx.plugin` | 降级：热升级退化为直接 `apply`，旧实现靠返回的 dispose 清理 |
+
+降级会写一行 `logger.warn`，不静默——"装上了但某一面不工作"比"装不上"更难查。
 
 ## 1. 为什么是"插件 + 服务"两条腿
 

@@ -2,6 +2,12 @@
 
 DSH Roam 的 DSH 侧插件（Host bundle）。提供跨会话、跨设备的任务账本与状态机。
 
+## 适配的 DSH 版本
+
+声明：`engines.dsh = ">=1.2.41 <2.0.0"`（已核验 **1.2.41**，其余版本未核验）。
+缺失能力时按 `ctx.tools.register` → 拒绝挂载，`ctx.inject`/`ctx.on`/`ctx.plugin` → 降级并告警。
+矩阵与理由见 `docs/dsh-plugin.md` §0。
+
 ## 工具
 
 | 工具 | 作用 |
