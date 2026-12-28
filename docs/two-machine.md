@@ -1,5 +1,7 @@
 # 两台机器联调协同（实测步骤）
 
+> 机制细节见 [two-machine-mechanism.md](two-machine-mechanism.md)，装完用 `node tools/two-machine-suite.mjs --peer <A机地址>` 一条命令验收。
+>
 > 结论先说：**只装插件不够**。跨机关联要两个角色——**A 机跑控制面**（roam-api + PostgreSQL），
 > **B 机装插件**并指向 A。插件本身零依赖、可单机用，但单机用的是本地 JSON 账本，不跨机。
 

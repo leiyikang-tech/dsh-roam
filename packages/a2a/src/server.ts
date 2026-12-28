@@ -118,11 +118,21 @@ export function createA2AServer(options: A2AServerOptions) {
     const title = textOf(message.parts).trim().slice(0, 120) || 'A2A 任务';
     if (message.contextId) await mapper.resolveForTenant(message.contextId, tenantId);
 
+    // 跨机重试去重：同一 messageId 已经建过任务就回放那一条，而不是再建一条
+    if (port.findByMessage) {
+      const seenTaskId = await port.findByMessage(tenantId, message.messageId);
+      if (seenTaskId) {
+        const replay = await port.get(tenantId, seenTaskId);
+        if (replay) return toWire(replay);
+      }
+    }
+
     const taskId = newTaskId();
     const contextId =
       message.contextId ??
       (await mapper.toContextId({ tenantId, scope: 'task', scopeId: taskId }));
     const created = await port.create({ tenantId, title, goal: textOf(message.parts), taskId, contextId });
+    await port.recordMessage?.(tenantId, message.messageId, created.taskId);
     return toWire(created);
   }
 

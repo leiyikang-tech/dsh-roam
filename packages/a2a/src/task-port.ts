@@ -44,6 +44,15 @@ export interface TaskPort {
   list(tenantId: string, options?: { contextId?: string; limit?: number }): Promise<TaskRecord[]>;
   transition(tenantId: string, taskId: string, action: TaskAction, evidence?: Record<string, unknown>): Promise<TaskRecord>;
   appendMessage(tenantId: string, taskId: string, messageId: string, text: string): Promise<TaskRecord>;
+  /**
+   * messageId → taskId 的已见记录（可选）。
+   *
+   * 为什么要它：跨机重试是常态（网络抖动、客户端超时重发）。没有这张表，
+   * 同一个 messageId 重发一次就会在对面建出第二条任务，任务板上凭空多一条。
+   * A2A 规范没强制要求，但"重试不产生重复任务"是协同的最低要求。
+   */
+  findByMessage?(tenantId: string, messageId: string): Promise<string | null>;
+  recordMessage?(tenantId: string, messageId: string, taskId: string): Promise<void>;
 }
 
 /**
@@ -55,6 +64,9 @@ export interface TaskPort {
  * 这条是 2026-12-27 用 lifecycle 测试发现的，别再改回去。
  */
 export const TASK_COLLECTION = 'task';
+
+/** messageId → taskId 的索引集合（跨机重试去重用） */
+export const MESSAGE_COLLECTION = 'a2a_message';
 
 export class DocumentTaskPort implements TaskPort {
   private readonly store: DocumentStore;
@@ -152,6 +164,27 @@ export class DocumentTaskPort implements TaskPort {
     };
     await this.store.put({ id: taskId, tenantId, collection: TASK_COLLECTION, data: { ...next }, expectedVersion: doc.version });
     return next;
+  }
+
+  /** messageId 索引：id 里带租户前缀，避免不同租户的相同 messageId 互相覆盖 */
+  private static messageKey(tenantId: string, messageId: string): string {
+    return `${tenantId}:${messageId}`;
+  }
+
+  async findByMessage(tenantId: string, messageId: string): Promise<string | null> {
+    const doc = await this.store.get(tenantId, MESSAGE_COLLECTION, DocumentTaskPort.messageKey(tenantId, messageId));
+    const taskId = doc?.data?.taskId;
+    return typeof taskId === 'string' && taskId ? taskId : null;
+  }
+
+  async recordMessage(tenantId: string, messageId: string, taskId: string): Promise<void> {
+    const now = this.clock.now().toISOString();
+    await this.store.put({
+      id: DocumentTaskPort.messageKey(tenantId, messageId),
+      tenantId,
+      collection: MESSAGE_COLLECTION,
+      data: { messageId, taskId, recordedAt: now },
+    });
   }
 }
 
