@@ -90,6 +90,11 @@ const scripts = [
   },
   { file: 'plugins/dsh-roam/test/hot-reload.mjs', label: '插件热升级（换实现免重启）' },
   { file: 'plugins/dsh-roam/test/hot-boot.mjs', label: '引导层热重载（改注册面也不重启）' },
+  {
+    file: 'plugins/dsh-roam/test/boot-routes.test.mjs',
+    label: '引导层晚就绪路由（冷启动 400 回归）',
+    args: ['--test'],
+  },
   { file: 'plugins/dsh-roam/test/panel.test.mjs', label: '会话面板渲染与交互（无浏览器）' },
   { file: 'tools/version-gate.mjs', label: '版本门禁（0.x 阶段、各包一致）' },
   { file: 'db/test/integration.test.ts', label: 'PostgreSQL 集成（无库显式跳过）', args: ['--test'] },

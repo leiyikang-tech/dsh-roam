@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const BOOTSTRAP_VERSION = '0.1.3';
+export const BOOTSTRAP_VERSION = '0.1.4';
 
 // 引导层可能被热加载到插件目录之外（ROAM_BOOT_DIR），插件根目录由 stub 通过 globalThis 告知，
 // 兜底才用自己的上级目录。
@@ -27,6 +27,15 @@ const POLL_MS = 2000;
 
 /** 当前活着的实现：工具处理器 / 守卫 / HTTP 处理器 */
 let current = { handlers: {}, guard: null, http: null, specs: new Map() };
+/**
+ * 最新一次成功挂载登记的路由表（模块级，供已注册的包装 handler 运行期查）。
+ *
+ * 为什么不能在包装里闭包捕获 captured：真实 webServer 只注册一次（之后走转发），
+ * 闭包会永远指向第一次挂载的 captured——热升级后路由还跑旧实现。
+ * 为什么不能在挂载时快照 handler：宿主可能晚于挂载才就绪 webServer 服务，
+ * 那时 routes 还是空的，快照拿到 null，请求打进来直接 400。
+ */
+let liveRoutes = [];
 let active = { ctx: null, file: null, hash: null, implVersion: null };
 let pollTimer = null;
 let reloading = false;
@@ -148,7 +157,14 @@ function captureCtx(realCtx, { forward }) {
               captured.routes.push(route);
               const off = scope.webServer.register({
                 ...route,
-                handler: (req, res) => current.http(req, res),
+                // 运行期再查当前实现的路由表：宿主可能在 boot 之后才把 webServer 服务就绪，
+                // 那时 captured.routes 还是空的——若在挂载时快照 handler，请求会打到 null。
+                handler: (req, res) => {
+                  const live = liveRoutes[0]?.handler;
+                  if (typeof live === 'function') return live(req, res);
+                  res.writeHead(503, { 'content-type': 'application/json; charset=utf-8' });
+                  res.end(JSON.stringify({ error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Roam 实现尚未就绪。' } }));
+                },
               });
               return typeof off === 'function' ? off : () => {};
             },
@@ -185,12 +201,19 @@ async function mount(ctx, { force = false } = {}) {
   }
   const guardHook = captured.hooks.find((hook) => hook.event === 'tools/pre-execute');
 
+  // 只有成功挂载后才更新 liveRoutes：坏实现抛错时旧路由继续服务
+  liveRoutes = captured.routes;
   current = {
     handlers,
     guard: guardHook ? guardHook.handler : null,
-    http: captured.routes[0]?.handler ?? null,
     specs: captured.tools,
   };
+  // http 用 getter 而不是快照：宿主若在挂载之后才就绪 webServer 服务，
+  // 路由会晚一步注册进来，快照会一直停在 null（表现为路由返回 400/503）。
+  Object.defineProperty(current, 'http', {
+    get: () => liveRoutes[0]?.handler ?? null,
+    configurable: true,
+  });
   mountedContexts.add(ctx);
   active = { ctx, file, hash, implVersion: mod.IMPL_VERSION ?? 'unknown' };
   if (typeof dispose === 'function') active.dispose = dispose;

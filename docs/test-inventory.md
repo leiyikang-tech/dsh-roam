@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-28T04:02:39.026Z
+> 生成时间：2026-12-28T04:58:08.535Z
 
-合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 19 个。
+合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 20 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 95 项 + 行为 + WS） | 15 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 19 | ✅ |
+| 插件（smoke + 宿主加载） | 20 | ✅ |
 
 ## 逐文件明细
 
@@ -73,6 +73,7 @@
 | `plugins/dsh-roam/test/engines.test.mjs` | 适配范围（engines.dsh × 宿主算法矩阵） | ✅ |
 | `plugins/dsh-roam/test/hot-reload.mjs` | 插件热升级（换实现免重启） | ✅ |
 | `plugins/dsh-roam/test/hot-boot.mjs` | 引导层热重载（改注册面也不重启） | ✅ |
+| `plugins/dsh-roam/test/boot-routes.test.mjs` | 引导层晚就绪路由（冷启动 400 回归） | ✅ |
 | `plugins/dsh-roam/test/panel.test.mjs` | 会话面板渲染与交互（无浏览器） | ✅ |
 | `tools/version-gate.mjs` | 版本门禁（0.x 阶段、各包一致） | ✅ |
 | `db/test/integration.test.ts` | PostgreSQL 集成（无库显式跳过） | ✅ |
