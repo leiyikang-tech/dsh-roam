@@ -6,26 +6,58 @@
 
 ## 0. 适配的 DSH 版本
 
-**声明范围：`>=1.2.41 <2.0.0-0`**（`package.json` 的 `engines.dsh`，与 `kernel/k1.js` 的 `SUPPORTED_DSH` 同源，`engines.test.mjs` 守着两处一致）。
+**声明范围：`>=0.2.2-0 <2.0.0-0`**（`package.json` 的 `engines.dsh`，与 `kernel/k1.js` 的 `SUPPORTED_DSH` 同源，`engines.test.mjs` 守着两处一致）。
 
-| DSH 版本 | 能装上吗 | 状态 |
-|---|---|---|
-| 1.2.41 | ✅ 能装 | **已核验**：五条 seam 取自这一版 `app.asar`（sha256 `51841695b0028379eeb07f034c583596102067ca80dd2f17cf8e6be373d777d3`），且本机正在跑 |
-| 1.2.42 ~ 1.99.x | ✅ 能装 | 未核验。同 1.x 内入口契约不变，但没有实证 |
-| 2.0.0 / 2.0.0-rc.1 | ❌ 被拒 | 上限写 `<2.0.0-0` 就是为了连 2.x 预发布一起挡掉 |
-| 1.2.40 及以下 | ❌ 被拒 | 低于下限 |
-| 0.x（如 ADR-001 记的 0.2.2-rc.5） | ❌ 被拒 | 早期观测，早于 seam 核验，已作废 |
+DSH 有**两条并行的版本线**，插件必须同时满足：
 
-### 宿主怎么判（1.2.41 实测代码，不是推测）
+| 版本线 | 版本号长什么样 | 运行时自报 | min 来源 |
+|---|---|---|---|
+| Desktop 发行线 | `1.2.41` | `dsh-desktop` 的 app.asar 版本 | 本机实测 |
+| npm 发行线（`@deepseek-ai/dsh` CLI） | `0.2.2-rc.5` / `0.3.0-rc.5` / `0.4.0-rc.1` | `dsh --version` 原样 | npm registry |
 
-`inferPluginRuntimeCompatibility(manifest, runtimeVersion)`，`runtimeVersion` 就是 `dsh --version` 显示的值：
+所以下限取 0.2.2-0、上限取 2.0.0-0：一条范围同时盖住 `0.2.2-rc.5`、全部 `0.3.x`/`0.4.x`、以及 Desktop 的 `1.x`。
 
-1. **有 `engines.dsh` 就只看它**，`@deepseek-ai/dsh*` 的 peer 范围被忽略；没有才回退到 peer 规则。
-2. `engines.dsh` 里出现 `workspace:` → 判不兼容；`engines` 不是对象、或 `engines.dsh` 不是字符串 → **整包被拒**（比版本不符更严重）。
-3. 范围只认这套语法：`||` 分隔、空格 AND、`^ ~ >= > <= < =`、裸版本。**不认 `1.2.x` 这类通配**（单独 `*`/`x`/`X` 除外）——写宽了不会报错，只会永远匹配不上。
-4. 不兼容 → 返回 `incompatible-version` 拒绝记录（`requirements` 里写 `engines.dsh`），需要用户对**精确版本**显式豁免才能装。
+### 实测矩阵（`docs/dsh-compat-matrix.md`，由脚本生成）
 
-`plugins/dsh-roam/test/engines.test.mjs` 把这四条实现成断言，跑 10 个版本的矩阵：改范围不改测试会红。
+| DSH 版本 | 装 CLI | 装插件 | 组合配置 | 清单识别 | 结论 |
+|---|---|---|---|---|---|
+| 0.2.2-rc.5 | ✅ | ✅ | ✅ | ✅ | 可用 |
+| 0.3.0-rc.5 | ✅ | ✅ | ✅ | ✅ | 可用 |
+| 0.4.0-rc.1 | ✅ | ✅ | ✅ | ✅ | 可用 |
+| Desktop 1.2.41 | — | 已装 2.0.0 代 | 启动中 | — | 可用（8 工具在跑） |
+
+**阴性对照**：同一台机器上，一个 `engines.dsh` 写窄成 `>=1.2.41` 的探针包，在 0.4.0-rc.1 上被宿主当场拒绝——
+
+```
+dsh: installation rejected: Plugin @local/dsh-roam-narrow@0.0.0 is incompatible with dsh 0.4.0-rc.1:
+requirements {"engines.dsh":">=1.2.41 <2.0.0-0"}. Running it may cause crashes or data loss.
+```
+
+这条拒绝就是"为什么必须把范围写宽"的实证：写窄不是保守，是直接装不上。
+
+### 怎么复现 / 加新版本
+
+```bash
+node tools/dsh-matrix.mjs --install --write --control   # 装 CLI、跑矩阵、出表、带阴性对照
+node tools/dsh-matrix.mjs --only 0.5.0-rc.1             # 只验一个新版本
+ROAM_MATRIX_DIR=D:/work/dsh-matrix node tools/dsh-matrix.mjs --write   # 复用已装好的 CLI（省几分钟）
+```
+
+每个版本跑四步：装 CLI → 读 `dsh --version` → `dsh plugin --profile matrix add <tgz>` → `--dump-config` / `--dump-config-schema`。
+装包用的是该版本自己的 CLI 与包管理器，不是我们猜的。
+
+### 宿主怎么判（两处实现，语义一致）
+
+1. **CLI / plugin-manager**：`inferPluginRuntimeCompatibility()`——有 `engines.dsh` 就只看它，peer 被忽略；`workspace:` 判不兼容；`engines` 非对象或 `dsh` 非字符串则整包被拒；范围只认 `||`、空格 AND、`^ ~ >= > <= < =`、裸版本（**不认 `1.2.x` 通配**）。
+2. **app-boot 启动期**：`unmetRequirements()`——用真正的 `semver.satisfies(runtime, range, { includePrerelease: true })`，同样以 `engines.dsh` 为准。
+
+不兼容时给出 `incompatible-version` 拒绝记录，并要求对**精确版本**显式豁免（`allow-version --dsh-version <v> --accept-risk`）才能装。
+
+`plugins/dsh-roam/test/engines.test.mjs` 把第一套语义抄成断言，跑 14 个版本的矩阵：范围改错会红。
+
+### 为什么上限是 `<2.0.0-0` 而不是 `<2.0.0`
+
+`2.0.0-rc.1 < 2.0.0` 在 semver 里成立，写 `<2.0.0` 会**放行 2.x 的全部预发布**。加 `-0` 才是真正的"2.x 一概不装"。
 
 ### 为什么把范围卡这么紧
 
@@ -47,10 +79,10 @@
 ```bash
 cd plugins/dsh-roam
 npm pack --pack-destination ../../dist      # 打包前自动跑 prepack 自检
-# → dist/local-dsh-roam-0.1.1.tgz（12 个文件，23 KB）
+# → dist/local-dsh-roam-0.1.2.tgz（12 个文件，23 KB）
 
 # 宿主侧安装（任选其一）
-dsh plugin add ./dist/local-dsh-roam-0.1.1.tgz        # 官方 CLI
+dsh plugin --profile <name> add ./dist/local-dsh-roam-0.1.2.tgz   # 官方 CLI
 # 或 插件管理器 → 从本地 bundle 安装 → 选这个 tgz
 ```
 

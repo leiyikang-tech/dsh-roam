@@ -1,4 +1,4 @@
-# 实现状态（2026-12-27，版本 0.1.0）
+# 实现状态（2026-12-28，版本 0.1.2）
 
 口径分三档，不混用：
 
@@ -37,7 +37,7 @@ BPM 适配器幂等、策略校验/模拟/回滚。
 **记录级语义**（持久化 + 校验 + 生命周期字段，约 12 个包）：工具 schema/绑定/用量、工作区克隆与导入导出、
 运行时文件与 PTY 与遥测、通知订阅、插件 UI。
 
-## 4. 插件（DSH 侧，`@local/dsh-roam` 0.1.0）
+## 4. 插件（DSH 侧，`@local/dsh-roam` 0.1.2）
 
 | 能力 | 状态 | 证据 |
 |---|---|---|
@@ -84,7 +84,7 @@ npm test                 402 项（402 通过 / 0 跳过，配了本地 PostgreS
 npm run test:inventory   386 项 TAP + 关键模块 + 脚本（版本/免重启/热升级/引导层/面板/DB/可达性/生命周期/多机/事务与并发）
 npm run gate             PASS（spec 1.1.0）REST 85 / 内部 7 / SSE 2 / WS 1 = 95，29 包，schema 109
 npm run typecheck        0 error
-npm run version:check    0.1.0（0.x 阶段，各包一致）
+npm run version:check    0.1.2（0.x 阶段，各包一致）
 npm run no-restart       注册面 8 工具 / 1 钩子 / 3 路由未漂移
 ```
 

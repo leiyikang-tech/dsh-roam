@@ -4,9 +4,17 @@ DSH Roam 的 DSH 侧插件（Host bundle）。提供跨会话、跨设备的任�
 
 ## 适配的 DSH 版本
 
-声明：`engines.dsh = ">=1.2.41 <2.0.0"`（已核验 **1.2.41**，其余版本未核验）。
+声明：`engines.dsh = ">=0.2.2-0 <2.0.0-0"`。
+
+DSH 有两条版本线：npm 发行线（`0.2.2-rc.5` / `0.3.0-rc.5` / `0.4.0-rc.1`）与 Desktop 发行线（`1.2.41`）。
+一条范围同时盖住两条线。**逐版本实测过**：0.2.2-rc.5、0.3.0-rc.5、0.4.0-rc.1 均能安装并进入组合配置，
+Desktop 1.2.41 上 8 个工具在跑；矩阵见 `docs/dsh-compat-matrix.md`（`node tools/dsh-matrix.mjs --write` 生成）。
+
+阴性对照也做过了：把范围写窄成 `>=1.2.41` 的探针包在 0.4.0-rc.1 上被宿主当场拒绝——
+写窄不是保守，是直接装不上。
+
 缺失能力时按 `ctx.tools.register` → 拒绝挂载，`ctx.inject`/`ctx.on`/`ctx.plugin` → 降级并告警。
-矩阵与理由见 `docs/dsh-plugin.md` §0。
+理由与宿主判定算法见 `docs/dsh-plugin.md` §0。
 
 ## 工具
 

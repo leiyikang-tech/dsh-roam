@@ -13,18 +13,19 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.1';
+export const KERNEL_VERSION = '0.1.2';
 
 /**
  * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
  *
- * 依据不是"猜"：docs/dsh-verification.md 的五条 seam 全部取自 DSH Desktop 1.2.41
- * （app.asar sha256 51841695…）。范围写宽没有意义——入口契约（name/inject/apply）
- * 或 ctx.plugin / ctx.tools.register 一旦变形，热升级链会直接断。
+ * 依据不是"猜"：Desktop 1.2.41（app.asar sha256 51841695…）给了五条 seam 的实测证据，
+ * npm 发行线的 0.2.2-rc.5 / 0.3.0-rc.5 / 0.4.0-rc.1 由 tools/dsh-matrix.mjs 逐版安装验证。
+ * 范围写宽没有意义——入口契约（name/inject/apply）或 ctx.plugin / ctx.tools.register
+ * 一旦变形，热升级链会直接断。两条版本线并存：Desktop 走 1.x，npm CLI 走 0.x。
  *
  * 放在热内核而不是 index.js：契约探测不该让"换宿主适配"变成一次强制重启。
  */
-export const SUPPORTED_DSH = '>=1.2.41 <2.0.0-0';
+export const SUPPORTED_DSH = '>=0.2.2-0 <2.0.0-0';
 
 /**
  * 启动期契约探测。探的是**能力**而不是版本号：拿不到宿主版本时，能力仍在就还能跑。
@@ -36,7 +37,8 @@ export function assertHostContract(ctx) {
   if (!ctx?.tools || typeof ctx.tools.register !== 'function') {
     throw new Error(
       `[dsh-roam] 当前 DSH 缺少 ctx.tools.register，插件无法挂载。` +
-        `适配范围 ${SUPPORTED_DSH}（已核验 1.2.41），请对照 docs/dsh-plugin.md 的适配矩阵。`,
+        `适配范围 ${SUPPORTED_DSH}（已核验 Desktop 1.2.41 与 npm 0.2.2/0.3.0/0.4.0），` +
+        `请对照 docs/dsh-plugin.md 的适配矩阵。`,
     );
   }
 

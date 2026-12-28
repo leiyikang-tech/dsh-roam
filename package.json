@@ -1,6 +1,6 @@
 {
   "name": "dsh-roam",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "DSH Roam control plane - Sprint 0 skeleton (contract gate, kernel, state machines, DDL, DSH verification)",
@@ -30,7 +30,8 @@
     "version:check": "node tools/version-gate.mjs",
     "version:bump": "node tools/version-gate.mjs --set",
     "test:db": "node --experimental-strip-types --test db/test/integration.test.ts",
-    "test:coverage": "node --experimental-strip-types --test --test-force-exit --experimental-test-coverage --test-reporter=tap"
+    "test:coverage": "node --experimental-strip-types --test --test-force-exit --experimental-test-coverage --test-reporter=tap",
+    "compat:matrix": "node tools/dsh-matrix.mjs --write --control"
   },
   "dependencies": {
     "fastify": "^5.2.1",
