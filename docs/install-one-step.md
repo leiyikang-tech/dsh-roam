@@ -1,95 +1,110 @@
-# 一次安装（远端 / 新机器）
+# 安装命令怎么执行（逐条可复制）
 
-> 交付物只有一个文件：`local-dsh-roam-0.1.5.tgz`（约 25 KB，零依赖）。
-> 目标是"一条命令装完"，不再出现"拷文件→找目录→装错版本"。
+> 一句话：**有 `dsh` 命令就直接装；没有就用 `npx`；桌面版只能选本地文件。**
+> 三条路都实测过，输出贴在每节末尾。
 
-## 1. 交付物
+## 0. 先确认环境（10 秒）
 
-| 项 | 值 |
-|---|---|
-| 文件 | `local-dsh-roam-0.1.5.tgz` |
-| 包名 | `@local/dsh-roam` |
-| 版本 | `0.1.5` |
-| 大小 | 25 KB |
-| 依赖 | 无（`dependencies` 为空） |
-| SHA256 | `2A3D41F07031AB945E94E259416F0853A5A37CF2E555E74B850953797C713FDC` |
-| 适配 | DSH `>=0.2.2-0 <2.0.0-0`（npm 线 0.2.2-rc.5 / 0.3.x / 0.4.x，桌面线 1.2.41） |
+```powershell
+node --version          # 需要 >= 22.12（实测 v24.21.0）
+npm --version
+dsh --version           # 有则显示版本；没有就报"不是内部或外部命令"，走下面 B 路
+```
 
-## 2. 一条命令装（远端机器）
+## A 路：已有 `dsh` 命令（最省事）
 
-**只要远端能拿到这个 URL**，就是一条命令：
-
-```bash
+```powershell
+# 从 URL 装（远端机器推荐）
 dsh plugin --profile <profile名> add http://<文件服务器>/local-dsh-roam-0.1.5.tgz
+
+# 从本地文件装
+dsh plugin --profile <profile名> add .\local-dsh-roam-0.1.5.tgz
+
+# 装完确认
+dsh plugin --profile <profile名> list
 ```
 
-实测（干净 `DSH_HOME`，DSH CLI 0.4.0-rc.1）：
+`<profile名>` 不知道写什么就用 `default`；桌面版用户是 `desktop`。
+
+## B 路：没有 `dsh` 命令，用 npx（不用先全局安装）
+
+```powershell
+npx -y @deepseek-ai/dsh@latest plugin --profile default add http://<文件服务器>/local-dsh-roam-0.1.5.tgz
+```
+
+实测输出：
 
 ```
-dsh plugin --profile remote add http://172.28.14.18:7801/local-dsh-roam-0.1.5.tgz
-→ + @local/dsh-roam http://172.28.14.18:7801/local-dsh-roam-0.1.5.tgz
-→ Done in 295ms ｜ exit=0
+dsh: initialized profile demo7 at C:\Users\...\profiles\demo7
++ @local/dsh-roam file:C:/Users/.../local-dsh-roam-0.1.5.tgz
+Done in 489ms using pnpm v10.34.5
 ```
 
-URL 从哪来，三种都行：
+核验：
 
-| 方式 | 命令示例 | 说明 |
+```powershell
+npx -y @deepseek-ai/dsh@latest plugin --profile default list
+# └── @local/dsh-roam@0.1.5
+```
+
+**坑（我踩了两个）**：
+- 不要写 `npx ... -- plugin ...`：那个 `--` 会让子命令丢掉 `--profile`，报 `--profile <name> is required`。
+- 路径用正斜杠 `C:/...` 或 `D:/...`，反斜杠会被 npm 当成配置项，报 `Unknown cli config`。
+
+## C 路：桌面版（DSH Desktop）
+
+桌面版插件管理器只认**本机文件**，不认 URL。两步：
+
+```powershell
+# 1) 下到本机（如果包在远端）
+curl.exe -o .\local-dsh-roam-0.1.5.tgz http://<文件服务器>/local-dsh-roam-0.1.5.tgz
+Get-FileHash .\local-dsh-roam-0.1.5.tgz -Algorithm SHA256   # 应为 2A3D41F0…
+```
+
+2) 插件管理器 → **从本地 .tgz 安装** → 选这个文件 → **重启 Harness 一次**（代际安装的平台语义，绕不过）。
+
+## D 路：用我写的脚本（下载+校验+安装+核验，一条命令）
+
+```powershell
+.\tools\install-plugin.ps1 -Source http://<文件服务器>/local-dsh-roam-0.1.5.tgz `
+    -Sha256 2A3D41F07031AB945E94E259416F0853A5A37CF2E555E74B850953797C713FDC `
+    -Profile default
+```
+
+实测输出（干净 DSH_HOME）：
+
+```
+-> download http://172.28.14.18:7801/local-dsh-roam-0.1.5.tgz
+-> sha256 2A3D41F07031AB945E94E259416F0853A5A37CF2E555E74B850953797C713FDC
+-> sha256 verified
+-> dsh not on PATH, using npx @deepseek-ai/dsh@latest
+-> install into profile 'demo7'
++ @local/dsh-roam file:C:/Users/.../local-dsh-roam-0.1.5.tgz
+-> installed:
+   └── @local/dsh-roam@0.1.5
+exit=0
+```
+
+桌面版用 `-Desktop`，它只下载+校验并打印文件路径，不调 CLI：
+
+```powershell
+.\tools\install-plugin.ps1 -Source http://<文件服务器>/local-dsh-roam-0.1.5.tgz -Desktop
+```
+
+## 装完自检
+
+```
+roam_diagnostics
+→ bundle.bootstrap.bootstrap = "0.1.5"、tools = 8、live = true
+```
+
+## 常见报错对照
+
+| 报错 | 原因 | 处理 |
 |---|---|---|
-| 内网静态服务 | `http://10.x.x.x:7801/local-dsh-roam-0.1.5.tgz` | 临时用 `npx serve dist` 即可 |
-| 对象存储 / 共享盘 | `https://.../local-dsh-roam-0.1.5.tgz` | 最稳，跨网可用 |
-| 本仓库 Release | `https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.5/local-dsh-roam-0.1.5.tgz` | **还没发布**：`gh` 未登录，需要 token 或你在网页上手动上传 |
-
-## 3. 桌面版（DSH Desktop）
-
-桌面版的"从本地 .tgz 安装"只认**本机文件路径**，不认 URL。所以要么先把文件落到本机，要么走第 2 节的 CLI 装到同一个 profile。
-
-```powershell
-# 落文件（任选其一）
-curl.exe -o local-dsh-roam-0.1.5.tgz http://<文件服务器>/local-dsh-roam-0.1.5.tgz
-# 然后在 插件管理器 → 从本地 .tgz 安装 → 选这个文件
-```
-
-装完状态是 `restart-required`（桌面版代际安装的平台语义），**这一步必须重启一次**。
-
-## 4. 装完自检（不用问人，自己就能验）
-
-```bash
-# 1) 版本与工具面
-dsh plugin list            # 期望看到 @local/dsh-roam 0.1.5
-
-# 2) 会话里跑
-roam_diagnostics           # 期望 bundle.bootstrap = 0.1.5、tools = 8
-```
-
-期望输出（本机实测）：
-
-```json
-{ "bundle": { "tools": 8, "bootstrap": { "bootstrap": "0.1.5", "implVersion": "0.1.5", "live": true } },
-  "ledger": { "tasks": 3 }, "board": { "mode": "local" } }
-```
-
-## 5. 装完之后：改代码不再需要重装/重启
-
-开发/联调阶段用工作树指针，改文件 2 秒生效：
-
-```powershell
-npm run plugin:dev     # 写 impl-dir.txt + boot-dir.txt
-npm run plugin:prod    # 回到已安装版本
-```
-
-本机实测（同一次运行内，pid 不变）：
-
-```
-改前 bootstrap.hash = bede5f9e5c80b345
-改后 bootstrap.hash = 0fbfc74df04dea89   ← 内核轮询到变化，重挂了实现
-pid 76156 不变 ｜ tools 8 ｜ selfRequestStatus 200
-```
-
-## 6. 校验包完整性（可选但建议）
-
-```powershell
-Get-FileHash .\local-dsh-roam-0.1.5.tgz -Algorithm SHA256
-# 期望 2A3D41F07031AB945E94E259416F0853A5A37CF2E555E74B850953797C713FDC
-```
-
-对不上就别装——包在传输中被改过或拿错了版本。
+| `dsh: 无法将"dsh"项识别为...` | 没装 CLI | 走 B 路用 `npx` |
+| `--profile <name> is required` | 用了 `npx ... --` | 去掉 `--` |
+| `Unknown cli config "..."` | 路径是反斜杠 | 改成正斜杠 |
+| `refusing to ...` / `EPERM` | profile 被占（宿主在跑） | 关掉该 profile 的宿主，或换 profile |
+| `incompatible with dsh X` | DSH 版本不在 `>=0.2.2-0 <2.0.0-0` | 升级 DSH，或换 0.2.2 以上版本 |
+| `The archive must declare a named, versioned workbench` | 装的是旧包（< 0.1.3） | 用 0.1.5 |
