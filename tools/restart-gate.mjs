@@ -94,29 +94,30 @@ async function captureSurface() {
 }
 
 function diff(baseline, current) {
-  const changes = [];
-  if (baseline.bootstrapSha1 !== current.bootstrapSha1) changes.push('引导层 index.js 变了（启动期代码）');
+  const blocking = [];
+  const hot = [];
+  if (baseline.bootstrapSha1 !== current.bootstrapSha1) blocking.push('引导层 index.js 变了（启动期代码）');
 
   const baseTools = new Map((baseline.tools ?? []).map((tool) => [tool.name, tool.spec]));
   const nowTools = new Map(current.tools.map((tool) => [tool.name, tool.spec]));
   for (const [name, spec] of nowTools) {
-    if (!baseTools.has(name)) changes.push(`新增工具 ${name}`);
-    else if (baseTools.get(name) !== spec) changes.push(`工具 ${name} 的 schema/描述变了`);
+    if (!baseTools.has(name)) hot.push(`新增工具 ${name}`);
+    else if (baseTools.get(name) !== spec) hot.push(`工具 ${name} 的 schema/描述变了`);
   }
-  for (const name of baseTools.keys()) if (!nowTools.has(name)) changes.push(`删除工具 ${name}`);
+  for (const name of baseTools.keys()) if (!nowTools.has(name)) hot.push(`删除工具 ${name}`);
 
   const baseHooks = new Set(baseline.hooks ?? []);
   const nowHooks = new Set(current.hooks);
-  for (const hook of nowHooks) if (!baseHooks.has(hook)) changes.push(`新增钩子 ${hook}`);
-  for (const hook of baseHooks) if (!nowHooks.has(hook)) changes.push(`删除钩子 ${hook}`);
+  for (const hook of nowHooks) if (!baseHooks.has(hook)) hot.push(`新增钩子 ${hook}`);
+  for (const hook of baseHooks) if (!nowHooks.has(hook)) hot.push(`删除钩子 ${hook}`);
 
   const key = (route) => `${route.kind} ${route.path}`;
   const baseRoutes = new Set((baseline.routes ?? []).map(key));
   const nowRoutes = new Set(current.routes.map(key));
-  for (const route of nowRoutes) if (!baseRoutes.has(route)) changes.push(`新增路由 ${route}`);
-  for (const route of baseRoutes) if (!nowRoutes.has(route)) changes.push(`删除路由 ${route}`);
+  for (const route of nowRoutes) if (!baseRoutes.has(route)) hot.push(`新增路由 ${route}`);
+  for (const route of baseRoutes) if (!nowRoutes.has(route)) hot.push(`删除路由 ${route}`);
 
-  return changes;
+  return { blocking, hot };
 }
 
 const current = await captureSurface();
@@ -152,15 +153,31 @@ if (!existsSync(baselinePath)) {
 }
 
 const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
-const changes = diff(baseline, current);
+const { blocking, hot } = diff(baseline, current);
+
+// 注册面（工具/钩子/路由/schema/描述）的热重挂已由 hot-boot.mjs 实测：
+// 引导层作为子插件被卸载再挂载，新工具名与新 schema 都能在不重启的情况下生效。
+// 所以这一类只报告，不拦；真正冻结的只有微内核 index.js（它负责 import 自己）。
+if (hot.length > 0 && blocking.length === 0) {
+  console.log(`✔ 注册面有变化但不拦——这类改动可热重挂，不需要重启（hot-boot.mjs 已验证）：`);
+  for (const change of hot) console.log('   -', change);
+  console.log(`   当前：工具 ${current.tools.length} / 钩子 ${current.hooks.length} / 路由 ${current.routes.length}`);
+  // 变化只在内存里报告；基线仍然推进，避免下次又把同一批变化报一遍
+  writeFileSync(baselinePath, JSON.stringify({ ...current, acceptedRestarts: baseline.acceptedRestarts ?? [] }, null, 2) + '\n', 'utf8');
+  console.log('   基线已随之前进（下次只报新的变化）');
+  process.exit(0);
+}
+
+const changes = blocking;
 
 if (changes.length === 0) {
   console.log(`✔ 注册面未变（工具 ${current.tools.length} / 钩子 ${current.hooks.length} / 路由 ${current.routes.length}）——本次改动不需要重启`);
   process.exit(0);
 }
 
-console.log('✖ 注册面变了，这类改动会要求重启宿主：');
+console.log('✖ 微内核变了，这类改动真的必须重启宿主：');
 for (const change of changes) console.log('   -', change);
+if (hot.length > 0) for (const change of hot) console.log('   ·（可热重挂）', change);
 
 if (updateReason === null) {
   console.log('\n如果确认这次必须重启，执行：');

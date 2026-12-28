@@ -32,7 +32,9 @@
     "test:db": "node --experimental-strip-types --test db/test/integration.test.ts",
     "test:coverage": "node --experimental-strip-types --test --test-force-exit --experimental-test-coverage --test-reporter=tap",
     "compat:matrix": "node tools/dsh-matrix.mjs --write --control",
-    "test:two-machine": "node tools/two-machine-suite.mjs"
+    "test:two-machine": "node tools/two-machine-suite.mjs",
+    "plugin:dev": "node tools/plugin-dev.mjs",
+    "plugin:prod": "node tools/plugin-dev.mjs --off"
   },
   "dependencies": {
     "fastify": "^5.2.1",

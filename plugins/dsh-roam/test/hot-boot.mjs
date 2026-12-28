@@ -17,11 +17,11 @@ process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'roam-boot-home-'));
 const bootDir = join(dir, 'boot');
 await mkdir(bootDir, { recursive: true });
 
-const bootSource = (marker, toolName = 'roam_probe') => `export const BOOTSTRAP_VERSION = 'test-${marker}';
+const bootSource = (marker, toolName = 'roam_probe', description = 'probe') => `export const BOOTSTRAP_VERSION = 'test-${marker}';
 export function apply(ctx) {
   ctx.tools.register({
     name: '${toolName}',
-    description: 'probe',
+    description: '${description}',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     output: { schema: { type: 'object', additionalProperties: true } },
     async run() { return { marker: '${marker}' }; },
@@ -122,10 +122,24 @@ while (Date.now() < deadline2) {
 check('新增工具名也能生效（注册面可变）', (await callByName('roam_probe_v2')) === 'C', `工具=${[...tools.keys()].join(',')}`);
 check('旧工具名已被回收', !tools.has('roam_probe'));
 
+// 只改描述/schema（不换工具名）：这一条是"要不要因为改 schema 重启宿主"的证据。
+// 引导层作为子插件被卸载再挂载，新 schema 会随新注册一起生效——不需要重启。
+await writeFile(join(bootDir, 'v4.js'), bootSource('D', 'roam_probe_v2', 'probe-v2-renamed'), 'utf8');
+const deadline3 = Date.now() + 6000;
+while (Date.now() < deadline3) {
+  await new Promise((r) => setTimeout(r, 250));
+  if (tools.get('roam_probe_v2')?.description === 'probe-v2-renamed') break;
+}
+check(
+  '只改工具描述/schema 也能热生效（不需要重启）',
+  tools.get('roam_probe_v2')?.description === 'probe-v2-renamed',
+  `description=${tools.get('roam_probe_v2')?.description}`,
+);
+
 // 坏引导层：不能把插件弄死
-await writeFile(join(bootDir, 'v4.js'), 'export function apply() { throw new Error("坏引导层"); }\n', 'utf8');
+await writeFile(join(bootDir, 'v9.js'), 'export function apply() { throw new Error("坏引导层"); }\n', 'utf8');
 await new Promise((r) => setTimeout(r, 2500));
-check('坏引导层被拒绝，旧引导层继续服务', (await callByName('roam_probe_v2')) === 'C');
+check('坏引导层被拒绝，旧引导层继续服务', (await callByName('roam_probe_v2')) === 'D');
 
 await rm(dir, { recursive: true, force: true });
 delete process.env.ROAM_BOOT_DIR;
