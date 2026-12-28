@@ -12,6 +12,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const dir = await mkdtemp(join(tmpdir(), 'roam-impl-'));
+// 账本落在 $DSH_HOME/roam-ledger：不隔离就会写进真实的 ~/.dsh，
+// 并行跑时几个测试还会互相覆盖（2026-12-28 的偶发失败来源）。
+process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'roam-impl-home-'));
 const implDir = join(dir, 'impl');
 await mkdir(implDir, { recursive: true });
 

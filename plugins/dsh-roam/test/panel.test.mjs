@@ -7,8 +7,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// 账本路径按 DSH_HOME 解析：不给临时目录的话，测试会写进真实的 ~/.dsh/roam-ledger，
+// 并行跑时还会互相覆盖（2026-12-28 的偶发失败就是这么来的）。
+process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'roam-panel-'));
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientPath = join(here, '..', 'client.js');

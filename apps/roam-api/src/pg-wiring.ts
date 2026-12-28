@@ -28,13 +28,22 @@ export interface PgLike {
   end(): Promise<void>;
 }
 
-export async function createPgRuntimeOptions(connectionString: string): Promise<{
+export async function createPgRuntimeOptions(
+  connectionString: string,
+  options: { applicationName?: string } = {},
+): Promise<{
   options: RuntimeOptions;
   pool: PgLike;
   close(): Promise<void>;
 }> {
   const pg: any = await import('pg');
-  const pool: any = new pg.default.Pool({ connectionString, max: 10, connectionTimeoutMillis: 3000 });
+  const pool: any = new pg.default.Pool({
+    connectionString,
+    max: 10,
+    connectionTimeoutMillis: 3000,
+    // 连接打上标签：pg_stat_activity 里能按服务筛，测试也能只查自己这一批连接
+    application_name: options.applicationName ?? 'dsh-roam-api',
+  });
 
   // 先探活：连不上要立刻失败，不能等到第一个请求才报错
   const probe = await pool.connect();

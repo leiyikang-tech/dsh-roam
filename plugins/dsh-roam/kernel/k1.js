@@ -24,7 +24,7 @@ export const KERNEL_VERSION = '0.1.1';
  *
  * 放在热内核而不是 index.js：契约探测不该让"换宿主适配"变成一次强制重启。
  */
-export const SUPPORTED_DSH = '>=1.2.41 <2.0.0';
+export const SUPPORTED_DSH = '>=1.2.41 <2.0.0-0';
 
 /**
  * 启动期契约探测。探的是**能力**而不是版本号：拿不到宿主版本时，能力仍在就还能跑。

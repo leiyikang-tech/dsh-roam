@@ -83,6 +83,11 @@ console.log(`\n全量一次跑完：tests=${fullRun.tests} pass=${fullRun.pass} 
 const scripts = [
   { file: 'plugins/dsh-roam/test/smoke.mjs', label: '插件冒烟（47 项断言）' },
   { file: 'plugins/dsh-roam/test/host-load.mjs', label: '插件宿主加载（8 工具 + 守卫 + 面板路由）' },
+  {
+    file: 'plugins/dsh-roam/test/engines.test.mjs',
+    label: '适配范围（engines.dsh × 宿主算法矩阵）',
+    args: ['--test'],
+  },
   { file: 'plugins/dsh-roam/test/hot-reload.mjs', label: '插件热升级（换实现免重启）' },
   { file: 'plugins/dsh-roam/test/hot-boot.mjs', label: '引导层热重载（改注册面也不重启）' },
   { file: 'plugins/dsh-roam/test/panel.test.mjs', label: '会话面板渲染与交互（无浏览器）' },

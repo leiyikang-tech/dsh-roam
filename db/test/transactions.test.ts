@@ -22,8 +22,8 @@ function tenantOf(tag: string): string {
   return `${tag}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function makePool(max = 6): any {
-  return new pg.default.Pool({ connectionString: DATABASE_URL, max });
+function makePool(max = 6, applicationName = `roam-conn-${Math.random().toString(36).slice(2, 8)}`): any {
+  return new pg.default.Pool({ connectionString: DATABASE_URL, max, application_name: applicationName });
 }
 
 async function withClient(fn: (client: any) => Promise<void>): Promise<void> {
@@ -36,12 +36,23 @@ async function withClient(fn: (client: any) => Promise<void>): Promise<void> {
   }
 }
 
-/** 当前库里是否有挂着的事务（泄漏连接、持锁不放的第一现场） */
-async function idleInTransaction(client: any): Promise<number> {
-  const { rows } = await client.query(
-    `SELECT count(*)::int AS n FROM pg_stat_activity
-      WHERE state = 'idle in transaction' AND datname = current_database()`,
-  );
+/**
+ * 当前库里是否有挂着的事务（泄漏连接、持锁不放的第一现场）。
+ *
+ * 必须按 application_name 过滤：pg_stat_activity 是**整库**视角，
+ * 而测试文件是并行进程，别人正常持有的连接会被误判成"泄漏"。
+ */
+async function idleInTransaction(client: any, applicationName?: string): Promise<number> {
+  const { rows } = applicationName
+    ? await client.query(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE state = 'idle in transaction' AND datname = current_database() AND application_name = $1`,
+        [applicationName],
+      )
+    : await client.query(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE state = 'idle in transaction' AND datname = current_database()`,
+      );
   return Number(rows[0].n);
 }
 
@@ -144,7 +155,9 @@ test('事务不残留：一批请求跑完后没有 idle in transaction', { skip
   const { buildServer } = await import('../../apps/roam-api/src/server.ts');
   const { createPgRuntimeOptions } = await import('../../apps/roam-api/src/pg-wiring.ts');
 
-  const { options, close } = await createPgRuntimeOptions(DATABASE_URL);
+  // 只统计自己这一批连接：整库视角会把并行测试进程的正常连接误判成泄漏
+  const applicationName = `roam-leak-${Math.random().toString(36).slice(2, 8)}`;
+  const { options, close } = await createPgRuntimeOptions(DATABASE_URL, { applicationName });
   const server = buildServer(options);
   await server.ready();
   const tenantId = tenantOf('leak');
@@ -168,7 +181,7 @@ test('事务不残留：一批请求跑完后没有 idle in transaction', { skip
     }
 
     await withClient(async (client) => {
-      assert.equal(await idleInTransaction(client), 0, '请求结束后不应有悬挂事务（会一直持锁、吃连接）');
+      assert.equal(await idleInTransaction(client, applicationName), 0, '请求结束后不应有悬挂事务（会一直持锁、吃连接）');
     });
   } finally {
     await server.close();
@@ -278,7 +291,8 @@ test('Outbox 租约过期后可被接手（消费者崩溃不至于让事件永�
 test('输入仲裁并发：同 Session 两个连接同时提交，arbSeq 不重复', { skip }, async () => {
   const { PgInputArbiter } = await import('../../packages/kernel/src/index.ts');
 
-  const pool = makePool(6);
+  const applicationName = `roam-arb-${Math.random().toString(36).slice(2, 8)}`;
+  const pool = makePool(6, applicationName);
   const arbiter = new PgInputArbiter(pool);
   const tenantId = tenantOf('arbc');
   const sessionId = `sess-${tenantId}`;
@@ -304,7 +318,7 @@ test('输入仲裁并发：同 Session 两个连接同时提交，arbSeq 不重�
     assert.deepEqual(seqs, [1, 2, 3, 4, 5], `arbSeq 必须是 1..5 不重不漏，实际 ${seqs.join(',')}`);
 
     await withClient(async (client) => {
-      assert.equal(await idleInTransaction(client), 0, '仲裁结束后不应留下悬挂事务');
+      assert.equal(await idleInTransaction(client, applicationName), 0, '仲裁结束后不应留下悬挂事务');
     });
   } finally {
     await pool.end();

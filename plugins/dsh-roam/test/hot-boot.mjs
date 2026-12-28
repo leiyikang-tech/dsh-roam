@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const dir = await mkdtemp(join(tmpdir(), 'roam-boot-'));
+// 同 hot-reload：账本按 $DSH_HOME 解析，必须隔离到临时目录
+process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'roam-boot-home-'));
 const bootDir = join(dir, 'boot');
 await mkdir(bootDir, { recursive: true });
 

@@ -6,21 +6,32 @@
 
 ## 0. 适配的 DSH 版本
 
-**声明范围：`>=1.2.41 <2.0.0`**（`package.json` 的 `engines.dsh`，与 `index.js` 的 `SUPPORTED_DSH` 同源）。
+**声明范围：`>=1.2.41 <2.0.0-0`**（`package.json` 的 `engines.dsh`，与 `kernel/k1.js` 的 `SUPPORTED_DSH` 同源，`engines.test.mjs` 守着两处一致）。
 
-| DSH 版本 | 状态 | 依据 |
+| DSH 版本 | 能装上吗 | 状态 |
 |---|---|---|
-| **1.2.41**（Desktop） | **已核验** | 五条 seam 全部取自这一版 `app.asar`（sha256 `51841695b0028379eeb07f034c583596102067ca80dd2f17cf8e6be373d777d3`），见 `docs/dsh-verification.md`；本机实际运行中 |
-| 1.2.x（≥1.2.41） | 未核验，理论上兼容 | 同一 minor 内插件入口契约不变；**没有**实证 |
-| 1.3 ~ 1.x | 未核验 | 若 `name/inject/apply` 或 `ctx.plugin`/`ctx.tools.register` 变形，需重新走一遍 G2 |
-| 0.x | **不支持** | `docs/adr-001-dsh-as-host.md` 里记的 `0.2.2-rc.5` 是早期观测，早于 seam 核验，已作废 |
-| 2.x | **不支持** | 大版本按"可能破坏契约"处理 |
+| 1.2.41 | ✅ 能装 | **已核验**：五条 seam 取自这一版 `app.asar`（sha256 `51841695b0028379eeb07f034c583596102067ca80dd2f17cf8e6be373d777d3`），且本机正在跑 |
+| 1.2.42 ~ 1.99.x | ✅ 能装 | 未核验。同 1.x 内入口契约不变，但没有实证 |
+| 2.0.0 / 2.0.0-rc.1 | ❌ 被拒 | 上限写 `<2.0.0-0` 就是为了连 2.x 预发布一起挡掉 |
+| 1.2.40 及以下 | ❌ 被拒 | 低于下限 |
+| 0.x（如 ADR-001 记的 0.2.2-rc.5） | ❌ 被拒 | 早期观测，早于 seam 核验，已作废 |
 
-为什么把范围写这么窄：热升级链依赖四个具体能力——`ctx.tools.register`、`ctx.inject(['webServer'])`、
-`ctx.plugin`（重挂载）、`ctx.on('tools/pre-execute')`（守卫）。任何一项变了，插件不是"功能少一点"，
-而是"装上了但一片哑"。所以宁可在安装期被 `engines.dsh` 拦下，也不要运行时才发现。
+### 宿主怎么判（1.2.41 实测代码，不是推测）
 
-启动期还有一道**能力探测**（`index.js` 的 `assertHostContract`），不依赖版本号：
+`inferPluginRuntimeCompatibility(manifest, runtimeVersion)`，`runtimeVersion` 就是 `dsh --version` 显示的值：
+
+1. **有 `engines.dsh` 就只看它**，`@deepseek-ai/dsh*` 的 peer 范围被忽略；没有才回退到 peer 规则。
+2. `engines.dsh` 里出现 `workspace:` → 判不兼容；`engines` 不是对象、或 `engines.dsh` 不是字符串 → **整包被拒**（比版本不符更严重）。
+3. 范围只认这套语法：`||` 分隔、空格 AND、`^ ~ >= > <= < =`、裸版本。**不认 `1.2.x` 这类通配**（单独 `*`/`x`/`X` 除外）——写宽了不会报错，只会永远匹配不上。
+4. 不兼容 → 返回 `incompatible-version` 拒绝记录（`requirements` 里写 `engines.dsh`），需要用户对**精确版本**显式豁免才能装。
+
+`plugins/dsh-roam/test/engines.test.mjs` 把这四条实现成断言，跑 10 个版本的矩阵：改范围不改测试会红。
+
+### 为什么把范围卡这么紧
+
+热升级链依赖四个具体能力——`ctx.tools.register`、`ctx.inject(['webServer'])`、`ctx.plugin`（重挂载）、`ctx.on('tools/pre-execute')`（守卫）。任何一项变形，插件不是"少个功能"，是"装上了但一片哑"。宁可安装期被 `engines.dsh` 拦下。
+
+启动期还有一道**能力探测**（`kernel/k1.js` 的 `assertHostContract`，不依赖版本号）：
 
 | 能力 | 缺失时 |
 |---|---|
@@ -29,7 +40,26 @@
 | `ctx.on` | 降级：无 `tools/pre-execute` 守卫 |
 | `ctx.plugin` | 降级：热升级退化为直接 `apply`，旧实现靠返回的 dispose 清理 |
 
-降级会写一行 `logger.warn`，不静默——"装上了但某一面不工作"比"装不上"更难查。
+降级会写一行 `logger.warn`，不静默。
+
+## 0.1 装成 npm 包
+
+```bash
+cd plugins/dsh-roam
+npm pack --pack-destination ../../dist      # 打包前自动跑 prepack 自检
+# → dist/local-dsh-roam-0.1.1.tgz（12 个文件，23 KB）
+
+# 宿主侧安装（任选其一）
+dsh plugin add ./dist/local-dsh-roam-0.1.1.tgz        # 官方 CLI
+# 或 插件管理器 → 从本地 bundle 安装 → 选这个 tgz
+```
+
+`prepack` 会在打包前依次跑：版本门禁 → 适配范围矩阵 → 免重启门禁 → 插件自检 → 清单文件齐全。
+任何一项失败就中止打包——不产出"看起来能装、装上去坏掉"的包。
+
+包内容（12 个文件）：`index.js` `kernel/` `boot/` `impl/` `client.js` `cordis.patch.yml` `locale/` `icon.svg` `README.md` `LICENSE` `package.json`。
+
+> 名称 `@local/dsh-roam` 是本地 scope。要发到公共 npm，需要改成你拥有的 scope（如 `@yourorg/dsh-roam`），否则 `npm publish` 会因 scope 无权限被拒。
 
 ## 1. 为什么是"插件 + 服务"两条腿
 

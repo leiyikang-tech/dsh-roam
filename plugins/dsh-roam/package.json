@@ -5,7 +5,7 @@
   "description": "DSH Roam：跨会话、跨设备存活的任务板（8 个工具 + 工具守卫 + 只读 HTTP 面 + 会话面板 + 免重启热升级）",
   "engines": {
     "node": ">=22.12.0",
-    "dsh": ">=1.2.41 <2.0.0"
+    "dsh": ">=1.2.41 <2.0.0-0"
   },
   "exports": {
     ".": "./index.js",
@@ -23,8 +23,21 @@
     "locale/en.json",
     "locale/zh.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "scripts": {
+    "prepack": "node scripts/prepack.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/leiyikang-tech/dsh-roam.git",
+    "directory": "plugins/dsh-roam"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -32,7 +45,6 @@
     "client": {
       "platform": "web",
       "inject": [
-        "@deepseek-ai/dsh-client-runtime",
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
