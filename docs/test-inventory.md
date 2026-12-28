@@ -1,7 +1,7 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-28T00:35:31.372Z
+> 生成时间：2026-12-28T01:38:04.303Z
 
 合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 19 个。
 
@@ -68,7 +68,7 @@
 
 | 脚本 | 内容 | 结果 |
 |---|---|---|
-| `plugins/dsh-roam/test/smoke.mjs` | 插件冒烟（47 项断言） | ❌ |
+| `plugins/dsh-roam/test/smoke.mjs` | 插件冒烟（47 项断言） | ✅ |
 | `plugins/dsh-roam/test/host-load.mjs` | 插件宿主加载（8 工具 + 守卫 + 面板路由） | ✅ |
 | `plugins/dsh-roam/test/engines.test.mjs` | 适配范围（engines.dsh × 宿主算法矩阵） | ✅ |
 | `plugins/dsh-roam/test/hot-reload.mjs` | 插件热升级（换实现免重启） | ✅ |

@@ -79,15 +79,34 @@ ROAM_MATRIX_DIR=D:/work/dsh-matrix node tools/dsh-matrix.mjs --write   # 复用�
 ```bash
 cd plugins/dsh-roam
 npm pack --pack-destination ../../dist      # 打包前自动跑 prepack 自检
-# → dist/local-dsh-roam-0.1.2.tgz（12 个文件，23 KB）
-
-# 宿主侧安装（任选其一）
-dsh plugin --profile <name> add ./dist/local-dsh-roam-0.1.2.tgz   # 官方 CLI
-# 或 插件管理器 → 从本地 bundle 安装 → 选这个 tgz
+# → dist/local-dsh-roam-0.1.3.tgz（12 个文件，23 KB）
 ```
 
-`prepack` 会在打包前依次跑：版本门禁 → 适配范围矩阵 → 免重启门禁 → 插件自检 → 清单文件齐全。
-任何一项失败就中止打包——不产出"看起来能装、装上去坏掉"的包。
+### 三种"以文件安装"的方式
+
+| 方式 | 命令 / 操作 | 实测 |
+|---|---|---|
+| **DSH Desktop 插件管理器** | 插件管理器 → 从本地 `.tgz` 安装（内部走 `install_local_workbench` / `installBundle`） | ✅ 已装 0.1.3，代际 `local+dsh-roam+0.1.3+…`，**需要重启 Harness 生效** |
+| **DSH CLI（npm 发行线）** | `dsh plugin --profile <name> add ./dist/local-dsh-roam-0.1.3.tgz` | ✅ 0.2.2-rc.5 / 0.3.0-rc.5 / 0.4.0-rc.1 三版均装上并进入组合树 |
+| **普通 npm 项目** | `npm install ./dist/local-dsh-roam-0.1.3.tgz` | ✅ 装上、`index.js` 与 `kernel/k1.js` 可 import；但**不会**注册成 bundle |
+
+### Desktop 本地安装的硬性清单契约（宿主 `prepareLocalInstall` 逐条校验）
+
+少任何一条都会被拒，报错原文：
+`The archive must declare a named, versioned workbench with bundle and client entries.`
+
+| 要求 | 我们的值 |
+|---|---|
+| 合法 npm 包名 | `@local/dsh-roam` |
+| `version` 非空字符串 | `0.1.3` |
+| `dsh.bundle.patch` 字符串 | `./cordis.patch.yml` |
+| `dsh.client.platform === 'web'` | `web` |
+| `dsh.client.inject` **包含 `dsh-desktop-workbenches`** | 已加（缺它必被拒） |
+| `exports['./client']` 字符串 | `./client.js` |
+
+`dsh-desktop-workbenches` 是"这是桌面工作台形态的客户端 bundle"的标记——本机已装的
+`dsh-deck-workbench`、`dsh-workbench-project-console` 都只声明它一个。`prepack` 现在把
+这六条做成断言，改清单改坏了打不出包。
 
 包内容（12 个文件）：`index.js` `kernel/` `boot/` `impl/` `client.js` `cordis.patch.yml` `locale/` `icon.svg` `README.md` `LICENSE` `package.json`。
 

@@ -50,6 +50,22 @@ if (missing.length > 0) {
   for (const entry of missing) console.log(`    缺失: ${entry}`);
 }
 
+// 文件安装契约：DSH Desktop 的"从本地 .tgz 安装"会逐条校验这几项
+// （宿主代码 prepareLocalInstall 里的判断），任缺一条就报
+// "The archive must declare a named, versioned workbench with bundle and client entries."
+const localInstallProblems = [];
+if (!/^(@[^/]+\/)?[^/]+$/.test(pkg.name ?? '')) localInstallProblems.push('包名不符合 npm 名称形状');
+if (typeof pkg.version !== 'string' || pkg.version.length === 0) localInstallProblems.push('缺 version');
+if (typeof pkg.dsh?.bundle?.patch !== 'string' || !pkg.dsh.bundle.patch) localInstallProblems.push('缺 dsh.bundle.patch');
+if (pkg.dsh?.client?.platform !== 'web') localInstallProblems.push('dsh.client.platform 必须是 web');
+if (!Array.isArray(pkg.dsh?.client?.inject) || !pkg.dsh.client.inject.includes('dsh-desktop-workbenches')) {
+  localInstallProblems.push('dsh.client.inject 必须包含 dsh-desktop-workbenches');
+}
+if (typeof pkg.exports?.['./client'] !== 'string') localInstallProblems.push("缺 exports['./client']");
+console.log(`${localInstallProblems.length === 0 ? '✔' : '✖'} Desktop 本地 .tgz 安装契约`);
+for (const problem of localInstallProblems) console.log(`    ${problem}`);
+if (localInstallProblems.length > 0) failures.push('Desktop 本地安装契约');
+
 if (failures.length > 0) {
   console.error(`\n打包中止：${failures.join('、')}`);
   process.exit(1);
