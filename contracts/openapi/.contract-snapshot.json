@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T04:45:53.031Z",
+  "generatedAt": "2026-12-28T05:51:34.020Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -1120,6 +1120,45 @@
         "cursor:query:optional",
         "limit:query:optional",
         "runtimeId:path:required"
+      ],
+      "enums": {}
+    },
+    "listTasks": {
+      "method": "GET",
+      "path": "/tasks",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional",
+        "state:query:optional"
+      ],
+      "enums": {}
+    },
+    "getTask": {
+      "method": "GET",
+      "path": "/tasks/{taskId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "500"
+      ],
+      "params": [
+        "taskId:path:required"
       ],
       "enums": {}
     },

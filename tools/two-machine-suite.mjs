@@ -225,6 +225,51 @@ async function run() {
     return `${events.length} 个事件${sawFinal ? '，末条 final=true' : '（8 秒内未收尾，对端按 30s 超时窗口结束）'}`;
   });
 
+  await record('BOARD-1', '共享任务板：对端 REST 读面能列出 A2A 建的任务', async () => {
+    const response = await fetch(peer + '/api/roam/v1/tasks?limit=20', {
+      headers: {
+        authorization: 'Bearer suite-token',
+        'x-tenant-id': tenantId,
+        'x-principal-id': 'suite',
+        'x-scopes': 'task.read',
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+    assert(response.status === 200, 'HTTP ' + response.status);
+    const payload = await response.json();
+    const items = Array.isArray(payload?.data?.items) ? payload.data.items : [];
+    const ids = items.map((task) => task.taskId);
+    const expected = createdTasks[0];
+    assert(ids.includes(expected), '板里没有 ' + expected + '，实际 ' + ids.slice(0, 5).join(','));
+    return '共 ' + items.length + ' 条，含 ' + expected;
+  });
+
+  await record('BOARD-2', '共享任务板：单条读面与板上任务一致', async () => {
+    const target = createdTasks[0];
+    const response = await fetch(peer + '/api/roam/v1/tasks/' + target, {
+      headers: {
+        authorization: 'Bearer suite-token',
+        'x-tenant-id': tenantId,
+        'x-principal-id': 'suite',
+        'x-scopes': 'task.read',
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+    assert(response.status === 200, 'HTTP ' + response.status);
+    const payload = await response.json();
+    assert(payload?.data?.taskId === target, 'taskId 不一致：' + JSON.stringify(payload?.data)?.slice(0, 120));
+    return payload.data.state;
+  });
+
+  await record('BOARD-3', '共享任务板：不带凭证 401（板不能被匿名读）', async () => {
+    const response = await fetch(peer + '/api/roam/v1/tasks', {
+      headers: { 'x-tenant-id': tenantId },
+      signal: AbortSignal.timeout(10_000),
+    });
+    assert(response.status === 401, '应 401，实际 ' + response.status);
+    return '401';
+  });
+
   await record('A2A-6', '跨租户取不到别人的任务（隔离）', async () => {
     const { json } = await getTask(createdTasks[0], { 'x-tenant-id': `${tenantId}-other` });
     assert(json?.error, `换租户居然读到了任务：${JSON.stringify(json).slice(0, 200)}`);

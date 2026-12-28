@@ -1,9 +1,9 @@
 /**
- * 领域层全覆盖测试：把 85 个 REST 路由全部注册到 ApiRuntime，逐个调用一遍。
+ * 领域层全覆盖测试：把 87 个 REST 路由全部注册到 ApiRuntime，逐个调用一遍。
  *
  * 目的不是断言每个业务细节（那是 apps/roam-api/test/behavior.test.ts 的事），
  * 而是保证"每个 handler 都真的被执行、都不抛未捕获异常、都返回标准包络"。
- * 这是"85 项操作是否都活着"的机械检查。
+ * 这是"87 项操作是否都活着"的机械检查。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,12 +42,12 @@ const headers = {
   'idempotency-key': 'idem-domain-0001',
 };
 
-test('85 条 REST 路由全部注册成功', () => {
+test('87 条 REST 路由全部注册成功', () => {
   const { runtime, specs } = build();
-  assert.equal(specs.length, 85, `domainRoutes() 返回 ${specs.length} 条`);
-  assert.equal(runtime.routeCount, 85);
+  assert.equal(specs.length, 87, `domainRoutes() 返回 ${specs.length} 条`);
+  assert.equal(runtime.routeCount, 87);
   const operations = new Set(runtime.listRoutes().map((route) => route.operationId));
-  assert.equal(operations.size, 85, 'operationId 不应重复');
+  assert.equal(operations.size, 87, 'operationId 不应重复');
 });
 
 test('无路径参数的 GET：每条都执行且返回 200 + 包络', async () => {
@@ -107,7 +107,7 @@ test('空账本下读接口返回空集合而不是 404', async () => {
   }
 });
 
-test('每个 operationId 都能在契约矩阵里找到（domain 与 95 操作对齐）', async () => {
+test('每个 operationId 都能在契约矩阵里找到（domain 与 97 操作对齐）', async () => {
   const { readFileSync } = await import('node:fs');
   const inventory = JSON.parse(
     readFileSync(new URL('../../../contracts/openapi/.operations.json', import.meta.url), 'utf8'),

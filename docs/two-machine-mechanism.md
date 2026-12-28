@@ -9,9 +9,10 @@
 ┌─────────────────────── A 机（控制面）───────────────────────┐
 │  roam-api (Fastify)          PostgreSQL                      │
 │   ├─ A2A  /a2a               ├─ roam_document（任务/会话/映射）│
-│   ├─ REST /api/roam/v1/...    ├─ input_arbitration（输入仲裁） │
-│   ├─ SSE  .../stream          ├─ idempotency_record（幂等）    │
-│   └─ 名片 /.well-known/...     └─ outbox_event（事件）         │
+│   ├─ REST /api/roam/v1/tasks ├─ input_arbitration（输入仲裁） │
+│   ├─ REST /api/roam/v1/...    ├─ idempotency_record（幂等）    │
+│   ├─ SSE  .../stream          └─ outbox_event（事件）         │
+│   └─ 名片 /.well-known/...                                    │
 └──────────────────────────────────────────────────────────────┘
                     ▲                        ▲
          A2A / REST / SSE            A2A / REST / SSE
@@ -19,15 +20,15 @@
         ┌───────────┴──────┐      ┌──────────┴─────────┐
         │ B 机 DSH（插件）  │      │ C 机 DSH（插件）    │  ← 同一种包，装几次都行
         │ 8 工具 + 面板     │      │ 8 工具 + 面板       │
-        └──────────────────┘      └────────────────────┘
+        └──────────────────┘      └──────────────────┘
 ```
 
 三条铁律：
 
 1. **控制面无状态**：roam-api 可起多份，进程里不存业务状态；唯一共享状态是 PostgreSQL。
 2. **只有 A 机需要库**：B/C 机只装插件，不装 PG、不装服务端。
-3. **插件账本仍是本机文件**（`$DSH_HOME/roam-ledger/tasks.json`）：单机可用；跨机共享任务板**未实现**，
-   跨机协同目前走 A2A 委派与 REST 输入通道。这条边界别记错。
+3. **插件账本是本机文件 + 对端只读合并**：设了 `ROAM_API_URL` 时面板显示"共享板"
+   （本地任务 + A 机任务按 taskId 合并），没设或对端不可达时降级成本地并明确标记。
 
 ## 2. 跨机写路径（B → A）
 
@@ -48,7 +49,24 @@ B 机 roam_a2a_delegate
 
 **租户隔离**：所有读写都带 `x-tenant-id`，取别人租户的任务返回 A2A 错误（-32001 族），不泄露内容。[A2A-6]
 
-## 3. 状态机与取消
+## 3. 共享任务板（B 的面板看得到 A 的任务）
+
+```
+B 机面板 GET /roam/tasks
+  ├─ 读本地账本（离线也能用）                                [FIX-1、shared-board 单测]
+  ├─ ROAM_API_URL 已配置 → GET http://A/api/roam/v1/tasks?limit=N
+  │    headers: authorization: Bearer <ROAM_API_TOKEN>
+  │             x-tenant-id: <ROAM_TENANT>
+  │             x-scopes: task.read        ← 少了这个会 403（不是 401）
+  ├─ 按 taskId 合并（本地标 source=local，对端标 source=remote），按 updatedAt 倒序
+  └─ 返回 board: { mode: 'shared' | 'local' | degraded, peer, tenantId, remoteCount, localCount }
+```
+
+- 对端不可达 → `mode: 'local'` + `degraded: true` + 原因，**面板不会被打空**。
+- 板是只读的：任务的**创建**走 A2A（`roam_a2a_delegate`），**状态推进**目前仍只在本机账本，
+  跨机状态同步未实现（见 §8）。[BOARD-1/2/3]
+
+## 4. 状态机与取消
 
 ```
 QUEUED ──start──▶ RUNNING ──wait──▶ WAITING ──resume──▶ RUNNING
@@ -60,7 +78,7 @@ QUEUED ──start──▶ RUNNING ──wait──▶ WAITING ──resume─�
 - 终态（COMPLETED / CANCELED / FAILED）拒绝再收消息（`TaskNotCancelable`）。
 - `CancelTask` 幂等：重复取消返回同一终态，不报错、不变版本。[A2A-4]
 
-## 4. 三条并发保证（都在 A 机的库里落地）
+## 5. 三条并发保证（都在 A 机的库里落地）
 
 | 保证 | 机制 | 用例 |
 |---|---|---|
@@ -70,7 +88,7 @@ QUEUED ──start──▶ RUNNING ──wait──▶ WAITING ──resume─�
 
 同一条输入换内容必须 409，**不能**按首次内容静默执行——否则两台机器会各自算一次，任务板出现两条互相矛盾的进度。[REST-2]
 
-## 5. 事件与流
+## 6. 事件与流
 
 - **A2A 流式**：`SendStreamingMessage` 返回 `text/event-stream`，事件逐条推送，收尾带 `final: true`；
   对端默认 30s 窗口。客户端可以随时断开，断开不影响任务落库。[A2A-5]
@@ -79,17 +97,27 @@ QUEUED ──start──▶ RUNNING ──wait──▶ WAITING ──resume─�
 - **Outbox**：业务写与事件在同一个事务里落库（`outbox_event`），派发器另有租约与重试；
   跨机 SSE 续传**未实现**（`Last-Event-Seq` 只在设计里）。
 
-## 6. 失败模式与期望行为
+## 7. 失败模式与期望行为
 
 | 情况 | 期望 | 用例 |
 |---|---|---|
 | A 机没起 / 端口不通 | 客户端在超时内失败并报错，不挂死 | A2A-7 |
-| A 机只监听 127.0.0.1 | B 机得到 `ECONNREFUSED`（不是 401）——看到这个先查 `ROAM_BIND_HOST` | 文档 §7 |
+| A 机只监听 127.0.0.1 | B 机得到 `ECONNREFUSED`（不是 401）——看到这个先查 `ROAM_BIND_HOST` | 文档 §9 |
 | 名片里的 url 是 127.0.0.1 | 说明 `ROAM_PUBLIC_BASE_URL` 没设，对端拿到的是它自己 | PRE-3 |
 | 网络抖动导致重发 | messageId 去重，仍有 1 条任务 | A2A-3 |
-| 两台机器连了不同的库 | 幂等/仲裁各算一次，任务重复——这是配置错误，不是代码能兜住的 | 文档 §7 |
+| 插件拿板时缺 `x-scopes` | 403，不是 401——鉴权过了但没权限 | BOARD-1（踩过） |
+| 两台机器连了不同的库 | 幂等/仲裁各算一次，任务重复——这是配置错误，不是代码能兜住的 | 文档 §9 |
 
-## 7. 验收套件
+## 8. 还没做的（别当成已通）
+
+| 缺口 | 现状 | 影响 |
+|---|---|---|
+| **跨机状态同步** | 插件推进状态只写本地账本 | A 机的任务在板上不会跟着 B 机的操作变 |
+| **跨机创建走 REST** | 只能经 A2A 建任务 | 面板/工具没法"本地建一条、推到 A" |
+| **SSE 续传** | 只有 `once=1` 回放最近 5 条 | 断线重连会漏事件 |
+| **插件工具读板** | `roam_task_list` 仍只读本地账本 | 工具与面板口径不同（面板是共享板） |
+
+## 9. 验收套件
 
 ```bash
 # 在 B 机（或任意能访问 A 机的机器）执行，装完插件即可跑
@@ -102,13 +130,14 @@ node tools/two-machine-suite.mjs --peer http://<A机地址>:7788 \
 
 输出：控制台逐条 PASS/FAIL/SKIP，另存 `dist/two-machine-report.json` 与同名 `.md`（可直接贴进验收单）。
 
-用例清单（16 条，分三组）：
+用例清单（19 条，分四组）：
 
 | 组 | 用例 | 验的是什么 |
 |---|---|---|
 | 预检 | PRE-1/2/3 | 名片可取、对端不是回环、名片自报地址可用 |
 | 夹具 | FIX-1 | 测试任务构建（run 级租户，反复跑不污染） |
 | A2A | A2A-1..7 | 建/读/重试去重/取消/流式/租户隔离/不可达 |
+| 共享板 | BOARD-1/2/3 | REST 读面能列 A2A 建的任务、单条一致、匿名 401 |
 | REST | REST-1..5 | 幂等回放、同 key 换内容 409、仲裁并发、版本锁、SSE 鉴权 |
 
 运行约定：
@@ -117,7 +146,7 @@ node tools/two-machine-suite.mjs --peer http://<A机地址>:7788 \
 - 没给 `--db` 时 REST 组标 `SKIP` 而不是伪装通过；
 - 退出码：全过 0，有失败 1（SKIP 不计失败）。
 
-## 8. 一句话总结
+## 10. 一句话总结
 
 跨机协同 = **A 机的库 + A2A/REST/SSE 三个协议面 + 幂等/仲裁/版本锁三道并发闸门**，
-B 机只需要装一个 24 KB 的插件包。共享任务板（面板里看同一批任务）还没做，那是下一块活。
+B 机只需要装一个约 25 KB 的插件包；面板能读到同一块板，但任务的**状态推进**还没跨机同步。

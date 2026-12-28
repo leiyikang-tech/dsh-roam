@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-26T22:10:03.968Z",
-  "total": 95,
+  "generatedAt": "2026-12-28T05:52:49.962Z",
+  "total": 97,
   "transport": {
-    "rest": 85,
+    "rest": 87,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -29,6 +29,7 @@
     "API-SS-001": 1,
     "API-PL-UI": 7,
     "API-TS-SIDEEFFECT": 3,
+    "API-TS-QUERY": 2,
     "API-WS-HIERARCHY": 2,
     "API-RB-ACL": 4,
     "API-SG-CREDENTIAL": 3,
@@ -1407,6 +1408,41 @@
       ]
     },
     {
+      "operationId": "getTask",
+      "method": "GET",
+      "path": "/tasks/{taskId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-QUERY",
+      "summary": "??????",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "getTaskDeadline",
       "method": "GET",
       "path": "/tasks/{taskId}/deadline",
@@ -2142,6 +2178,50 @@
         },
         {
           "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listTasks",
+      "method": "GET",
+      "path": "/tasks",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-QUERY",
+      "summary": "???????????????",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "state",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "cursor",
           "in": "query",
           "required": false
         }

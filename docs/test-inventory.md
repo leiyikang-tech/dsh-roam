@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-28T05:20:45.708Z
+> 生成时间：2026-12-28T06:00:49.055Z
 
-合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 20 个。
+合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 21 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 95 项 + 行为 + WS） | 15 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 20 | ✅ |
+| 插件（smoke + 宿主加载） | 21 | ✅ |
 
 ## 逐文件明细
 
@@ -73,13 +73,14 @@
 | `plugins/dsh-roam/test/engines.test.mjs` | 适配范围（engines.dsh × 宿主算法矩阵） | ✅ |
 | `plugins/dsh-roam/test/hot-reload.mjs` | 插件热升级（换实现免重启） | ✅ |
 | `plugins/dsh-roam/test/hot-boot.mjs` | 引导层热重载（改注册面也不重启） | ✅ |
+| `plugins/dsh-roam/test/shared-board.test.mjs` | 共享任务板（对端合并 + 降级） | ✅ |
 | `plugins/dsh-roam/test/boot-routes.test.mjs` | 引导层晚就绪路由（冷启动 400 回归） | ✅ |
 | `plugins/dsh-roam/test/panel.test.mjs` | 会话面板渲染与交互（无浏览器） | ✅ |
 | `tools/version-gate.mjs` | 版本门禁（0.x 阶段、各包一致） | ✅ |
 | `db/test/integration.test.ts` | PostgreSQL 集成（无库显式跳过） | ✅ |
 | `db/test/transactions.test.ts` | 事务与并发护栏（连接复用/回滚/租约/并发仲裁） | ✅ |
 | `apps/roam-api/test/multi-node.test.ts` | 多机协同（两节点共用一个库） | ✅ |
-| `apps/roam-api/test/reachability.test.ts` | 85 项操作全量可达（无 500） | ✅ |
+| `apps/roam-api/test/reachability.test.ts` | 87 项操作全量可达（无 500） | ✅ |
 | `apps/roam-api/test/lifecycle.test.ts` | 生命周期链（副作用/策略/订阅/用量） | ✅ |
 | `apps/roam-api/test/errors.test.ts` | 错误路径与边界（拒绝得对） | ✅ |
 | `apps/roam-api/test/deep-branches.test.ts` | 深层分支（交互/媒体/会话/ACL/提醒） | ✅ |

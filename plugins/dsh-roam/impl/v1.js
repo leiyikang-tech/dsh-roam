@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.4';
+export const IMPL_VERSION = '0.1.5';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -281,6 +281,90 @@ async function listTasks(args) {
   return { items: filtered.slice(0, limit).map(modelTask), total: filtered.length, counts };
 }
 
+/**
+ * 共享任务板：把对端（A 机）的任务并进来。
+ *
+ * 为什么是"合并"而不是"替换"：B 机离线时也能建任务（本地账本），联网后要能同时看到
+ * 自己的和对端的。两边 taskId 空间不重叠，直接按 id 去重合并即可。
+ * 对端不可达不影响本地面板：返回 degraded 标记，让界面能说清"现在看到的是本地"。
+ */
+async function fetchRemoteBoard({ limit }) {
+  const baseUrl = (process.env.ROAM_API_URL ?? '').trim();
+  if (!baseUrl) return { configured: false };
+  const token = (process.env.ROAM_API_TOKEN ?? '').trim();
+  const tenantId = (process.env.ROAM_TENANT ?? 'tenant-default').trim();
+  const started = Date.now();
+  try {
+    const response = await fetch(`${baseUrl.replace(/\/$/, '')}/api/roam/v1/tasks?limit=${limit}`, {
+      headers: {
+        authorization: `Bearer ${token || 'roam-local'}`,
+        'x-tenant-id': tenantId,
+        'x-principal-id': 'dsh-roam-plugin',
+        // 宿主按 x-scopes 判权：缺了 task.read 会 403（不是 401），套件 BOARD-1 抓过这个坑
+        'x-scopes': 'task.read',
+      },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) {
+      return { configured: true, ok: false, error: `HTTP ${response.status}`, baseUrl, tenantId };
+    }
+    const payload = await response.json();
+    const items = Array.isArray(payload?.data?.items) ? payload.data.items : [];
+    return {
+      configured: true,
+      ok: true,
+      baseUrl,
+      tenantId,
+      elapsedMs: Date.now() - started,
+      items: items.map((task) => ({
+        taskId: String(task.taskId ?? task.id ?? ''),
+        title: String(task.title ?? ''),
+        state: String(task.state ?? 'UNKNOWN'),
+        version: Number(task.version ?? 1),
+        createdAt: String(task.createdAt ?? ''),
+        updatedAt: String(task.updatedAt ?? ''),
+        source: 'remote',
+      })),
+    };
+  } catch (error) {
+    return { configured: true, ok: false, error: String(error?.message ?? error), baseUrl, tenantId };
+  }
+}
+
+/** 合并本地账本与对端任务（按 taskId 去重，远端优先展示来源标记） */
+async function listBoard(args) {
+  const local = await listTasks(args);
+  const remote = await fetchRemoteBoard({ limit: args.limit ?? DEFAULT_LIST_LIMIT });
+  if (!remote.configured) return { ...local, board: { mode: 'local' } };
+  if (!remote.ok) {
+    return { ...local, board: { mode: 'local', degraded: true, error: remote.error, peer: remote.baseUrl } };
+  }
+
+  const seen = new Set(local.items.map((task) => task.taskId));
+  const merged = [...local.items.map((task) => ({ ...task, source: 'local' }))];
+  for (const task of remote.items) {
+    if (!seen.has(task.taskId)) {
+      merged.push(task);
+      seen.add(task.taskId);
+    }
+  }
+  merged.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+
+  return {
+    items: merged.slice(0, args.limit ?? DEFAULT_LIST_LIMIT),
+    total: merged.length,
+    counts: local.counts,
+    board: {
+      mode: 'shared',
+      peer: remote.baseUrl,
+      tenantId: remote.tenantId,
+      remoteCount: remote.items.length,
+      localCount: local.items.length,
+      elapsedMs: remote.elapsedMs,
+    },
+  };
+}
+
 async function viewTask(args) {
   const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
   if (taskId.length === 0) return { code: 'invalid_input', message: 'taskId 必填。' };
@@ -538,7 +622,7 @@ export async function handleHttpRequest(req, res) {
     const args = {};
     if (limitRaw !== null) args.limit = Number(limitRaw);
     if (stateRaw !== null) args.state = stateRaw;
-    const result = await listTasks(args);
+    const result = await listBoard(args);
     if (result.code !== undefined) {
       sendJson(res, 400, { error: { code: result.code, message: result.message, retryable: false }, meta: httpMeta() }, method);
       return;
@@ -937,6 +1021,7 @@ export function apply(ctx) {
                 guard: { type: 'object', additionalProperties: true },
                 bundle: { type: 'object', additionalProperties: true },
                 ledger: { type: 'object', additionalProperties: true },
+                board: { type: 'object', additionalProperties: true },
               },
               required: ['pid', 'http', 'guard', 'bundle', 'ledger'],
             },
@@ -950,6 +1035,7 @@ export function apply(ctx) {
         const tasks = Object.values(ledger.tasks);
         const states = {};
         for (const task of tasks) states[task.state] = (states[task.state] ?? 0) + 1;
+        const board = await fetchRemoteBoard({ limit: 1 });
         return {
           pid: process.pid,
           http: lastHttp,
@@ -965,6 +1051,14 @@ export function apply(ctx) {
             bindings: Object.keys(ledger.bindings).length,
             states,
           },
+          board: board.configured
+            ? {
+                mode: board.ok ? 'shared' : 'local-degraded',
+                peer: board.baseUrl,
+                tenantId: board.tenantId,
+                ...(board.ok ? { remoteCount: (board.items ?? []).length } : { error: board.error }),
+              }
+            : { mode: 'local' },
         };
       },
       isConcurrencySafe: () => true,

@@ -1084,6 +1084,14 @@ export function domainRoutes(): RouteSpec[] {
     r('getSessionEvents', 'GET', '/sessions/{sessionId}/events', 'API-SS-001', scope('session', 'read'), getSessionEvents),
     r('submitSessionInput', 'POST', '/sessions/{sessionId}/input', 'API-SS-003', scope('session', 'write'), submitSessionInput),
 
+    // API-TS-QUERY —— 跨机共享任务板的读面。
+    // 任务只能由 A2A 或插件创建（没有 REST 建任务入口），但"另一台机器要看同一批任务"
+    // 必须有 REST 读面：面板不是 A2A 客户端。
+    r('listTasks', 'GET', '/tasks', 'API-TS-QUERY', scope('task', 'read'),
+      listHandler(tasks.collection, { filterKeys: ['state'] })),
+    r('getTask', 'GET', '/tasks/{taskId}', 'API-TS-QUERY', scope('task', 'read'),
+      getHandler(tasks.collection, 'taskId')),
+
     // API-TS-DEADLINE
     r('setTaskDeadline', 'PUT', '/tasks/{taskId}/deadline', 'API-TS-DEADLINE', scope('task', 'write'),
       async (input) => {

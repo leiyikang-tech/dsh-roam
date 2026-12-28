@@ -2325,6 +2325,103 @@ paths:
       x-contract-id: API-RM-TELEMETRY
       x-related-requirements: RM-10
       x-implementation-type: ROAM_NEW
+  /tasks:
+    get:
+      operationId: listTasks
+      summary: ???????????????
+      description: ' ??????A2A ???????? task ?????/??????????
+        ????????Contract: API-TS-QUERY. Requirements: TS-01. Implementation classification:
+        ROAM_NEW.'
+      tags:
+      - TS
+      parameters:
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ???
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TaskPage'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-QUERY
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
+  /tasks/{taskId}:
+    get:
+      operationId: getTask
+      summary: ??????
+      description: ' ???????????Contract: API-TS-QUERY. Requirements: TS-01.
+        Implementation classification: ROAM_NEW.'
+      tags:
+      - TS
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ???
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Task'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-QUERY
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
   /tasks/{taskId}/deadline:
     put:
       operationId: setTaskDeadline
@@ -6063,6 +6160,55 @@ components:
       - attempt
       - status
       - newRuntimeId
+      additionalProperties: false
+    Task:
+      type: object
+      properties:
+        taskId:
+          type: string
+        title:
+          type: string
+        goal:
+          type: string
+        priority:
+          type: string
+        state:
+          type: string
+        version:
+          type: integer
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        dueAt:
+          type: string
+        waitingOn:
+          type: string
+        lastNote:
+          type: string
+      required:
+      - taskId
+      - title
+      - state
+      - version
+      - createdAt
+      - updatedAt
+      additionalProperties: false
+    TaskPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        nextCursor:
+          type: [string, 'null']
+        hasMore:
+          type: boolean
+      required:
+      - items
+      - nextCursor
+      - hasMore
       additionalProperties: false
     TaskAttemptPage:
       type: object

@@ -1,5 +1,5 @@
 {
-  "version": "0.1.1",
+  "version": "0.1.4",
   "bootstrapSha1": "bd0891cc4cadbbfb",
   "tools": [
     {
@@ -8,7 +8,7 @@
     },
     {
       "name": "roam_diagnostics",
-      "spec": "f52d8cc6abaa5212"
+      "spec": "a50ae00656cfa501"
     },
     {
       "name": "roam_task_bind",
@@ -100,6 +100,14 @@
         "引导层 index.js 变了（启动期代码）"
       ],
       "version": "0.1.1"
+    },
+    {
+      "at": "2026-12-28T05:57:11.713Z",
+      "reason": "诊断工具输出新增 board（共享任务板状态）：对端/租户/远端条数，属于工具 schema 变化",
+      "changes": [
+        "工具 roam_diagnostics 的 schema/描述变了"
+      ],
+      "version": "0.1.4"
     }
   ]
 }

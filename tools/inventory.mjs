@@ -91,6 +91,11 @@ const scripts = [
   { file: 'plugins/dsh-roam/test/hot-reload.mjs', label: '插件热升级（换实现免重启）' },
   { file: 'plugins/dsh-roam/test/hot-boot.mjs', label: '引导层热重载（改注册面也不重启）' },
   {
+    file: 'plugins/dsh-roam/test/shared-board.test.mjs',
+    label: '共享任务板（对端合并 + 降级）',
+    args: ['--test'],
+  },
+  {
     file: 'plugins/dsh-roam/test/boot-routes.test.mjs',
     label: '引导层晚就绪路由（冷启动 400 回归）',
     args: ['--test'],
@@ -100,7 +105,7 @@ const scripts = [
   { file: 'db/test/integration.test.ts', label: 'PostgreSQL 集成（无库显式跳过）', args: ['--test'] },
   { file: 'db/test/transactions.test.ts', label: '事务与并发护栏（连接复用/回滚/租约/并发仲裁）', args: ['--test'] },
   { file: 'apps/roam-api/test/multi-node.test.ts', label: '多机协同（两节点共用一个库）', args: ['--test'] },
-  { file: 'apps/roam-api/test/reachability.test.ts', label: '85 项操作全量可达（无 500）' },
+  { file: 'apps/roam-api/test/reachability.test.ts', label: '87 项操作全量可达（无 500）' },
   { file: 'apps/roam-api/test/lifecycle.test.ts', label: '生命周期链（副作用/策略/订阅/用量）' },
   { file: 'apps/roam-api/test/errors.test.ts', label: '错误路径与边界（拒绝得对）' },
   { file: 'apps/roam-api/test/deep-branches.test.ts', label: '深层分支（交互/媒体/会话/ACL/提醒）' },

@@ -1,5 +1,5 @@
 /**
- * 全量可达性测试：85 项 REST 操作逐一真调用，保证
+ * 全量可达性测试：87 项 REST 操作逐一真调用，保证
  *   - 每条路由都注册了、不会 404
  *   - 没有 500（未捕获异常、字段假设错误）
  *   - 鉴权缺失时是 401/403，而不是崩
@@ -47,9 +47,9 @@ async function invoke(
   return { status: response.status, body: response.body as any };
 }
 
-test('85 项操作全部可达，且不出现 500', async () => {
+test('87 项操作全部可达，且不出现 500', async () => {
   const specs = domainRoutes();
-  assert.equal(specs.length, 85, `契约要求 85 项，实际 ${specs.length}`);
+  assert.equal(specs.length, 87, `契约要求 87 项，实际 ${specs.length}`);
 
   const failures: string[] = [];
   const statuses = new Map<number, number>();

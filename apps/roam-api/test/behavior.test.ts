@@ -408,7 +408,7 @@ test('Fastify 适配层：/healthz、SSE once、包络与 404', async () => {
   const app = buildServer({ clock: T0 });
   const health = await app.inject({ method: 'GET', url: '/healthz' });
   assert.equal(health.statusCode, 200);
-  assert.ok(health.json().routes >= 85);
+  assert.ok(health.json().routes >= 87);
 
   const list = await app.inject({ method: 'GET', url: '/api/roam/v1/workspace-templates', headers: headers() });
   assert.equal(list.statusCode, 200);
@@ -431,7 +431,7 @@ test('服务发布文档：/.well-known/dsh-roam 免鉴权可读，含四要素'
   assert.ok(doc.serviceId.startsWith('roam_'));
   assert.ok(doc.api.baseUrl.startsWith('http'));
   assert.equal(doc.api.spec, '1.1.0');
-  assert.ok(doc.api.operations >= 85);
+  assert.ok(doc.api.operations >= 87);
   assert.equal(doc.auth.type, 'oauth2');
   assert.equal(doc.auth.protectedResourceMetadata, '/.well-known/oauth-protected-resource');
   assert.ok(Array.isArray(doc.capabilities) && doc.capabilities.includes('tasks.dispatch'));

@@ -504,7 +504,7 @@ export const rules: Rule[] = [
   },
   {
     id: 'C-014',
-    description: '操作清单与传输分布必须符合附录 B（29 契约 / 95 操作 / 85 REST / 7 内部 / 3 流式）',
+    description: '??????????????? B?30 ?? / 97 ?? / 87 REST / 7 ?? / 3 ???',
     severity: 'error',
     check: (ctx) => {
       const rest = ctx.operations.filter((o) => o.source === 'paths').length;
@@ -522,15 +522,15 @@ export const rules: Rule[] = [
             severity: 'error',
             target: 'inventory',
             message: `${label} 数量不符：实际 ${actual}，期望 ${expected}`,
-            hint: '附录 B 95 项操作清单是准据；变更需同步 OpenAPI、契约矩阵与测试包',
+            hint: '?? B 97 ?????????????? OpenAPI?????????',
           });
         }
       };
-      expect('REST 操作', rest, 85);
+      expect('REST ??', rest, 87);
       expect('内部契约操作', internal, 7);
       expect('SSE 操作', sse, 2);
       expect('WS 操作', ws, 1);
-      expect('总操作', rest + internal + sse + ws, 95);
+      expect('???', rest + internal + sse + ws, 97);
       expect('契约包', contracts.size, EXPECTED_CONTRACTS.length);
 
       const missing = EXPECTED_CONTRACTS.filter((c) => !contracts.has(c));
@@ -594,6 +594,7 @@ export const EXPECTED_CONTRACTS: readonly string[] = [
   'API-RM-PTY',
   'API-RM-TELEMETRY',
   'API-TS-DEADLINE',
+  'API-TS-QUERY',
   'API-TS-RETRY',
   'API-TS-SIDEEFFECT',
   'API-RB-ACL',

@@ -82,7 +82,7 @@ const publishDoc = {
   schema: 'dsh-roam.publish/1',
   serviceId: 'roam_http_test',
   version: '0.5.3',
-  api: { baseUrl: 'https://roam.example.com', operations: 95, spec: '1.1.0' },
+  api: { baseUrl: 'https://roam.example.com', operations: 97, spec: '1.1.0' },
   auth: { type: 'oauth2' },
   capabilities: ['tasks.dispatch'],
   ttlSeconds: 300,
@@ -134,9 +134,9 @@ test('注册表：缺签名 → 401；篡改内容 → 401', async () => {
   await server.close();
 });
 
-test('注册表与 A2A 都是新增端点，不影响 95 项契约路由', async () => {
+test('注册表与 A2A 都是新增端点，不影响 97 项契约路由', async () => {
   const server = app();
   const health = await server.inject({ method: 'GET', url: '/healthz' });
-  assert.equal(health.json().routes, 85);
+  assert.equal(health.json().routes, 87);
   await server.close();
 });
