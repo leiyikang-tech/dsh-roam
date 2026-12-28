@@ -14,16 +14,23 @@ import { buildServer } from './server.ts';
 import { createPgRuntimeOptions, shouldUsePg } from './pg-wiring.ts';
 
 const port = Number(process.env.PORT ?? 7788);
+// 默认只监听回环（单机开发最安全）；两台机器协同必须显式放开，
+// 否则另一台机器连上来的连接根本到不了进程（表现为 ECONNREFUSED，而不是 401）。
+const host = process.env.ROAM_BIND_HOST ?? '127.0.0.1';
 
 const app = shouldUsePg()
   ? buildServer((await createPgRuntimeOptions(String(process.env.DATABASE_URL))).options)
   : buildServer();
 
 app
-  .listen({ port, host: '127.0.0.1' })
+  .listen({ port, host })
   .then(() => {
     const mode = shouldUsePg() ? 'postgresql' : 'memory';
-    console.log(`DSH Roam API listening on http://127.0.0.1:${port}（store=${mode}）`);
+    const shown = host === '0.0.0.0' ? '<本机所有网卡>' : host;
+    console.log(`DSH Roam API listening on http://${shown}:${port}（store=${mode}）`);
+    if (host === '0.0.0.0') {
+      console.log(`A2A 端点：http://<本机LAN地址>:${port}/a2a ｜ 名片：http://<本机LAN地址>:${port}/.well-known/agent-card.json`);
+    }
   })
   .catch((err: unknown) => {
     console.error(err);
