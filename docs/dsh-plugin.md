@@ -1,6 +1,6 @@
 # DSH 侧插件：dsh-roam
 
-> 位置：`plugins/dsh-roam/`　版本：0.1.1　已装入 desktop profile（`include:dsh-roam`，active）
+> 位置：`plugins/dsh-roam/`　版本：0.1.3　已装入 desktop profile（`include:dsh-roam`，active）
 > 相关决策：`docs/adr-001-dsh-as-host.md`（DSH 是 Host 节点，不是控制面）
 > 适配的 DSH 版本见 §0。
 
@@ -24,7 +24,7 @@ DSH 有**两条并行的版本线**，插件必须同时满足：
 | 0.2.2-rc.5 | ✅ | ✅ | ✅ | ✅ | 可用 |
 | 0.3.0-rc.5 | ✅ | ✅ | ✅ | ✅ | 可用 |
 | 0.4.0-rc.1 | ✅ | ✅ | ✅ | ✅ | 可用 |
-| Desktop 1.2.41 | — | 已装 2.0.0 代 | 启动中 | — | 可用（8 工具在跑） |
+| Desktop 1.2.41 | — | 已装 0.1.3 代（待重启生效） | 组合中 | — | 可用（8 工具在跑） |
 
 **阴性对照**：同一台机器上，一个 `engines.dsh` 写窄成 `>=1.2.41` 的探针包，在 0.4.0-rc.1 上被宿主当场拒绝——
 

@@ -19,6 +19,8 @@ const CONSTANTS = [
   ['plugins/dsh-roam/kernel/k1.js', /export const KERNEL_VERSION = '([^']*)';/],
   ['plugins/dsh-roam/boot/v1.js', /export const BOOTSTRAP_VERSION = '([^']*)';/],
   ['plugins/dsh-roam/impl/v1.js', /export const IMPL_VERSION = '([^']*)';/],
+  // 服务端版本常量也要跟版本走，否则 /health 与插件版本对不上
+  ['apps/roam-api/src/server.ts', /const ROAM_SERVICE_VERSION = process\.env\.ROAM_VERSION \?\? '([^']*)'/],
 ];
 
 const setIndex = process.argv.indexOf('--set');

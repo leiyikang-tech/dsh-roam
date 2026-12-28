@@ -17,6 +17,9 @@ import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
 const PREFIX = '/api/roam/v1';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
+// 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.3';
+
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
   const [pathname, search = ''] = url.split('?');
@@ -82,7 +85,7 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   const a2a = createA2AServer({
     port: new DocumentTaskPort(bundle.store, bundle.deps.clock),
     mapper: new ContextMapper({ clock: () => bundle.deps.clock.now() }),
-    version: process.env.ROAM_VERSION ?? '0.1.0',
+    version: ROAM_SERVICE_VERSION,
   });
   const origin = () => process.env.ROAM_PUBLIC_BASE_URL ?? 'http://127.0.0.1:7788';
 
@@ -178,7 +181,7 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     buildPublishDocument({
       displayName: process.env.ROAM_DISPLAY_NAME ?? 'DSH Roam',
       baseUrl: process.env.ROAM_PUBLIC_BASE_URL ?? 'http://127.0.0.1:7788',
-      version: process.env.ROAM_VERSION ?? '0.5.1',
+      version: ROAM_SERVICE_VERSION,
       specVersion: '1.1.0',
       operations: bundle.runtime.routeCount,
       capabilities: ['sessions.events', 'tasks.dispatch', 'media.upload', 'terminal.ws', 'approvals'],
