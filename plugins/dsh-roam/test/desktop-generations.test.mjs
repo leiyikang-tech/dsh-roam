@@ -84,3 +84,34 @@ test('没有 DSH_PROFILE_DIR 时也能兜底扫 DSH_HOME/profiles', async () => 
   const info = kernel.info();
   assert.equal(info.installed, '0.1.18', `兜底扫描应找到 0.1.18，实际 ${info.installed}`);
 });
+
+test('没见过的布局：locator.json 写一行就能指路（不用改内核、不用重启）', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'roam-gen3-'));
+  const profileDir = join(home, 'profiles', 'desktop');
+  await mkdir(profileDir, { recursive: true });
+  const v1 = await makeGeneration(home, '0.1.18');
+  const linkPath = await pointProfile(home, 'desktop', v1);
+
+  // 一个"内核猜不到"的位置：假装插件被放在别处
+  const weird = join(home, 'weird-layout', 'dsh-roam-0.1.20');
+  await mkdir(join(weird, 'boot'), { recursive: true });
+  await writeFile(join(weird, 'package.json'), JSON.stringify({ name: '@local/dsh-roam', version: '0.1.20' }), 'utf8');
+
+  process.env.DSH_HOME = home;
+  delete process.env.DSH_PROFILE_DIR;
+  delete process.env.ROAM_BOOT_DIR;
+  delete process.env.ROAM_PLUGIN_DIR;
+
+  const kernel = await import(pathToFileURL(join(linkPath, 'kernel', 'k1.js')).href + `?g3=${Date.now()}`);
+  assert.equal(kernel.info().installed, '0.1.18');
+
+  await mkdir(join(home, 'roam-ledger'), { recursive: true });
+  await writeFile(
+    join(home, 'roam-ledger', 'locator.json'),
+    JSON.stringify({ packageDirs: [weird.replaceAll('\\', '/')] }),
+    'utf8',
+  );
+
+  assert.equal(kernel.info().installed, '0.1.20', 'locator.json 指路后应立即生效（每次解析都读）');
+  assert.equal(kernel.info().stale, true);
+});

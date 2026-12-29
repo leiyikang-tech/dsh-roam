@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.19';
+export const KERNEL_VERSION = '0.1.20';
 
 /**
  * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
@@ -72,9 +72,43 @@ let pluginDir = dirname(dirname(fileURLToPath(import.meta.url)));
  * 升级后软链指向 v0.1.15，但**已解析的路径不会变**——只盯旧目录的 sha1，
  * 结果是"装完了、也重启浏览器了，进程里还是旧代码"。用户看到的就是 English 输出 + 8 个工具。
  */
-function resolvePackageDir() {
+/**
+ * 用户/运维可以写 `<DSH_HOME>/roam-ledger/locator.json` 覆盖"去哪找装好的包"。
+ *
+ * 存在的理由很具体：内核是启动期加载的，改它必须重启；而"这个环境把包放在哪"
+ * 恰恰是最容易出新花样的东西（pnpm / Desktop generations / 以后谁知道）。
+ * 所以把这一类**布局知识**从代码搬到数据：下次遇到没见过的布局，写个文件就行，
+ * 不用改内核、不用重启。
+ *
+ * 形如：{ "packageDirs": ["D:/some/layout/node_modules/@local/dsh-roam"] }
+ */
+function locatorCandidates() {
   const fromEnv = (process.env.ROAM_PLUGIN_DIR ?? '').trim();
-  if (fromEnv) return resolve(fromEnv);
+  const list = fromEnv ? [fromEnv] : [];
+  try {
+    const home = process.env.DSH_HOME;
+    if (home) {
+      const raw = readFileSync(join(home, 'roam-ledger', 'locator.json'), 'utf8').replace(/^\uFEFF/, '');
+      const parsed = JSON.parse(raw);
+      for (const dir of parsed?.packageDirs ?? []) {
+        if (typeof dir === 'string' && dir.trim()) list.push(dir.trim());
+      }
+    }
+  } catch {
+    // 没配或者坏了都当没有
+  }
+  return list;
+}
+
+function resolvePackageDir() {
+  // ⓪ 显式指定优先（环境变量或 locator.json）：布局再怪也能一句话兜住
+  for (const candidate of locatorCandidates()) {
+    try {
+      return realpathSync(resolve(candidate));
+    } catch {
+      // 指错了就继续按布局推断
+    }
+  }
 
   const marker = join('node_modules', '@local', 'dsh-roam');
 

@@ -15,9 +15,10 @@
 | 6 | 12-29 | 引导层活体状态（`current` / `mountedContexts` / 路由表）从模块级迁到 `globalThis`：已经注册在宿主上的旧包装读的是旧实例闭包，新实例无法替换它 | 引导层结构 | **本次不可避免，以后不会再有** | 迁完之后所有包装都读全局活体，`boot-tool-reload.test.mjs` 钉住行为（重挂后旧包装执行新实现）。代价：迁移这一下必须重启一次，让宿主重新注册包装 |
 | 7 | 12-29 | 内核从「2 秒轮询比对 sha1」改为「事件优先：watch 软链目录 / 包目录 / `reload.request`」。内核是启动期 `import` 一次、之后不会再导入的代码，改它只能重启 | 内核代码 | **本次不可避免；但这一类重启到此为止** | 这次重启之后，常规升级（`boot/*`、`impl/*`）走事件路径，装上就生效；只有再改 `kernel/*` 才需要重启——而 `restart-gate` 现在会明确报「内核变了」，不再漏判 |
 | 8 | 12-29 | 内核补 Desktop 生成目录布局的解析：`profiles/<name>/node_modules/@local/dsh-roam` 是指向 `profiles/.generations/live/<pkg>+<ver>+<hash>/…` 的 junction，而 generations 目录的**祖先里没有 profile 的 node_modules**，所以"往上找 node_modules/@local"永远解析不到 profile 入口——0.1.16/0.1.17 的热升级在 Desktop 布局下其实不成立。改成优先读 `DSH_PROFILE_DIR` | 内核代码 | **本次不可避免（一次性）** | 修完之后两种布局都能解析：Desktop（generations junction）+ pnpm（`.pnpm/@local+dsh-roam@<ver>`）。`desktop-generations.test.mjs` 钉住行为 |
+| 9 | 12-29 | 把"布局知识"从内核搬到数据：内核每次解析都读 `<DSH_HOME>/roam-ledger/locator.json`，遇到没见过的包装位置写文件即可，不用改内核。属于同一批内核改动，由同一次重启承载 | 内核代码 | **一次性** | 从此"这个环境把包放哪"不再是代码问题。三种布局（pnpm / Desktop generations / locator 指定）都有用例；以后再出现新布局，风险从"要重启"降为"写一行配置" |
 
-结论：**重启 8 次，前 6 次都是"装新版本"这一类；第 7 次把轮询换成事件；第 8 次修的是"事件在看哪个目录"。**
-第 8 次之后，Desktop 与 pnpm 两种布局都能在装上后自动切换，不再需要重启。
+结论：**重启 9 次，前 6 次是"装新版本"这一类；第 7～9 次是同一个病根的连续修正——把"升级发现"这件能力从轮询改成事件、把事件改成看对目录、把目录知识改成数据。**
+第 9 行之后，升级发现这件事在两种布局下都被测试覆盖，且布局差异可配置；内核代码再改仍需重启，但门禁会拦下来并要求登记原因（见 `docs/why-restart-again.md`）。
 
 ## 1. 为什么还存在"必须重启"这一类
 
