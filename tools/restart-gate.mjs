@@ -10,7 +10,7 @@
  * 这三样是**启动期冻结**的，改了就必须重启；而业务逻辑（impl/v*.js）热升级即可。
  * 引导层自身文件的任何变化也视为需要重启，一并按哈希比对。
  */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -80,6 +80,21 @@ async function captureSurface() {
   );
   const bootstrapSha1 = sha1(bootstrapSource);
 
+  // 内核是启动期加载的：index.js import 它一次，之后不会再导入。
+  // 改内核（kernel/*.js）不会热生效，必须重启一次——这类判断原来漏了，
+  // 结果"改了内核却报不需要重启"，白白浪费一轮排查。
+  const kernelFiles = readdirSync(join(pluginDir, 'kernel')).filter((file) => file.endsWith('.js')).sort();
+  const kernelSha1 = sha1(
+    kernelFiles
+      .map((file) =>
+        readFileSync(join(pluginDir, 'kernel', file), 'utf8').replace(
+          /(export const (?:KERNEL_ENTRY|BOOTSTRAP_VERSION|IMPL_VERSION|KERNEL_VERSION)\s*=\s*')[^']*(')/g,
+          '$1<version>$2',
+        ),
+      )
+      .join('\n'),
+  );
+
   const mod = await import(pathToFileURL(bootstrapFile).href + `?gate=${Date.now()}`);
   const dispose = await mod.apply(ctx);
   if (typeof dispose === 'function') dispose();
@@ -87,6 +102,7 @@ async function captureSurface() {
   return {
     version: pkg.version,
     bootstrapSha1,
+    kernelSha1,
     tools: tools.sort((a, b) => a.name.localeCompare(b.name)),
     hooks: [...new Set(hooks)].sort(),
     routes: routes.sort((a, b) => `${a.kind}${a.path}`.localeCompare(`${b.kind}${b.path}`)),
@@ -97,6 +113,9 @@ function diff(baseline, current) {
   const blocking = [];
   const hot = [];
   if (baseline.bootstrapSha1 !== current.bootstrapSha1) blocking.push('引导层 index.js 变了（启动期代码）');
+  if (baseline.kernelSha1 !== undefined && baseline.kernelSha1 !== current.kernelSha1) {
+    blocking.push('内核 kernel/*.js 变了（启动期加载，热换不了）');
+  }
 
   const baseTools = new Map((baseline.tools ?? []).map((tool) => [tool.name, tool.spec]));
   const nowTools = new Map(current.tools.map((tool) => [tool.name, tool.spec]));

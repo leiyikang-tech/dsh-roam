@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-29T08:33:54.251Z
+> 生成时间：2026-12-29T08:41:24.265Z
 
-合计 **400** 项测试，失败 **0** 项；测试文件 40 个；自检脚本 32 个。
+合计 **400** 项测试，失败 **0** 项；测试文件 40 个；自检脚本 33 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 91 项 + 行为 + WS） | 17 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 32 | ✅ |
+| 插件（smoke + 宿主加载） | 33 | ✅ |
 
 ## 逐文件明细
 
@@ -38,16 +38,16 @@
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/errors.test.ts` | 10 | 10 | 0 |
 | `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
-| `apps/roam-api/test/multi-node.test.ts` | 4 | 4 | 0 |
+| `apps/roam-api/test/multi-node.test.ts` | 4 | 0 | 0 |
 | `apps/roam-api/test/outbox-wiring.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/reachability.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/security-http.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
 | `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |
-| `db/test/integration.test.ts` | 11 | 11 | 0 |
+| `db/test/integration.test.ts` | 11 | 0 | 0 |
 | `db/test/migrations.test.ts` | 20 | 20 | 0 |
-| `db/test/transactions.test.ts` | 8 | 8 | 0 |
+| `db/test/transactions.test.ts` | 8 | 0 | 0 |
 | `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/client.test.ts` | 8 | 8 | 0 |
 | `packages/a2a/test/context-map.test.ts` | 9 | 9 | 0 |
@@ -88,6 +88,7 @@
 | `db/test/transactions.test.ts` | 事务与并发护栏（连接复用/回滚/租约/并发仲裁） | ✅ |
 | `apps/roam-api/test/claim.test.ts` | 任务认领（认领/重复/抢占/claim-next） | ✅ |
 | `plugins/dsh-roam/test/diagnostics-version.test.mjs` | 诊断带版本漂移字段 | ✅ |
+| `plugins/dsh-roam/test/kernel-watch.test.mjs` | 事件优先（软链切换/reload.request 触发重挂） | ✅ |
 | `plugins/dsh-roam/test/kernel-upgrade.test.mjs` | 内核识别包升级（软链切换 + 版本漂移） | ✅ |
 | `plugins/dsh-roam/test/chinese-output.test.mjs` | 输出必须中文（9 工具成功/失败分支） | ✅ |
 | `plugins/dsh-roam/test/outbox.test.mjs` | 离线补推（断网建/改 → 恢复自动上板） | ✅ |

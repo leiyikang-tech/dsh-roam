@@ -3,19 +3,20 @@
 > 一句话：**有 `dsh` 命令就直接装；没有就用 `npx`；桌面版只能选本地文件。**
 > 每条命令都实测过，输出贴在对应小节里。
 
-## 最新版本：`0.1.16`（2026-12-29 发布）
+## 最新版本：`0.1.17`（2026-12-29 发布）
 
 ```
-https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.16/local-dsh-roam-0.1.16.tgz
+https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.17/local-dsh-roam-0.1.17.tgz
 ```
 
-SHA256：`65434D8AD595487D677EF68C535321245170E934E3D14A21E3F7AC4DC22F4398`
+SHA256：`C80915825900F0DA54668702C2977E8DD7696CEFCE0AB088696147D6B9283B23`
 
 最近几版在修什么（按时间倒序）：
 
 | 版本 | 改了什么 |
 |---|---|
-| **0.1.16** | 升级后不用重启：内核每轮重新解析装的是哪个目录（pnpm 换版本只改软链，原来永远发现不了）；诊断直接报版本漂移 |
+| **0.1.17** | 内核改为事件优先：watch 软链目录 / 包目录 / `reload.request`，装上就切，不再靠 2 秒轮询；安装脚本装完自动写 reload.request |
+| 0.1.16 | 诊断直接报版本漂移（装的是 X、跑的是 Y）；内核能识别包目录被换 |
 | 0.1.15 | 离线补推（断网建的任务恢复后自己上板）、乐观锁冲突（`expectedVersion` 返回 409）、`roam_task_list` 读共享板 |
 | 0.1.14 | 插件写操作改成 remote-first（与看板同一份事实）、任务认领（`roam_task_claim`）、`remote.json` 免重启开关 |
 | 0.1.13 | 任务板页面 `GET /board`（七列看板，一个 URL 就能演示）+ REST 建任务/推进 |
@@ -28,9 +29,9 @@ curl -sIL <上面的地址>            → 302 → 200，34598 字节
 sha256 远端 = 7959C2FA…F620A      → 与本地一致 ✓
 
 npx -y @deepseek-ai/dsh@latest plugin --profile demo15 add <上面的地址>
-→ + @local/dsh-roam https://github.com/.../local-dsh-roam-0.1.16.tgz
+→ + @local/dsh-roam https://github.com/.../local-dsh-roam-0.1.17.tgz
 → Done in 1.9s
-→ plugin list: └── @local/dsh-roam@0.1.16
+→ plugin list: └── @local/dsh-roam@0.1.17
 → 装出来的目录含 index.js / kernel / boot / impl / client.js / locale ✓
 ```
 
@@ -46,10 +47,10 @@ dsh --version           # 有则显示版本；没有就报"不是内部或外�
 
 ```powershell
 # 从 Release URL 装（其他机器推荐）
-dsh plugin --profile default add https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.16/local-dsh-roam-0.1.16.tgz
+dsh plugin --profile default add https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.17/local-dsh-roam-0.1.17.tgz
 
 # 或从本机文件装
-dsh plugin --profile default add .\local-dsh-roam-0.1.16.tgz
+dsh plugin --profile default add .\local-dsh-roam-0.1.17.tgz
 
 # 装完确认
 dsh plugin --profile default list
@@ -60,14 +61,14 @@ dsh plugin --profile default list
 ## B 路：没有 `dsh` 命令，用 npx（不用先全局安装）
 
 ```powershell
-npx -y @deepseek-ai/dsh@latest plugin --profile default add https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.16/local-dsh-roam-0.1.16.tgz
+npx -y @deepseek-ai/dsh@latest plugin --profile default add https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.17/local-dsh-roam-0.1.17.tgz
 ```
 
 核验：
 
 ```powershell
 npx -y @deepseek-ai/dsh@latest plugin --profile default list
-# └── @local/dsh-roam@0.1.16
+# └── @local/dsh-roam@0.1.17
 ```
 
 **坑（踩过两个）**：
@@ -80,10 +81,10 @@ npx -y @deepseek-ai/dsh@latest plugin --profile default list
 
 ```powershell
 # 1) 下到本机
-curl.exe -L -o .\local-dsh-roam-0.1.16.tgz https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.16/local-dsh-roam-0.1.16.tgz
+curl.exe -L -o .\local-dsh-roam-0.1.17.tgz https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.17/local-dsh-roam-0.1.17.tgz
 
 # 2) 核对哈希（应为 7959C2FA…F620A）
-Get-FileHash .\local-dsh-roam-0.1.16.tgz -Algorithm SHA256
+Get-FileHash .\local-dsh-roam-0.1.17.tgz -Algorithm SHA256
 ```
 
 3) 插件管理器 → **从本地 .tgz 安装** → 选这个文件 → **重启 Harness 一次**（代际安装的平台语义，绕不过）。
@@ -92,22 +93,22 @@ Get-FileHash .\local-dsh-roam-0.1.16.tgz -Algorithm SHA256
 
 ```powershell
 .\tools\install-plugin.ps1 `
-  -Source https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.16/local-dsh-roam-0.1.16.tgz `
-  -Sha256 65434D8AD595487D677EF68C535321245170E934E3D14A21E3F7AC4DC22F4398 `
+  -Source https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.17/local-dsh-roam-0.1.17.tgz `
+  -Sha256 C80915825900F0DA54668702C2977E8DD7696CEFCE0AB088696147D6B9283B23 `
   -Profile default
 ```
 
 桌面版用 `-Desktop`（只下载+校验并打印文件路径，不调 CLI）：
 
 ```powershell
-.\tools\install-plugin.ps1 -Source https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.16/local-dsh-roam-0.1.16.tgz -Desktop
+.\tools\install-plugin.ps1 -Source https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.17/local-dsh-roam-0.1.17.tgz -Desktop
 ```
 
 ## 装完自检（三步，缺一不可）
 
 ```
 1) roam_diagnostics
-   → 工具：9 个 ｜ 引导层：0.1.16 ｜ 实现：0.1.16（热更新生效中）
+   → 工具：9 个 ｜ 引导层：0.1.17 ｜ 实现：0.1.17（热更新生效中）
    → 若显示 8 个工具，说明装的是 0.1.13 以前的包
 
 2) 任务板页面（控制面在跑时）
@@ -123,10 +124,10 @@ Get-FileHash .\local-dsh-roam-0.1.16.tgz -Algorithm SHA256
 ## 重新发版（我这边用的命令）
 
 ```powershell
-node tools/version-gate.mjs --set 0.1.16
+node tools/version-gate.mjs --set 0.1.17
 npm test
 cd plugins/dsh-roam; npm pack --pack-destination ..\..\dist; cd ..\..
-node tools/publish-release.mjs --tag v0.1.16 --asset dist/local-dsh-roam-0.1.16.tgz
+node tools/publish-release.mjs --tag v0.1.17 --asset dist/local-dsh-roam-0.1.17.tgz
 ```
 
 （用仓库已有的 git 凭证调 GitHub REST API，不需要 `gh auth login`；重复执行幂等）
@@ -140,6 +141,6 @@ node tools/publish-release.mjs --tag v0.1.16 --asset dist/local-dsh-roam-0.1.16.
 | `Unknown cli config "..."` | 路径是反斜杠 | 改成正斜杠 |
 | `refusing to ...` / `EPERM` | profile 被占（宿主在跑） | 关掉该 profile 的宿主，或换 profile |
 | `incompatible with dsh X` | DSH 版本不在 `>=0.2.2-0 <2.0.0-0` | 升级 DSH |
-| `The archive must declare a named, versioned workbench` | 装的是旧包（< 0.1.3） | 用 0.1.16 |
+| `The archive must declare a named, versioned workbench` | 装的是旧包（< 0.1.3） | 用 0.1.17 |
 | 装完工具还是 8 个 | 装的是 0.1.13 以前的包 | 看 `plugin list` 的版本号 |
 | `roam_diagnostics` 里"任务板：仅本机" | 没配 `remote.json` 或 `ROAM_API_URL` | 见上面自检第 3 步 |

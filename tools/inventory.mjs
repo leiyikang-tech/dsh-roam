@@ -126,6 +126,7 @@ const scripts = [
   { file: 'db/test/transactions.test.ts', label: '事务与并发护栏（连接复用/回滚/租约/并发仲裁）', args: ['--test'] },
   { file: 'apps/roam-api/test/claim.test.ts', label: '任务认领（认领/重复/抢占/claim-next）' },
   { file: 'plugins/dsh-roam/test/diagnostics-version.test.mjs', label: '诊断带版本漂移字段' },
+  { file: 'plugins/dsh-roam/test/kernel-watch.test.mjs', label: '事件优先（软链切换/reload.request 触发重挂）' },
   { file: 'plugins/dsh-roam/test/kernel-upgrade.test.mjs', label: '内核识别包升级（软链切换 + 版本漂移）' },
   { file: 'plugins/dsh-roam/test/chinese-output.test.mjs', label: '输出必须中文（9 工具成功/失败分支）' },
   { file: 'plugins/dsh-roam/test/outbox.test.mjs', label: '离线补推（断网建/改 → 恢复自动上板）' },

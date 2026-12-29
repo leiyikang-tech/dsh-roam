@@ -1,6 +1,7 @@
 {
-  "version": "0.1.15",
+  "version": "0.1.17",
   "bootstrapSha1": "bd0891cc4cadbbfb",
+  "kernelSha1": "7e17722462a3c763",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -112,6 +113,22 @@
         "工具 roam_diagnostics 的 schema/描述变了"
       ],
       "version": "0.1.4"
+    },
+    {
+      "at": "2026-12-29T08:38:36.984Z",
+      "reason": "内核从 2 秒轮询改为事件优先（watch 软链/包目录/reload.request），内核是启动期加载的，本次必须重启一次；此后再升级 boot/impl 不再需要重启",
+      "changes": [
+        "内核 kernel/*.js 变了（启动期加载，热换不了）"
+      ],
+      "version": "0.1.16"
+    },
+    {
+      "at": "2026-12-29T08:40:55.717Z",
+      "reason": "同上一次重启：内核改事件优先后又补了一处（watch 也要盯 boot-dir.txt 指向的目录，否则开发指针模式下仍要等 15 秒兜底），一并由这一次重启承载",
+      "changes": [
+        "内核 kernel/*.js 变了（启动期加载，热换不了）"
+      ],
+      "version": "0.1.17"
     }
   ]
 }

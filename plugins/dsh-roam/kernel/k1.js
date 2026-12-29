@@ -8,12 +8,12 @@
  *
  * 不做的事：注册工具/路由/钩子（那是引导层的活），执行业务逻辑（那是 impl 的活）。
  */
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, watch } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.16';
+export const KERNEL_VERSION = '0.1.17';
 
 /**
  * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
@@ -53,7 +53,6 @@ export function assertHostContract(ctx) {
   return degraded;
 }
 
-const POLL_MS = 2000;
 
 let fiber = null;
 let loaded = { file: null, hash: null, version: null };
@@ -238,6 +237,154 @@ async function rollback(ctx, previous) {
   }
 }
 
+/**
+ * 事件优先：能 watch 就不靠轮询。
+ *
+ * 轮询是权宜——宿主没有"插件被换了"的事件，进程外安装进程内收不到通知。
+ * 但 2 秒一次、24 小时不停，只为等一个每周几次的事件，本身就说明设计不到位：
+ * 实测一次 tick 0.34ms，一小时 1800 次 ≈ 0.6 秒 CPU，占比可以忽略，但没必要。
+ *
+ * 现在：watch 三个地方（软链所在的 @local 目录、包目录本身、账本目录里的 reload.request），
+ * 事件来了 250ms 去抖后检查一次；watch 建立失败才退回 2 秒轮询；
+ * 无论 watch 成不成，都留一个 15 秒兜底轮询（防 watcher 漏事件，成本是原来的 1/7.5）。
+ */
+const WATCH_DEBOUNCE_MS = 250;
+const SAFETY_POLL_MS = 15000;
+const FALLBACK_POLL_MS = 2000;
+
+let watchers = [];
+let watchState = 'off'; // 'on' | 'fallback' | 'off'
+let debounceTimer = null;
+
+function scheduleCheck(reason) {
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    checkOnce(reason).catch((error) => console.warn('[dsh-roam] 检查更新失败', error));
+  }, WATCH_DEBOUNCE_MS);
+  debounceTimer.unref?.();
+}
+
+/** 检查一次：目录换了、boot 文件变了、或者有人写了 reload.request，都要重挂 */
+async function checkOnce(reason = 'poll') {
+  if (busy) return;
+  const dir = resolvePackageDir();
+  const file = pickBoot(bootDirOf(dir));
+  if (!file) return;
+  const hash = hashOf(file);
+  if (!hash) return;
+
+  const marker = reloadMarker();
+  const wanted = marker !== null && marker !== loaded.marker;
+  const changed = dir !== pluginDir || hash !== loaded.hash || file !== loaded.file;
+  if (!wanted && !changed) return;
+
+  busy = true;
+  const switched = dir !== pluginDir ? `（包目录切换：${dir}）` : '';
+  if (reason !== 'poll' || switched) {
+    console.log(`[dsh-roam] 检测到新引导层${switched}，热重挂载`);
+  }
+  try {
+    // reload.request 时文件没变，必须 force，否则 mount() 会因为 sha 相同直接返回
+    await mount(rootCtx, { dir, force: wanted });
+    loaded.marker = marker;
+  } catch (error) {
+    console.warn('[dsh-roam] 引导层热重载失败，继续用旧引导层', error);
+  } finally {
+    busy = false;
+  }
+}
+
+/** reload.request：外部（安装脚本/CI）写一个文件就能让当前进程立刻重挂，不用等事件 */
+function reloadMarker() {
+  try {
+    const home = process.env.DSH_HOME;
+    if (!home) return null;
+    return readFileSync(join(home, 'roam-ledger', 'reload.request'), 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function watchPaths() {
+  const paths = [];
+  // 1) 所有 `node_modules/@local` 候选：pnpm 里"自己这一层"和 profile 顶层都有，
+  //    真正会变的是顶层那个软链目录，所以每一层都要盯，不能找到一个就 break。
+  let cur = pluginDir;
+  for (let depth = 0; depth < 8; depth += 1) {
+    cur = dirname(cur);
+    if (cur === dirname(cur)) break;
+    const local = join(cur, 'node_modules', '@local');
+    try {
+      readdirSync(local);
+      paths.push(local);
+    } catch {
+      // 这一层没有，继续往上
+    }
+  }
+  // 2) 包目录本身与 boot（开发时直接改文件，不换目录）
+  for (const dir of new Set([pluginDir, join(pluginDir, 'boot'), join(pluginDir, 'impl')])) {
+    try {
+      readdirSync(dir);
+      paths.push(dir);
+    } catch {
+      // 跳过
+    }
+  }
+  // 2b) 真正的 boot 目录：开发指针（boot-dir.txt / ROAM_BOOT_DIR）指向别处时，
+  //     改的是那个目录，不盯它就只能等 15 秒兜底轮询。
+  const effectiveBoot = bootDirOf(resolvePackageDir());
+  try {
+    readdirSync(effectiveBoot);
+    paths.push(effectiveBoot);
+  } catch {
+    // 跳过
+  }
+  // 3) 账本目录：reload.request 落在这里
+  try {
+    const home = process.env.DSH_HOME;
+    if (home) {
+      const ledger = join(home, 'roam-ledger');
+      readdirSync(ledger);
+      paths.push(ledger);
+    }
+  } catch {
+    // 跳过
+  }
+  return paths;
+}
+
+function startWatching() {
+  stopWatching();
+  const paths = watchPaths();
+  let failed = [];
+  for (const path of paths) {
+    try {
+      const watcher = watch(path, { persistent: false }, () => scheduleCheck('watch'));
+      watcher.on?.('error', () => {});
+      watchers.push(watcher);
+    } catch (error) {
+      failed.push(`${path}: ${error?.message ?? error}`);
+    }
+  }
+  watchState = watchers.length > 0 ? 'on' : 'fallback';
+  if (failed.length > 0) {
+    console.warn(`[dsh-roam] 以下路径 watch 失败，靠轮询兜底：${failed.join('；')}`);
+  }
+  return watchState;
+}
+
+function stopWatching() {
+  for (const watcher of watchers) {
+    try {
+      watcher.close();
+    } catch {
+      // 忽略
+    }
+  }
+  watchers = [];
+}
+
 export function info() {
   const installedDir = resolvePackageDir();
   const installed = versionOf(installedDir);
@@ -250,6 +397,7 @@ export function info() {
     bootHash: loaded.hash,
     bootVersion: loaded.version,
     hotBoot: typeof rootCtx?.plugin === 'function',
+    watch: watchState,
     stub: globalThis.__dshRoamStub ? 'hot' : 'unknown',
     // 版本漂移：磁盘上装的是 installed，进程里跑的是 running；不一致就是"装了没生效"
     packageDir: pluginDir,
@@ -271,27 +419,13 @@ export async function run(ctx, options = {}) {
   if (options.pluginDir) pluginDir = options.pluginDir;
   await mount(ctx, { force: true });
 
+  // 事件优先：watch 建得起来就不靠 2 秒轮询
+  startWatching();
+  const interval = watchState === 'on' ? SAFETY_POLL_MS : FALLBACK_POLL_MS;
   if (!timer) {
-    timer = setInterval(() => {
-      if (busy) return;
-      // 关键：每轮都重新解析"现在装的是哪个目录"。升级会让软链指向新目录，
-      // 只比 sha1 的话永远发现不了——这就是"装完 0.1.15、进程里还是 0.1.5"的根因。
-      const dir = resolvePackageDir();
-      const file = pickBoot(bootDirOf(dir));
-      if (!file) return;
-      const hash = hashOf(file);
-      const moved = dir !== pluginDir;
-      if (!hash) return;
-      if (!moved && hash === loaded.hash && file === loaded.file) return;
-      busy = true;
-      const switched = moved ? `（包目录切换：${dir}）` : '';
-      console.log(`[dsh-roam] 检测到新引导层${switched}，热重挂载`);
-      mount(ctx, { dir })
-        .catch((error) => console.warn('[dsh-roam] 引导层热重载失败，继续用旧引导层', error))
-        .finally(() => {
-          busy = false;
-        });
-    }, POLL_MS);
+    // 兜底：watch 正常时 15 秒核对一次（watcher 会漏事件，尤其在 Windows 上换 junction）；
+    // watch 建不起来时退回 2 秒轮询。
+    timer = setInterval(() => scheduleCheck('poll'), interval);
     timer.unref?.();
   }
 
@@ -300,6 +434,8 @@ export async function run(ctx, options = {}) {
       clearInterval(timer);
       timer = null;
     }
+    stopWatching();
+    watchState = 'off';
     fiber?.dispose?.();
     fiber = null;
   };

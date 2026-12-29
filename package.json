@@ -1,6 +1,6 @@
 {
   "name": "dsh-roam",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "private": true,
   "type": "module",
   "description": "DSH Roam control plane - Sprint 0 skeleton (contract gate, kernel, state machines, DDL, DSH verification)",

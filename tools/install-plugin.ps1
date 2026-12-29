@@ -99,4 +99,20 @@ if ($hit) {
 
 Write-Host ''
 Write-Host 'Self-check in a session: run roam_diagnostics' -ForegroundColor Yellow
-Write-Host '  expect bundle.bootstrap.bootstrap = 0.1.5, tools = 8, live = true'
+Write-Host '  expect tools = 9, bootstrap = the version you just installed, live = true'
+Write-Host '  if it still shows the old version with a "版本不一致" warning, the running host did not switch (restart it once)'
+
+# 7) 通知运行中的宿主立刻重挂（0.1.17+）。
+# 内核会 watch 这个文件；写一个带时间戳的标记即可，不需要重启宿主、也不需要 HTTP 端口。
+# 宿主没在跑或版本太老时，这一步无副作用（文件留着，下次启动后第一次检查会读到并重挂一次）。
+if ($env:DSH_HOME) {
+  $ledger = Join-Path $env:DSH_HOME 'roam-ledger'
+  try {
+    if (-not (Test-Path $ledger)) { New-Item -ItemType Directory -Path $ledger -Force | Out-Null }
+    $stamp = (Get-Date).ToUniversalTime().ToString('o')
+    Set-Content -Path (Join-Path $ledger 'reload.request') -Value $stamp -Encoding utf8 -NoNewline
+    Step "reload requested: $ledger\reload.request ($stamp)"
+  } catch {
+    Write-Warning "could not write reload.request: $($_.Exception.Message)"
+  }
+}
