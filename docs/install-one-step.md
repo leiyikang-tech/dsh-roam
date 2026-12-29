@@ -5,6 +5,8 @@
 
 ## 正式下载地址（GitHub Release，已上线）
 
+**当前最新版本：`0.1.5`**（仓库、已装代际、Release 三者一致）。仓库里没有 0.1.6，文档里出现的 0.1.6 只是"下次发版"的示例命令。
+
 ```
 https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.5/local-dsh-roam-0.1.5.tgz
 ```
@@ -21,7 +23,8 @@ npx -y @deepseek-ai/dsh@latest plugin --profile rel add <上面的地址>
 → plugin list: └── @local/dsh-roam@0.1.5
 ```
 
-重新发版：`node tools/publish-release.mjs --tag v0.1.6 --asset dist/local-dsh-roam-0.1.6.tgz`
+重新发版（示例：下一版假设是 0.1.6，**当前并没有 0.1.6**）：
+`node tools/publish-release.mjs --tag v0.1.6 --asset dist/local-dsh-roam-0.1.6.tgz`
 （用仓库已有的 git 凭证调 GitHub REST API，不需要 `gh auth login`；重复执行幂等）
 
 ## 0. 先确认环境（10 秒）
