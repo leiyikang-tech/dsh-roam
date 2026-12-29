@@ -82,7 +82,7 @@ const ctx = {
 check('bundle 导出 apply()', typeof mod.apply === 'function');
 await mod.apply(ctx);
 
-check('注册了 8 个工具', tools.length === 8, `实际 ${tools.length}: ${tools.map((t) => t.name).join(',')}`);
+check('注册了 9 个工具', tools.length === 9, `实际 ${tools.length}: ${tools.map((t) => t.name).join(',')}`);
 for (const name of [
   'roam_task_create',
   'roam_task_list',

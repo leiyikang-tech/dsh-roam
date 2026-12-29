@@ -1,5 +1,5 @@
 {
-  "version": "0.1.12",
+  "version": "0.1.13",
   "bootstrapSha1": "bd0891cc4cadbbfb",
   "tools": [
     {
@@ -12,27 +12,31 @@
     },
     {
       "name": "roam_task_bind",
-      "spec": "9e21e9d935ce0689"
+      "spec": "9c9713e9ba32249b"
+    },
+    {
+      "name": "roam_task_claim",
+      "spec": "2cdbd2cf6835f49b"
     },
     {
       "name": "roam_task_create",
-      "spec": "21c2e3a2cf9de804"
+      "spec": "b2a4c3b15cf1896c"
     },
     {
       "name": "roam_task_current",
-      "spec": "a25bf09e05cd4d29"
+      "spec": "ffa4a7739697e12e"
     },
     {
       "name": "roam_task_list",
-      "spec": "1183118e5de9451e"
+      "spec": "3cf8395b54bc71ce"
     },
     {
       "name": "roam_task_update",
-      "spec": "1dd7d3c0c4b8ef0f"
+      "spec": "f0e082a5ac2932b7"
     },
     {
       "name": "roam_task_view",
-      "spec": "3df065c9bea2cc28"
+      "spec": "fb4d1bb0c07d5218"
     }
   ],
   "hooks": [

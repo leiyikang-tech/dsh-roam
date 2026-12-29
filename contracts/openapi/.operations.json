@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-29T07:41:35.779Z",
-  "total": 99,
+  "generatedAt": "2026-12-29T07:51:42.652Z",
+  "total": 101,
   "transport": {
-    "rest": 89,
+    "rest": 91,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -18,11 +18,11 @@
     "API-MOBILE-MEDIA": 6,
     "API-NT-SUBSCRIPTION": 7,
     "API-TS-DEADLINE": 3,
+    "API-TS-BOARD": 4,
     "API-WS-CLONE": 2,
     "API-RM-PTY": 3,
     "API-RM-FS": 5,
     "API-SG-POLICY-ADMIN": 6,
-    "API-TS-BOARD": 2,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
     "API-TH-LIFECYCLE": 2,
@@ -383,6 +383,83 @@
         },
         {
           "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "claimNextTask",
+      "method": "POST",
+      "path": "/tasks/claim-next",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-BOARD",
+      "summary": "Claim the oldest queued task",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "claimTask",
+      "method": "POST",
+      "path": "/tasks/{taskId}/claim",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-BOARD",
+      "summary": "Claim one queued task",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
           "in": "header",
           "required": false
         }

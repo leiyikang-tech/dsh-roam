@@ -141,12 +141,42 @@ function deleteHandler(collection: string, idParam = 'id'): Handler {
   };
 }
 
+/** 认领一条任务：QUEUED → RUNNING，并把认领人写进 assignee。已被别人认领则 409。 */
+async function claimOne(input: HandlerInput, doc: Document) {
+  const current = String(doc.data.state ?? 'QUEUED');
+  const assignee = typeof doc.data.assignee === 'string' ? doc.data.assignee : '';
+  const me = input.ctx.principalId;
+
+  if (assignee.length > 0 && assignee !== me) {
+    throw new RoamError('STATE_CONFLICT', `任务已被 ${assignee} 认领`, { assignee });
+  }
+  if (current === 'RUNNING' && assignee === me) return doc; // 幂等：我认领过的不再重复推
+  if (current !== 'QUEUED') {
+    throw new RoamError('STATE_CONFLICT', `状态 ${current} 不可认领，只有 QUEUED 可以`, { state: current });
+  }
+
+  const updated = await input.deps.store.put({
+    id: doc.id,
+    tenantId: input.ctx.tenantId,
+    collection: tasks.collection,
+    expectedVersion: doc.version,
+    data: {
+      ...doc.data,
+      state: 'RUNNING',
+      assignee: me,
+      claimedAt: input.deps.clock.now().toISOString(),
+      ...(input.ctx.deviceId ? { claimedDeviceId: input.ctx.deviceId } : {}),
+      updatedBy: me,
+    },
+  });
+  return updated;
+}
+
 function transitionHandler<S extends string>(
   collection: string,
   machine: Machine<S>,
   idParam = 'id',
-): Handler {
-  return async (input) => {
+): Handler {  return async (input) => {
     const id = param(input, idParam);
     const current = await load(input, collection, id);
     const to = String(input.body?.to ?? '');
@@ -1126,6 +1156,37 @@ export function domainRoutes(): RouteSpec[] {
       }),
     r('transitionTask', 'POST', '/tasks/{taskId}/transition', 'API-TS-BOARD', scope('task', 'write'),
       transitionHandler(tasks.collection, MACHINES.RootTask as Machine<string>, 'taskId')),
+
+    // 认领：把"停在待办没人管"这件事收口。
+    // 谁先认领谁做，认领即 QUEUED → RUNNING；两个人同时点，靠 version 乐观锁只让一个成功。
+    r('claimTask', 'POST', '/tasks/{taskId}/claim', 'API-TS-BOARD', scope('task', 'write'),
+      async (input) => {
+        const taskId = param(input, 'taskId');
+        const doc = await load(input, tasks.collection, taskId);
+        return { data: present(await claimOne(input, doc)) };
+      }),
+    r('claimNextTask', 'POST', '/tasks/claim-next', 'API-TS-BOARD', scope('task', 'write'),
+      async (input) => {
+        // 只在自己租户里找最老的待认领任务；没有就 404，让调用方知道"现在没活"
+        const result = await input.deps.store.list(input.ctx.tenantId, tasks.collection, {
+          limit: 50,
+          filter: { state: 'QUEUED' },
+        });
+        const candidates = result.items.sort((a, b) =>
+          String(a.data.createdAt ?? '') < String(b.data.createdAt ?? '') ? -1 : 1,
+        );
+        for (const candidate of candidates) {
+          if (typeof candidate.data.assignee === 'string' && candidate.data.assignee.length > 0) continue;
+          try {
+            return { data: present(await claimOne(input, candidate)) };
+          } catch (error) {
+            // 被别人抢先：继续找下一个
+            if (error instanceof RoamError && error.code === 'STATE_CONFLICT') continue;
+            throw error;
+          }
+        }
+        throw new RoamError('RESOURCE_NOT_FOUND', '当前没有待认领的任务');
+      }),
 
     // API-TS-DEADLINE
     r('setTaskDeadline', 'PUT', '/tasks/{taskId}/deadline', 'API-TS-DEADLINE', scope('task', 'write'),

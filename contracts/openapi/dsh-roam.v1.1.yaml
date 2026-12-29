@@ -2556,6 +2556,103 @@ paths:
       x-contract-id: API-TS-BOARD'
       x-related-requirements: TS-01
       x-implementation-type: ROAM_NEW
+  /tasks/{taskId}/claim:
+    post:
+      operationId: claimTask
+      summary: Claim one queued task
+      description: 'Claim a task: QUEUED becomes RUNNING and the assignee is
+        recorded. A second claimer gets 409, so two people cannot take the same
+        task. Contract: API-TS-BOARD. Requirements: TS-01. Implementation
+        classification: ROAM_NEW.'
+      tags:
+      - TS
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Task'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-BOARD
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
+  /tasks/claim-next:
+    post:
+      operationId: claimNextTask
+      summary: Claim the oldest queued task
+      description: 'Claim the oldest task still in QUEUED for this tenant. Returns
+        404 when there is nothing to pick up, so a worker loop knows to wait.
+        Contract: API-TS-BOARD. Requirements: TS-01. Implementation
+        classification: ROAM_NEW.'
+      tags:
+      - TS
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Task'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-BOARD
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
   /tasks/{taskId}/deadline:
     put:
       operationId: setTaskDeadline

@@ -122,11 +122,14 @@ QUEUED ──start──▶ RUNNING ──wait──▶ WAITING ──resume─�
 
 | 缺口 | 现状 | 影响 |
 |---|---|---|
-| **跨机状态同步** | 插件推进状态只写本地账本 | A 机的任务在板上不会跟着 B 机的操作变 |
-| ~~跨机创建走 REST~~ | **已补**：`POST /tasks` 与 `POST /tasks/{taskId}/transition`（契约包 API-TS-BOARD，89 REST / 99 操作） | 面板与看板页可以就地建任务、按状态机推进 |
+| ~~跨机状态同步~~ | **已补（0.1.14）**：插件写操作 remote-first，离线时标 `pendingSync` | 插件与看板是同一份事实；离线补推还没做 |
+| ~~跨机创建走 REST~~ | **已补**：`POST /tasks` 与 `POST /tasks/{taskId}/transition`（契约包 API-TS-BOARD，91 REST / 101 操作） | 面板与看板页可以就地建任务、按状态机推进 |
+| ~~任务认领~~ | **已补**：`POST /tasks/{taskId}/claim`、`POST /tasks/claim-next`、插件工具 `roam_task_claim` | 任务不再永远停在 QUEUED；但认领后仍需会话去干 |
 | **SSE 续传** | 只有 `once=1` 回放最近 5 条 | 断线重连会漏事件 |
 | **插件工具读板** | `roam_task_list` 仍只读本地账本 | 工具与面板口径不同（面板是共享板） |
-| **任务认领/执行** | A2A 投递的任务停在 QUEUED，没有执行者 | 板子不会自己干活，得有人在某个宿主上认领 |
+| **离线补推** | `pendingSync` 只是标记，没有重放队列 | 断网期间建的任务不会自己上板 |
+
+细节与实测见 [cross-machine-sync.md](cross-machine-sync.md)。
 
 ## 9. 验收套件
 

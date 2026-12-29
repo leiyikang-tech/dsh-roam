@@ -16,10 +16,11 @@
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.13';
+export const IMPL_VERSION = '0.1.14';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -94,6 +95,7 @@ const TASK_SCHEMA = {
     dueAt: { type: 'string' },
     waitingOn: { type: 'string' },
     lastNote: { type: 'string' },
+    assignee: { type: 'string' },
   },
   required: ['taskId', 'title', 'state', 'version', 'createdAt', 'updatedAt'],
 };
@@ -281,6 +283,10 @@ function ledgerPath() {
   return join(home, 'roam-ledger', 'tasks.json');
 }
 
+function ledgerDir() {
+  return dirname(ledgerPath());
+}
+
 let writeChain = Promise.resolve();
 
 const emptyLedger = () => ({ schemaVersion: SCHEMA_VERSION, tasks: {}, clientKeys: {}, bindings: {} });
@@ -338,6 +344,7 @@ function modelTask(task) {
     ...(task.dueAt === undefined ? {} : { dueAt: task.dueAt }),
     ...(task.waitingOn === undefined ? {} : { waitingOn: task.waitingOn }),
     ...(task.lastNote === undefined ? {} : { lastNote: task.lastNote }),
+    ...(task.assignee === undefined ? {} : { assignee: task.assignee }),
   };
 }
 
@@ -369,8 +376,49 @@ async function createTask(args, exec) {
 
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
+  const localId = newTaskId(nowMs);
+
+  // 在线：先写控制面，成功后本地只做镜像（taskId 用对端返回的，两边才对得上）
+  const config = remoteConfig();
+  if (config !== null) {
+    try {
+      const remote = await remoteRequest(
+        config,
+        'POST',
+        '/tasks',
+        {
+          title,
+          ...(nonEmpty(args.goal) ? { goal: args.goal.trim() } : {}),
+          priority,
+          ...(args.dueAt === undefined ? {} : { dueAt: args.dueAt }),
+        },
+        `plugin-create:${localId}`,
+      );
+      if (remote.ok && remote.payload?.data) {
+        const mirrored = taskFromRemote(remote.payload.data, { taskId: localId, title, priority, createdAt: now, updatedAt: now });
+        ledger.tasks[mirrored.taskId] = {
+          ...mirrored,
+          history: [{ at: now, action: 'create', from: null, to: mirrored.state }],
+        };
+        if (clientKey !== undefined) ledger.clientKeys[clientKey] = mirrored.taskId;
+        await saveLedger(ledger);
+        return modelTask(ledger.tasks[mirrored.taskId]);
+      }
+      // HTTP 错误 ≠ 连不上：说明对端不认这个接口（版本不一致/路由没上）。
+      // 这时退回本地建，会让"板子上看不见"变成静默 bug，所以直接报错。
+      if (remote.status >= 400) {
+        return {
+          code: 'peer_error',
+          message: `控制面拒绝建任务：HTTP ${remote.status} ${remote.payload?.error?.message ?? ''}`.trim(),
+        };
+      }
+    } catch {
+      // 对端不可达：退回本地，并打上待同步标记
+    }
+  }
+
   const task = {
-    taskId: newTaskId(nowMs),
+    taskId: localId,
     title,
     ...(nonEmpty(args.goal) ? { goal: args.goal.trim() } : {}),
     priority,
@@ -379,6 +427,7 @@ async function createTask(args, exec) {
     createdAt: now,
     updatedAt: now,
     ...(args.dueAt === undefined ? {} : { dueAt: args.dueAt }),
+    ...(config === null ? {} : { pendingSync: true }),
     history: [{ at: now, action: 'create', from: null, to: 'QUEUED' }],
   };
   ledger.tasks[task.taskId] = task;
@@ -437,11 +486,88 @@ function localIdentity() {
   return { principalId, tenantId, deviceId };
 }
 
+/**
+ * 控制面配置：ROAM_API_URL 一旦配置，写操作就要"先写对端、再落本地镜像"。
+ *
+ * 为什么必须这样：之前 create/update 只写本地账本，于是同一块板子上会出现两份事实——
+ * 面板看的是控制面库，工具改的是本机 tasks.json。演示时一对照就露馅。
+ * 现在：在线时控制面是唯一事实源；离线时本地照常可写，并标记 pendingSync。
+ */
+function remoteConfig() {
+  const fromEnv = (process.env.ROAM_API_URL ?? '').trim().replace(/\/+$/, '');
+  if (fromEnv) return { base: fromEnv, token: (process.env.ROAM_API_TOKEN ?? '').trim(), identity: localIdentity() };
+
+  // 环境变量在进程启动时就固定了；改它必须重启宿主。为了"不重启也能开共享板"，
+  // 允许用账本目录下的 remote.json 兜底：写文件即生效，下一次工具调用就读到。
+  try {
+    const file = join(ledgerDir(), 'remote.json');
+    // PowerShell 5.1 写的 UTF-8 文件带 BOM；不剥掉 JSON.parse 会直接抛，配置就"看起来没生效"
+    const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(raw);
+    const base = typeof parsed?.url === 'string' ? parsed.url.trim().replace(/\/+$/, '') : '';
+    if (base.length === 0) return null;
+    return {
+      base,
+      token: typeof parsed?.token === 'string' ? parsed.token.trim() : '',
+      identity: localIdentity(),
+      source: 'remote.json',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function remoteRequest(config, method, path, body, idempotencyKey) {
+  const headers = {
+    accept: 'application/json',
+    authorization: `Bearer ${config.token || 'roam-local'}`,
+    'x-tenant-id': config.identity.tenantId,
+    'x-principal-id': config.identity.principalId,
+    'x-device-id': config.identity.deviceId,
+    'x-scopes': 'task.read,task.write',
+  };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (idempotencyKey !== undefined) headers['idempotency-key'] = idempotencyKey;
+  const response = await fetch(`${config.base}/api/roam/v1${path}`, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(4000),
+  });
+  const text = await response.text();
+  let payload = null;
+  try {
+    payload = text ? JSON.parse(text) : null;
+  } catch {
+    payload = null;
+  }
+  return { status: response.status, ok: response.ok, payload };
+}
+
+/** 控制面返回的任务 → 本地账本形状（字段对齐，历史另记） */
+function taskFromRemote(remote, fallback = {}) {
+  const now = new Date().toISOString();
+  return {
+    taskId: String(remote.taskId ?? remote.id ?? fallback.taskId),
+    title: String(remote.title ?? fallback.title ?? ''),
+    ...(remote.goal === undefined && fallback.goal === undefined ? {} : { goal: remote.goal ?? fallback.goal }),
+    priority: remote.priority ?? fallback.priority ?? 'normal',
+    state: remote.state ?? 'QUEUED',
+    version: Number(remote.version ?? 1),
+    createdAt: remote.createdAt ?? fallback.createdAt ?? now,
+    updatedAt: remote.updatedAt ?? now,
+    ...(remote.assignee === undefined ? {} : { assignee: remote.assignee }),
+    ...(remote.lastNote === undefined ? {} : { lastNote: remote.lastNote }),
+    remote: true,
+  };
+}
+
 async function fetchRemoteBoard({ limit }) {
-  const baseUrl = (process.env.ROAM_API_URL ?? '').trim();
-  if (!baseUrl) return { configured: false };
-  const token = (process.env.ROAM_API_TOKEN ?? '').trim();
-  const identity = localIdentity();
+  const config = remoteConfig();
+  if (config === null) return { configured: false };
+  const baseUrl = config.base;
+  const token = config.token;
+  const identity = config.identity;
   const tenantId = identity.tenantId;
   const started = Date.now();
   try {
@@ -560,6 +686,88 @@ async function currentTask(_args, exec) {
   return { ...modelTask(task), boundAt: binding.boundAt, sessionId };
 }
 
+/**
+ * 认领任务：把"停在待办没人管"这件事收口。
+ *
+ * 语义：QUEUED → RUNNING，并写下 assignee（谁在做）。不给 taskId 就认领最老的一条待办，
+ * 多人同时认领时由服务端乐观锁保证只有一个人成功。
+ *
+ * 边界要讲清楚：认领只是"把任务认下来"，**不会替你把活干完**。
+ * 真正的执行发生在本会话里，干完后调用 roam_task_update(complete)。
+ */
+async function claimTask(args) {
+  const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+  const config = remoteConfig();
+  const ledger = await loadLedger();
+  const identity = localIdentity();
+
+  if (config !== null) {
+    try {
+      const remote = await remoteRequest(
+        config,
+        'POST',
+        taskId.length > 0 ? `/tasks/${encodeURIComponent(taskId)}/claim` : '/tasks/claim-next',
+        {},
+        `plugin-claim:${taskId || 'next'}:${Date.now()}`,
+      );
+      if (remote.ok && remote.payload?.data) {
+        const claimed = taskFromRemote(remote.payload.data, { taskId });
+        claimed.assignee = claimed.assignee ?? identity.principalId;
+        ledger.tasks[claimed.taskId] = {
+          ...claimed,
+          history: [
+            ...(Array.isArray(ledger.tasks[claimed.taskId]?.history) ? ledger.tasks[claimed.taskId].history : []),
+            { at: new Date().toISOString(), action: 'claim', from: 'QUEUED', to: claimed.state, synced: true },
+          ].slice(-MAX_HISTORY),
+        };
+        await saveLedger(ledger);
+        return modelTask(ledger.tasks[claimed.taskId]);
+      }
+      if (remote.status === 404) {
+        return { code: 'not_found', message: '当前没有待认领的任务（板子上都是别人的或已认领）。' };
+      }
+      if (remote.status === 409) {
+        return {
+          code: 'invalid_transition',
+          message: `认领失败：${remote.payload?.error?.message ?? '任务已被别人认领'}`,
+        };
+      }
+      // 其余 HTTP 错误（405/500）说明"对端不是我以为的对端"（版本不一致、路由没上），
+      // 这时偷偷改成本地认领会让两边的板子悄悄分叉——宁可报错。
+      return {
+        code: 'peer_error',
+        message: `控制面拒绝了认领：HTTP ${remote.status} ${remote.payload?.error?.message ?? ''}`.trim(),
+      };
+    } catch {
+      // 只有"连不上"才退回本地认领，并标待同步
+    }
+  }
+
+  // 本地认领：按创建时间取最老的一条 QUEUED
+  const candidates = Object.values(ledger.tasks)
+    .filter((task) => task.state === 'QUEUED' && !nonEmpty(task.assignee))
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  const target = taskId.length > 0 ? ledger.tasks[taskId] : candidates[0];
+  if (target === undefined) {
+    return { code: 'not_found', message: taskId.length > 0 ? `任务 ${taskId} 不存在。` : '当前没有待认领的任务。' };
+  }
+  if (target.state !== 'QUEUED') {
+    return { code: 'invalid_transition', message: `任务 ${target.taskId} 处于 ${target.state}，不可认领。`, from: target.state };
+  }
+  if (nonEmpty(target.assignee) && target.assignee !== identity.principalId) {
+    return { code: 'invalid_transition', message: `任务已被 ${target.assignee} 认领。` };
+  }
+  const now = new Date().toISOString();
+  target.state = 'RUNNING';
+  target.assignee = identity.principalId;
+  target.version += 1;
+  target.updatedAt = now;
+  if (config !== null) target.pendingSync = true;
+  target.history = [...(Array.isArray(target.history) ? target.history : []), { at: now, action: 'claim', from: 'QUEUED', to: 'RUNNING' }].slice(-MAX_HISTORY);
+  await saveLedger(ledger);
+  return modelTask(target);
+}
+
 async function updateTask(args) {
   const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
   if (taskId.length === 0) return { code: 'invalid_input', message: 'taskId 必填。' };
@@ -612,9 +820,54 @@ async function updateTask(args) {
   }
 
   const now = new Date().toISOString();
+
+  // 在线：先把转换写到控制面，成功后才改本地镜像——两边必须同一条事实。
+  const config = remoteConfig();
+  if (config !== null && task.remote !== false) {
+    try {
+      const remote = await remoteRequest(
+        config,
+        'POST',
+        `/tasks/${encodeURIComponent(taskId)}/transition`,
+        { to: transition.to },
+        `plugin-move:${taskId}:${task.version}:${transition.to}`,
+      );
+      if (remote.ok && remote.payload?.data) {
+        const next = taskFromRemote(remote.payload.data, task);
+        ledger.tasks[taskId] = {
+          ...next,
+          ...(nonEmpty(args.note) ? { lastNote: args.note.trim() } : {}),
+          history: [
+            ...(Array.isArray(task.history) ? task.history : []),
+            { at: now, action: args.action, from: task.state, to: next.state, synced: true },
+          ].slice(-MAX_HISTORY),
+        };
+        await saveLedger(ledger);
+        return modelTask(ledger.tasks[taskId]);
+      }
+      if (remote.status === 409 || remote.status === 400) {
+        return {
+          code: 'invalid_transition',
+          message: `控制面拒绝该转换：${remote.payload?.error?.message ?? `HTTP ${remote.status}`}`,
+          from: task.state,
+          to: transition.to,
+        };
+      }
+      if (remote.status >= 400) {
+        return {
+          code: 'peer_error',
+          message: `控制面异常：HTTP ${remote.status} ${remote.payload?.error?.message ?? ''}`.trim(),
+        };
+      }
+    } catch {
+      // 对端不可达：本地照常推进，标记待同步，等下次联网再补
+    }
+  }
+
   task.state = transition.to;
   task.version += 1;
   task.updatedAt = now;
+  if (config !== null && task.remote !== true) task.pendingSync = true;
   if (args.action === 'wait' && nonEmpty(args.waitingOn)) task.waitingOn = args.waitingOn.trim();
   if (args.action === 'resume') delete task.waitingOn;
   if (nonEmpty(args.note)) task.lastNote = args.note.trim();
@@ -680,6 +933,15 @@ const CURRENT_PARAMETERS = {
   type: 'object',
   additionalProperties: false,
   properties: {},
+  required: [],
+};
+
+const CLAIM_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string', description: '要认领的任务 id；省略则认领最老的一条待办。' },
+  },
   required: [],
 };
 
@@ -890,6 +1152,7 @@ const TOOL_NAMES = [
   'roam_task_update',
   'roam_task_bind',
   'roam_task_current',
+  'roam_task_claim',
   'roam_a2a_delegate',
   'roam_diagnostics',
 ];
@@ -1132,6 +1395,20 @@ export function apply(ctx) {
       run: currentTask,
       isConcurrencySafe: () => true,
       presentCall: () => present('当前 Roam 任务', 'read'),
+      }),
+    ),
+  );
+
+  disposers.push(
+    ctx.tools.register(
+      tool({
+      name: 'roam_task_claim',
+      description:
+        '认领一条待办任务：把状态推到进行中并记下认领人（assignee）。不给 taskId 就认领最老的一条待办；多人同时认领时服务端保证只有一个人成功。注意：认领不等于做完——活要在本会话里干，干完再调用 roam_task_update(complete)。',
+      parameters: CLAIM_PARAMETERS,
+      output: { schema: TASK_OUTPUT, render },
+      run: claimTask,
+      presentCall: (args) => present('认领 Roam 任务', 'other', args.taskId ?? '最老的一条'),
       }),
     ),
   );
