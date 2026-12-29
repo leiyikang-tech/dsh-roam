@@ -1,7 +1,7 @@
 {
   "version": "0.1.20",
   "bootstrapSha1": "bd0891cc4cadbbfb",
-  "kernelSha1": "7195ffbd4105e135",
+  "kernelSha1": "0748ab46ad44de69",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -141,6 +141,14 @@
     {
       "at": "2026-12-29T08:58:11.617Z",
       "reason": "内核把布局知识外置到 locator.json（下次遇到没见过的包装位置写文件即可，不用改内核）：内核是启动期代码，本次一并由同一次重启承载",
+      "changes": [
+        "内核 kernel/*.js 变了（启动期加载，热换不了）"
+      ],
+      "version": "0.1.20"
+    },
+    {
+      "at": "2026-12-29T09:03:48.242Z",
+      "reason": "内核删掉最后的环境猜测：解析只认 DSH_PROFILE_DIR/node_modules/@local/dsh-roam（显式覆盖走 ROAM_PLUGIN_DIR 或 locator.json），并删除 impl-dir.txt 隐式指针；内核改动只能靠重启",
       "changes": [
         "内核 kernel/*.js 变了（启动期加载，热换不了）"
       ],

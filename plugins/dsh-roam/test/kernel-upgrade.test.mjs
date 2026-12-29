@@ -56,6 +56,8 @@ test('软链切到新版本目录后，resolvePackageDir 指到新目录、info 
   const profile = join(root, 'profiles', 'demo');
   const nodeModules = join(profile, 'node_modules');
   await mkdir(nodeModules, { recursive: true });
+  // 单一约定：解析只看 DSH_PROFILE_DIR 的 node_modules，所以这里显式给它
+  process.env.DSH_PROFILE_DIR = profile;
 
   const v1 = await makeVersionDir(root, '0.1.5');
   const v2 = await makeVersionDir(root, '0.1.15');

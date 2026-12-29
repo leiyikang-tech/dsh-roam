@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.20';
+export const KERNEL_VERSION = '0.1.21';
 
 /**
  * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
@@ -82,88 +82,57 @@ let pluginDir = dirname(dirname(fileURLToPath(import.meta.url)));
  *
  * 形如：{ "packageDirs": ["D:/some/layout/node_modules/@local/dsh-roam"] }
  */
-function locatorCandidates() {
+/**
+ * 只有一条约定：**包在 profile 的 node_modules 里**。
+ *
+ *   <DSH_PROFILE_DIR>/node_modules/@local/dsh-roam
+ *
+ * 宿主本来就会告诉我们 DSH_PROFILE_DIR，所以不需要"猜布局"：
+ * 不需要往上找祖先、不需要扫 profiles、不需要认出 pnpm 的 .pnpm 目录。
+ * 升级时插件管理器重指的就是这个入口（Desktop 是 junction → generations/live，
+ * pnpm 是 symlink → .pnpm/...），realpath 一下就是新目录。
+ *
+ * 唯一的两级覆盖，给开发和外星布局用：
+ *   1. ROAM_PLUGIN_DIR 环境变量
+ *   2. <DSH_HOME>/roam-ledger/locator.json 里的 packageDir
+ * 覆盖是**显式声明**，不是启发式猜测——所以它不会随环境变化而失效。
+ */
+function overrideDir() {
   const fromEnv = (process.env.ROAM_PLUGIN_DIR ?? '').trim();
-  const list = fromEnv ? [fromEnv] : [];
+  if (fromEnv) return fromEnv;
   try {
     const home = process.env.DSH_HOME;
     if (home) {
       const raw = readFileSync(join(home, 'roam-ledger', 'locator.json'), 'utf8').replace(/^\uFEFF/, '');
-      const parsed = JSON.parse(raw);
-      for (const dir of parsed?.packageDirs ?? []) {
-        if (typeof dir === 'string' && dir.trim()) list.push(dir.trim());
-      }
+      const dir = JSON.parse(raw)?.packageDir;
+      if (typeof dir === 'string' && dir.trim()) return dir.trim();
     }
   } catch {
-    // 没配或者坏了都当没有
+    // 没配就是没配
   }
-  return list;
+  return '';
 }
 
 function resolvePackageDir() {
-  // ⓪ 显式指定优先（环境变量或 locator.json）：布局再怪也能一句话兜住
-  for (const candidate of locatorCandidates()) {
+  const override = overrideDir();
+  if (override) {
     try {
-      return realpathSync(resolve(candidate));
+      return realpathSync(resolve(override));
     } catch {
-      // 指错了就继续按布局推断
+      console.warn('[dsh-roam] locator 指的目录不存在，回落到约定路径', override);
     }
   }
-
-  const marker = join('node_modules', '@local', 'dsh-roam');
-
-  // ① 最可靠：宿主给的 profile 目录。DSH Desktop 的布局是
-  //    `profiles/<name>/node_modules/@local/dsh-roam` → junction 指到
-  //    `profiles/.generations/live/local+dsh-roam+<ver>+<hash>/node_modules/@local/dsh-roam`。
-  //    这种布局下，"往上找 node_modules/@local"永远找不到 profile 那一层
-  //    （generations 目录的祖先里没有 profile 的 node_modules），
-  //    所以必须直接问 profile 目录——升级时插件管理器重指的就是这个 junction。
-  const profileDir = (process.env.DSH_PROFILE_DIR ?? '').trim();
-  if (profileDir) {
+  const profile = (process.env.DSH_PROFILE_DIR ?? '').trim();
+  if (profile) {
     try {
-      return realpathSync(join(profileDir, marker));
+      return realpathSync(join(profile, 'node_modules', '@local', 'dsh-roam'));
     } catch {
-      // profile 里没有就继续往下试
+      // 落到 pluginDir：至少还能跑当前这份
     }
-  }
-
-  // ② pnpm 布局：`.../.pnpm/@local+dsh-roam@0.1.5/node_modules/@local/dsh-roam`，
-  //    往上找会先碰到"自己这一层的 node_modules"，那是同一版本的自引用，不能算数。
-  //    取**最高层**那个候选（profile 顶层 node_modules 的软链入口）——插件管理器更新的就是它。
-  //    别按路径长度排序：0.1.15 比 0.1.5 长一个字符，长度排序会选错版本。
-  let current = pluginDir;
-  let found = null;
-  for (let depth = 0; depth < 8; depth += 1) {
-    current = dirname(current);
-    if (current === dirname(current)) break;
-    try {
-      found = realpathSync(join(current, marker));
-    } catch {
-      // 继续往上找
-    }
-  }
-  if (found) return found;
-
-  // ③ 兜底：扫 DSH_HOME 下的 profile（没有 DSH_PROFILE_DIR 时）
-  try {
-    const home = process.env.DSH_HOME;
-    if (home) {
-      for (const name of readdirSync(join(home, 'profiles'))) {
-        if (name.startsWith('.')) continue;
-        try {
-          return realpathSync(join(home, 'profiles', name, marker));
-        } catch {
-          // 下一个 profile
-        }
-      }
-    }
-  } catch {
-    // 忽略
   }
   return pluginDir;
 }
 
-/** 读某个包目录里的版本号；读不到就返回 null */
 function versionOf(dir) {
   try {
     return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version ?? null;
@@ -172,35 +141,25 @@ function versionOf(dir) {
   }
 }
 
-function bootDir() {
-  const fromEnv = process.env.ROAM_BOOT_DIR;
-  if (fromEnv && fromEnv.trim()) return resolve(fromEnv.trim());
-  try {
-    const home = process.env.DSH_HOME;
-    if (home) {
-      const pointer = readFileSync(join(home, 'roam-ledger', 'boot-dir.txt'), 'utf8').trim();
-      if (pointer) return resolve(pointer);
-    }
-  } catch {
-    // 用插件自带
-  }
-  return join(pluginDir, 'boot');
-}
-
-/** 指定包目录下的 boot 目录（轮询时用"当前装的那个"，而不是进程启动时的那个） */
+/** boot 目录：默认从"当前包目录"推出来；替换只走显式声明（env 或 locator.json） */
 function bootDirOf(dir) {
-  const fromEnv = process.env.ROAM_BOOT_DIR;
-  if (fromEnv && fromEnv.trim()) return resolve(fromEnv.trim());
+  const fromEnv = (process.env.ROAM_BOOT_DIR ?? '').trim();
+  if (fromEnv) return resolve(fromEnv);
   try {
     const home = process.env.DSH_HOME;
     if (home) {
-      const pointer = readFileSync(join(home, 'roam-ledger', 'boot-dir.txt'), 'utf8').trim();
-      if (pointer) return resolve(pointer);
+      const raw = readFileSync(join(home, 'roam-ledger', 'locator.json'), 'utf8').replace(/^\uFEFF/, '');
+      const dir2 = JSON.parse(raw)?.bootDir;
+      if (typeof dir2 === 'string' && dir2.trim()) return resolve(dir2.trim());
     }
   } catch {
-    // 用插件自带
+    // 用包自带
   }
   return join(dir, 'boot');
+}
+
+function bootDir() {
+  return bootDirOf(resolvePackageDir());
 }
 
 function pickBoot(dir) {
@@ -374,75 +333,40 @@ function reloadMarker() {
   }
 }
 
+/**
+ * 要盯的目录，全部从**那一条约定**推导，不再枚举"各种布局可能长什么样"：
+ *   - profile 的 node_modules/@local  → 升级时入口被重指（Desktop junction / pnpm symlink）
+ *   - 当前包目录、boot、impl           → 开发时直接改文件
+ *   - generations/live                 → Desktop 把新版本目录落在这里
+ *   - 账本目录                          → reload.request（外部主动触发）
+ */
 function watchPaths() {
   const paths = [];
-  // 0) profile 顶层：Desktop 升级会重指 `profiles/<name>/node_modules/@local/dsh-roam` 这个 junction，
-  //    事件出现在它所在的 `@local` 目录上；同时也盯 generations/live（新版目录在这里落地）。
-  const profileDir = (process.env.DSH_PROFILE_DIR ?? '').trim();
-  if (profileDir) {
-    for (const dir of [join(profileDir, 'node_modules', '@local'), join(profileDir, 'node_modules')]) {
-      try {
-        readdirSync(dir);
-        paths.push(dir);
-      } catch {
-        // 跳过
-      }
-    }
-  }
-  try {
-    const home = process.env.DSH_HOME;
-    if (home) {
-      const live = join(home, 'profiles', '.generations', 'live');
-      readdirSync(live);
-      paths.push(live);
-    }
-  } catch {
-    // 跳过
-  }
-  // 1) 所有 `node_modules/@local` 候选：pnpm 里"自己这一层"和 profile 顶层都有，
-  //    真正会变的是顶层那个软链目录，所以每一层都要盯，不能找到一个就 break。
-  let cur = pluginDir;
-  for (let depth = 0; depth < 8; depth += 1) {
-    cur = dirname(cur);
-    if (cur === dirname(cur)) break;
-    const local = join(cur, 'node_modules', '@local');
-    try {
-      readdirSync(local);
-      paths.push(local);
-    } catch {
-      // 这一层没有，继续往上
-    }
-  }
-  // 2) 包目录本身与 boot（开发时直接改文件，不换目录）
-  for (const dir of new Set([pluginDir, join(pluginDir, 'boot'), join(pluginDir, 'impl')])) {
+  const push = (dir) => {
     try {
       readdirSync(dir);
       paths.push(dir);
     } catch {
-      // 跳过
+      // 不存在就跳过
     }
+  };
+
+  const profile = (process.env.DSH_PROFILE_DIR ?? '').trim();
+  if (profile) push(join(profile, 'node_modules', '@local'));
+
+  const pkg = resolvePackageDir();
+  push(pkg);
+  push(join(pkg, 'boot'));
+  push(join(pkg, 'impl'));
+  push(bootDirOf(pkg));
+
+  const home = (process.env.DSH_HOME ?? '').trim();
+  if (home) {
+    push(join(home, 'profiles', '.generations', 'live'));
+    push(join(home, 'roam-ledger'));
   }
-  // 2b) 真正的 boot 目录：开发指针（boot-dir.txt / ROAM_BOOT_DIR）指向别处时，
-  //     改的是那个目录，不盯它就只能等 15 秒兜底轮询。
-  const effectiveBoot = bootDirOf(resolvePackageDir());
-  try {
-    readdirSync(effectiveBoot);
-    paths.push(effectiveBoot);
-  } catch {
-    // 跳过
-  }
-  // 3) 账本目录：reload.request 落在这里
-  try {
-    const home = process.env.DSH_HOME;
-    if (home) {
-      const ledger = join(home, 'roam-ledger');
-      readdirSync(ledger);
-      paths.push(ledger);
-    }
-  } catch {
-    // 跳过
-  }
-  return paths;
+
+  return [...new Set(paths)];
 }
 
 function startWatching() {

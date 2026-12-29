@@ -47,6 +47,7 @@ test('软链一换，watch 立刻触发重挂（不靠 2 秒轮询）', async ()
   await mkdir(join(nm, '@local'), { recursive: true });
   await mkdir(ledger, { recursive: true });
   process.env.DSH_HOME = root;
+  process.env.DSH_PROFILE_DIR = profile;
   delete process.env.ROAM_BOOT_DIR;
 
   const v1 = await makeVersion(root, '0.1.16');
@@ -103,6 +104,7 @@ test('外部写 reload.request 能让进程立刻重挂', async () => {
   await mkdir(join(nm, '@local'), { recursive: true });
   await mkdir(ledger, { recursive: true });
   process.env.DSH_HOME = root;
+  process.env.DSH_PROFILE_DIR = profile;
   delete process.env.ROAM_BOOT_DIR;
 
   const v1 = await makeVersion(root, '0.1.16');

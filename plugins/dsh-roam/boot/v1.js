@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const BOOTSTRAP_VERSION = '0.1.20';
+export const BOOTSTRAP_VERSION = '0.1.21';
 
 // 引导层可能被热加载到插件目录之外（ROAM_BOOT_DIR），插件根目录由 stub 通过 globalThis 告知，
 // 兜底才用自己的上级目录。
@@ -65,20 +65,17 @@ const mountedContexts = mountState.contexts;
 /** 首次挂载拿到的真实 webServer 作用域（热升级时用它做只读影子） */
 let realScope = null;
 
+/**
+ * 实现目录：默认是自己所在包的 impl/。
+ *
+ * 唯一允许的替换是**显式声明**——环境变量 ROAM_IMPL_DIR（测试与开发用）。
+ * 删掉的是 impl-dir.txt 这种"隐式指针文件"：它制造过"半个进程在旧包、半个进程在工作区"
+ * 的混合状态（本机曾同时是 0.1.5 内核 + 工作区实现），
+ * 排查时看到的版本号是真的、跑的代码却是拼的。隐式状态比显式参数危险得多。
+ */
 function implDir() {
-  const fromEnv = process.env.ROAM_IMPL_DIR;
-  if (fromEnv && fromEnv.trim()) return resolve(fromEnv.trim());
-
-  try {
-    const home = process.env.DSH_HOME;
-    if (home) {
-      const pointer = readFileSync(join(home, 'roam-ledger', 'impl-dir.txt'), 'utf8').trim();
-      if (pointer) return resolve(pointer);
-    }
-  } catch {
-    // 没有指针文件就用插件自带实现
-  }
-
+  const fromEnv = (process.env.ROAM_IMPL_DIR ?? '').trim();
+  if (fromEnv) return resolve(fromEnv);
   return join(PLUGIN_DIR, 'impl');
 }
 

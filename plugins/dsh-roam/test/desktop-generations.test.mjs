@@ -108,7 +108,7 @@ test('没见过的布局：locator.json 写一行就能指路（不用改内核�
   await mkdir(join(home, 'roam-ledger'), { recursive: true });
   await writeFile(
     join(home, 'roam-ledger', 'locator.json'),
-    JSON.stringify({ packageDirs: [weird.replaceAll('\\', '/')] }),
+    JSON.stringify({ packageDir: weird.replaceAll('\\', '/') }),
     'utf8',
   );
 
