@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-29T08:45:26.569Z
+> 生成时间：2026-12-29T08:54:43.985Z
 
-合计 **404** 项测试，失败 **0** 项；测试文件 41 个；自检脚本 34 个。
+合计 **404** 项测试，失败 **0** 项；测试文件 41 个；自检脚本 35 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 91 项 + 行为 + WS） | 18 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 34 | ✅ |
+| 插件（smoke + 宿主加载） | 35 | ✅ |
 
 ## 逐文件明细
 
@@ -90,6 +90,7 @@
 | `apps/roam-api/test/lease.test.ts` | 认领租约（过期回收/不允许抢占） | ✅ |
 | `apps/roam-api/test/claim.test.ts` | 任务认领（认领/重复/抢占/claim-next） | ✅ |
 | `plugins/dsh-roam/test/diagnostics-version.test.mjs` | 诊断带版本漂移字段 | ✅ |
+| `plugins/dsh-roam/test/desktop-generations.test.mjs` | Desktop 生成目录布局（profile junction 重指） | ✅ |
 | `plugins/dsh-roam/test/kernel-watch.test.mjs` | 事件优先（软链切换/reload.request 触发重挂） | ✅ |
 | `plugins/dsh-roam/test/kernel-upgrade.test.mjs` | 内核识别包升级（软链切换 + 版本漂移） | ✅ |
 | `plugins/dsh-roam/test/chinese-output.test.mjs` | 输出必须中文（9 工具成功/失败分支） | ✅ |

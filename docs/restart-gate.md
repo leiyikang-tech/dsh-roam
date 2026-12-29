@@ -14,9 +14,10 @@
 | 5 | 12-27 | 微内核拆分 / stub 化 / 引导层结构迁移 | 启动期结构 | 不可避免（一次性） | 已经迁完，之后冻结面只剩 44 行 `index.js` |
 | 6 | 12-29 | 引导层活体状态（`current` / `mountedContexts` / 路由表）从模块级迁到 `globalThis`：已经注册在宿主上的旧包装读的是旧实例闭包，新实例无法替换它 | 引导层结构 | **本次不可避免，以后不会再有** | 迁完之后所有包装都读全局活体，`boot-tool-reload.test.mjs` 钉住行为（重挂后旧包装执行新实现）。代价：迁移这一下必须重启一次，让宿主重新注册包装 |
 | 7 | 12-29 | 内核从「2 秒轮询比对 sha1」改为「事件优先：watch 软链目录 / 包目录 / `reload.request`」。内核是启动期 `import` 一次、之后不会再导入的代码，改它只能重启 | 内核代码 | **本次不可避免；但这一类重启到此为止** | 这次重启之后，常规升级（`boot/*`、`impl/*`）走事件路径，装上就生效；只有再改 `kernel/*` 才需要重启——而 `restart-gate` 现在会明确报「内核变了」，不再漏判 |
+| 8 | 12-29 | 内核补 Desktop 生成目录布局的解析：`profiles/<name>/node_modules/@local/dsh-roam` 是指向 `profiles/.generations/live/<pkg>+<ver>+<hash>/…` 的 junction，而 generations 目录的**祖先里没有 profile 的 node_modules**，所以"往上找 node_modules/@local"永远解析不到 profile 入口——0.1.16/0.1.17 的热升级在 Desktop 布局下其实不成立。改成优先读 `DSH_PROFILE_DIR` | 内核代码 | **本次不可避免（一次性）** | 修完之后两种布局都能解析：Desktop（generations junction）+ pnpm（`.pnpm/@local+dsh-roam@<ver>`）。`desktop-generations.test.mjs` 钉住行为 |
 
-结论：**重启次数 7 次，其中 5 次是"装新版本"引起的；最近两次（第 6、7 次）都是把"必须重启"这件事本身消灭掉。**
-第 7 次之后，升级不再需要重启；剩余的重启只有"改内核"这一类，且门禁会拦下来要求登记原因。
+结论：**重启 8 次，前 6 次都是"装新版本"这一类；第 7 次把轮询换成事件；第 8 次修的是"事件在看哪个目录"。**
+第 8 次之后，Desktop 与 pnpm 两种布局都能在装上后自动切换，不再需要重启。
 
 ## 1. 为什么还存在"必须重启"这一类
 

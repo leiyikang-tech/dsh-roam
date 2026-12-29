@@ -17,6 +17,12 @@ import { pathToFileURL } from 'node:url';
 
 const KERNEL_SOURCE = join(import.meta.dirname, '..', 'kernel', 'k1.js');
 
+// 这些用例自己造 profile 布局，必须屏蔽宿主塞进来的真实路径——
+// 否则 resolvePackageDir 会解析到本机真实安装的包（0.1.18），断言全乱。
+delete process.env.DSH_PROFILE_DIR;
+delete process.env.ROAM_PLUGIN_DIR;
+delete process.env.ROAM_BOOT_DIR;
+
 async function makeVersionDir(root, version) {
   // 按 pnpm 真实布局：真实目录在 <profile>/node_modules/.pnpm/<ver>/node_modules/@local/dsh-roam
   const dir = join(

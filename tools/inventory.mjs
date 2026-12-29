@@ -127,6 +127,7 @@ const scripts = [
   { file: 'apps/roam-api/test/lease.test.ts', label: '认领租约（过期回收/不允许抢占）' },
   { file: 'apps/roam-api/test/claim.test.ts', label: '任务认领（认领/重复/抢占/claim-next）' },
   { file: 'plugins/dsh-roam/test/diagnostics-version.test.mjs', label: '诊断带版本漂移字段' },
+  { file: 'plugins/dsh-roam/test/desktop-generations.test.mjs', label: 'Desktop 生成目录布局（profile junction 重指）' },
   { file: 'plugins/dsh-roam/test/kernel-watch.test.mjs', label: '事件优先（软链切换/reload.request 触发重挂）' },
   { file: 'plugins/dsh-roam/test/kernel-upgrade.test.mjs', label: '内核识别包升级（软链切换 + 版本漂移）' },
   { file: 'plugins/dsh-roam/test/chinese-output.test.mjs', label: '输出必须中文（9 工具成功/失败分支）' },

@@ -1,7 +1,7 @@
 {
-  "version": "0.1.18",
+  "version": "0.1.19",
   "bootstrapSha1": "bd0891cc4cadbbfb",
-  "kernelSha1": "7e17722462a3c763",
+  "kernelSha1": "64936bf4bf868592",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -129,6 +129,14 @@
         "内核 kernel/*.js 变了（启动期加载，热换不了）"
       ],
       "version": "0.1.17"
+    },
+    {
+      "at": "2026-12-29T08:54:14.787Z",
+      "reason": "内核补 Desktop 生成目录布局解析（DSH_PROFILE_DIR 优先）：generations 布局下原来解析不到 profile 入口，热升级在 Desktop 上其实不成立；内核是启动期代码，这次必须重启一次",
+      "changes": [
+        "内核 kernel/*.js 变了（启动期加载，热换不了）"
+      ],
+      "version": "0.1.19"
     }
   ]
 }

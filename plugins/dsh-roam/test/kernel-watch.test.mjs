@@ -13,6 +13,11 @@ import { pathToFileURL } from 'node:url';
 
 const KERNEL_SOURCE = join(import.meta.dirname, '..', 'kernel', 'k1.js');
 
+// 自己造 profile 布局时要屏蔽宿主的真实路径（DSH_PROFILE_DIR 会指向本机真实安装）
+delete process.env.DSH_PROFILE_DIR;
+delete process.env.ROAM_PLUGIN_DIR;
+delete process.env.ROAM_BOOT_DIR;
+
 async function makeVersion(root, version) {
   const dir = join(root, 'profiles', 'demo', 'node_modules', '.pnpm', `@local+dsh-roam@${version}`, 'node_modules', '@local', 'dsh-roam');
   await mkdir(join(dir, 'kernel'), { recursive: true });

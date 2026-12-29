@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.18';
+export const KERNEL_VERSION = '0.1.19';
 
 /**
  * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
@@ -77,11 +77,27 @@ function resolvePackageDir() {
   if (fromEnv) return resolve(fromEnv);
 
   const marker = join('node_modules', '@local', 'dsh-roam');
+
+  // ① 最可靠：宿主给的 profile 目录。DSH Desktop 的布局是
+  //    `profiles/<name>/node_modules/@local/dsh-roam` → junction 指到
+  //    `profiles/.generations/live/local+dsh-roam+<ver>+<hash>/node_modules/@local/dsh-roam`。
+  //    这种布局下，"往上找 node_modules/@local"永远找不到 profile 那一层
+  //    （generations 目录的祖先里没有 profile 的 node_modules），
+  //    所以必须直接问 profile 目录——升级时插件管理器重指的就是这个 junction。
+  const profileDir = (process.env.DSH_PROFILE_DIR ?? '').trim();
+  if (profileDir) {
+    try {
+      return realpathSync(join(profileDir, marker));
+    } catch {
+      // profile 里没有就继续往下试
+    }
+  }
+
+  // ② pnpm 布局：`.../.pnpm/@local+dsh-roam@0.1.5/node_modules/@local/dsh-roam`，
+  //    往上找会先碰到"自己这一层的 node_modules"，那是同一版本的自引用，不能算数。
+  //    取**最高层**那个候选（profile 顶层 node_modules 的软链入口）——插件管理器更新的就是它。
+  //    别按路径长度排序：0.1.15 比 0.1.5 长一个字符，长度排序会选错版本。
   let current = pluginDir;
-  // 注意 pnpm 的目录结构：`.../.pnpm/@local+dsh-roam@0.1.5/node_modules/@local/dsh-roam`
-  // 往上找会先碰到"自己这一层的 node_modules"，那是同一版本的自引用，不能算数。
-  // 取**最高层**那个候选（profile 顶层 node_modules 的软链入口）——插件管理器更新的就是它。
-  // 别按路径长度排序：0.1.15 比 0.1.5 长一个字符，长度排序会选错版本。
   let found = null;
   for (let depth = 0; depth < 8; depth += 1) {
     current = dirname(current);
@@ -92,7 +108,25 @@ function resolvePackageDir() {
       // 继续往上找
     }
   }
-  return found ?? pluginDir;
+  if (found) return found;
+
+  // ③ 兜底：扫 DSH_HOME 下的 profile（没有 DSH_PROFILE_DIR 时）
+  try {
+    const home = process.env.DSH_HOME;
+    if (home) {
+      for (const name of readdirSync(join(home, 'profiles'))) {
+        if (name.startsWith('.')) continue;
+        try {
+          return realpathSync(join(home, 'profiles', name, marker));
+        } catch {
+          // 下一个 profile
+        }
+      }
+    }
+  } catch {
+    // 忽略
+  }
+  return pluginDir;
 }
 
 /** 读某个包目录里的版本号；读不到就返回 null */
@@ -308,6 +342,29 @@ function reloadMarker() {
 
 function watchPaths() {
   const paths = [];
+  // 0) profile 顶层：Desktop 升级会重指 `profiles/<name>/node_modules/@local/dsh-roam` 这个 junction，
+  //    事件出现在它所在的 `@local` 目录上；同时也盯 generations/live（新版目录在这里落地）。
+  const profileDir = (process.env.DSH_PROFILE_DIR ?? '').trim();
+  if (profileDir) {
+    for (const dir of [join(profileDir, 'node_modules', '@local'), join(profileDir, 'node_modules')]) {
+      try {
+        readdirSync(dir);
+        paths.push(dir);
+      } catch {
+        // 跳过
+      }
+    }
+  }
+  try {
+    const home = process.env.DSH_HOME;
+    if (home) {
+      const live = join(home, 'profiles', '.generations', 'live');
+      readdirSync(live);
+      paths.push(live);
+    }
+  } catch {
+    // 跳过
+  }
   // 1) 所有 `node_modules/@local` 候选：pnpm 里"自己这一层"和 profile 顶层都有，
   //    真正会变的是顶层那个软链目录，所以每一层都要盯，不能找到一个就 break。
   let cur = pluginDir;
