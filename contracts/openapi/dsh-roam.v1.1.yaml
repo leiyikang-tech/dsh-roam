@@ -2379,6 +2379,66 @@ paths:
       x-contract-id: API-TS-QUERY
       x-related-requirements: TS-01
       x-implementation-type: ROAM_NEW
+    post:
+      operationId: createTask
+      summary: Create a task on the board
+      description: 'Create one task. The board is not a read-only view: a demo
+        needs to add work on the spot. Contract: API-TS-BOARD. Requirements: TS-01.
+        Implementation classification: ROAM_NEW.'
+      tags:
+      - TS
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                title:
+                  type: string
+                goal:
+                  type: string
+                priority:
+                  type: string
+                  enum:
+                  - low
+                  - normal
+                  - high
+              required:
+              - title
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Task'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-BOARD
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
   /tasks/{taskId}:
     get:
       operationId: getTask
@@ -2420,6 +2480,80 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
       x-contract-id: API-TS-QUERY
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
+  /tasks/{taskId}/transition:
+    post:
+      operationId: transitionTask
+      summary: Move one task through its state machine
+      description: 'Advance a task along taskMachine; an illegal transition is
+        rejected and changes nothing. Contract: API-TS-BOARD. Requirements: TS-01.
+        Implementation classification: ROAM_NEW.'
+      tags:
+      - TS
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                to:
+                  type: string
+                  enum:
+                  - QUEUED
+                  - RUNNING
+                  - WAITING
+                  - PAUSED
+                  - COMPLETED
+                  - FAILED
+                  - CANCELLED
+                satisfiedGuards:
+                  type: array
+                  items:
+                    type: string
+              required:
+              - to
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Task'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-BOARD'
       x-related-requirements: TS-01
       x-implementation-type: ROAM_NEW
   /tasks/{taskId}/deadline:

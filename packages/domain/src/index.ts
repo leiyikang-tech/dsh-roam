@@ -1092,6 +1092,41 @@ export function domainRoutes(): RouteSpec[] {
     r('getTask', 'GET', '/tasks/{taskId}', 'API-TS-QUERY', scope('task', 'read'),
       getHandler(tasks.collection, 'taskId')),
 
+    // API-TS-BOARD —— 任务板的写面：建任务、按状态机推进。
+    // 为什么需要：只读板子是"看板"，不是"任务板"——演示时要能当场新建、当场推进，
+    // 否则观众只能看不能动。状态转换仍走 taskMachine，非法转换照旧被拒。
+    r('createTask', 'POST', '/tasks', 'API-TS-BOARD', scope('task', 'write'),
+      async (input) => {
+        const body = cleanBody(input.body);
+        requireString(body, 'title');
+        // 任务在库里既要 id 也要 data.taskId：A2A 建的任务两个都有，
+        // 面板与 GetTask 都按 taskId 认，缺了就会看到"空 id 的卡片"。
+        const id = newId(tasks.prefix);
+        const doc = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: tasks.collection,
+          data: {
+            title: String(body.title),
+            ...(typeof body.goal === 'string' && body.goal.length > 0 ? { goal: body.goal } : {}),
+            priority: typeof body.priority === 'string' && body.priority.length > 0 ? body.priority : 'normal',
+            state: 'QUEUED',
+            version: 1,
+            taskId: id,
+            tenantId: input.ctx.tenantId,
+            contextId:
+              typeof body.contextId === 'string' && body.contextId.length > 0
+                ? body.contextId
+                : `ctx_${newId('board')}`,
+            createdBy: input.ctx.principalId,
+            ...(input.ctx.deviceId ? { deviceId: input.ctx.deviceId } : {}),
+          },
+        });
+        return { status: 201, data: present(doc) };
+      }),
+    r('transitionTask', 'POST', '/tasks/{taskId}/transition', 'API-TS-BOARD', scope('task', 'write'),
+      transitionHandler(tasks.collection, MACHINES.RootTask as Machine<string>, 'taskId')),
+
     // API-TS-DEADLINE
     r('setTaskDeadline', 'PUT', '/tasks/{taskId}/deadline', 'API-TS-DEADLINE', scope('task', 'write'),
       async (input) => {

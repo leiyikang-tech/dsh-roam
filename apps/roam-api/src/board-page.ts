@@ -1,0 +1,297 @@
+/**
+ * 任务板页面：给"演示/给别人玩"用的。
+ *
+ * 为什么放在控制面而不是 DSH 面板里：
+ *   - DSH 面板只能自己看（127.0.0.1），没法发给别人；
+ *   - 控制面本来就要给对方机器访问，页面同源，没有跨域、没有额外部署。
+ *
+ * 它是单文件 HTML：没有构建、没有依赖、不走插件安装，打开就是看板。
+ * 数据走同源 REST（/api/roam/v1/tasks），动作走 POST，令牌从 URL hash 读
+ * （#token=xxx），避免每次手填；没令牌时页面会明确说"读不到"。
+ */
+export const BOARD_HTML = String.raw`<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DSH Roam 任务板</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b35; --text: #e6e8ee; --muted: #8b93a7;
+    --queued: #6b7280; --running: #3b82f6; --waiting: #f59e0b; --paused: #a855f7;
+    --completed: #22c55e; --failed: #ef4444; --cancelled: #64748b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .pill { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+  .grow { flex: 1; }
+  button { background: #222836; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  button:hover { border-color: #3a4256; }
+  button.primary { background: #2b5cff; border-color: #2b5cff; }
+  button.ghost { background: transparent; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  main { display: grid; grid-template-columns: repeat(7, minmax(180px, 1fr)); gap: 12px; padding: 14px; align-items: start; overflow-x: auto; }
+  .col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-height: 160px; }
+  .col > h2 { font-size: 13px; margin: 0; padding: 10px 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+  .count { color: var(--muted); font-weight: 400; }
+  .cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+  .card { background: #1e2430; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .card h3 { font-size: 13px; margin: 0; font-weight: 600; }
+  .card p { margin: 0; color: var(--muted); font-size: 12px; }
+  .card .id { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #6f7891; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .row button { padding: 3px 8px; font-size: 12px; border-radius: 6px; }
+  .empty { color: var(--muted); font-size: 12px; padding: 10px 12px; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 0; width: 420px; max-width: 92vw; }
+  dialog form { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+  dialog h2 { margin: 0; font-size: 15px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, textarea, select { background: #0f1319; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
+  footer { padding: 0 18px 18px; color: var(--muted); font-size: 12px; }
+  .toast { position: fixed; right: 18px; bottom: 18px; background: #22303f; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; opacity: 0; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+  .toast.err { border-color: #7f2b2b; background: #2a1a1a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DSH Roam 任务板</h1>
+  <span class="pill" id="status">连接中…</span>
+  <span class="pill" id="identity">身份：未知</span>
+  <span class="grow"></span>
+  <button id="new" class="primary">＋ 新建任务</button>
+  <button id="seed" class="ghost">灌演示数据</button>
+  <button id="refresh" class="ghost">刷新</button>
+</header>
+
+<main id="board"></main>
+<footer>直接改地址栏 #token=… 可切换身份；点卡片上的按钮推进状态（非法转换会被服务端拒绝）。</footer>
+
+<dialog id="dialog">
+  <form method="dialog" id="form">
+    <h2>新建任务</h2>
+    <label>标题<input name="title" required maxlength="120" placeholder="例如：给 B 机演示跨机接续" /></label>
+    <label>目标<textarea name="goal" rows="3" placeholder="完成后算达成的标准"></textarea></label>
+    <label>优先级
+      <select name="priority">
+        <option value="normal">普通</option>
+        <option value="high">高</option>
+        <option value="low">低</option>
+      </select>
+    </label>
+    <div class="row" style="justify-content:flex-end">
+      <button value="cancel" class="ghost" formnovalidate>取消</button>
+      <button value="ok" class="primary">创建</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STATES = [
+  ['QUEUED', '待办', '--queued'],
+  ['RUNNING', '进行中', '--running'],
+  ['WAITING', '等待', '--waiting'],
+  ['PAUSED', '暂停', '--paused'],
+  ['COMPLETED', '已完成', '--completed'],
+  ['FAILED', '失败', '--failed'],
+  ['CANCELLED', '已取消', '--cancelled'],
+];
+
+const ACTIONS = {
+  QUEUED: [['RUNNING', '开始'], ['CANCELLED', '取消']],
+  RUNNING: [['COMPLETED', '完成'], ['WAITING', '等待'], ['PAUSED', '暂停'], ['CANCELLED', '取消'], ['FAILED', '失败']],
+  WAITING: [['RUNNING', '恢复'], ['PAUSED', '暂停'], ['FAILED', '失败'], ['CANCELLED', '取消']],
+  PAUSED: [['RUNNING', '恢复'], ['QUEUED', '退回待办'], ['CANCELLED', '取消']],
+  COMPLETED: [],
+  FAILED: [['QUEUED', '重试']],
+  CANCELLED: [],
+};
+
+const BASE = location.origin + '/api/roam/v1';
+const tokenOf = () => {
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+  return hash.get('token') || localStorage.getItem('roam-token') || '';
+};
+
+const api = async (path, init = {}) => {
+  const token = tokenOf();
+  if (token) localStorage.setItem('roam-token', token);
+  const response = await fetch(BASE + path, {
+    ...init,
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: 'Bearer ' + token } : {}),
+      ...(init.headers || {}),
+    },
+  });
+  const text = await response.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text }; }
+  if (!response.ok) {
+    const message = body?.error?.message || ('HTTP ' + response.status);
+    throw new Error(message + (body?.error?.code ? '（' + body.error.code + '）' : ''));
+  }
+  return body;
+};
+
+const toast = (text, isError) => {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.className = 'toast show' + (isError ? ' err' : '');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.className = 'toast'; }, 2600);
+};
+
+let tasks = [];
+
+function card(task) {
+  const el = document.createElement('div');
+  el.className = 'card';
+
+  const title = document.createElement('h3');
+  title.textContent = task.title || '(无标题)';
+  el.appendChild(title);
+
+  if (task.goal) {
+    const goal = document.createElement('p');
+    goal.textContent = task.goal;
+    el.appendChild(goal);
+  }
+
+  const id = document.createElement('div');
+  id.className = 'id';
+  id.textContent = task.taskId || task.id || '';
+  el.appendChild(id);
+
+  const actions = ACTIONS[task.state] || [];
+  if (actions.length > 0) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    for (const [to, label] of actions) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          await api('/tasks/' + encodeURIComponent(task.taskId || task.id) + '/transition', {
+            method: 'POST',
+            body: JSON.stringify({ to }),
+          });
+          toast('已推进到 ' + to);
+          load();
+        } catch (error) {
+          toast(error.message, true);
+          button.disabled = false;
+        }
+      };
+      row.appendChild(button);
+    }
+    el.appendChild(row);
+  }
+  return el;
+}
+
+function render() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  for (const [state, label, colorVar] of STATES) {
+    const column = document.createElement('section');
+    column.className = 'col';
+
+    const heading = document.createElement('h2');
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = 'var(' + colorVar + ')';
+    heading.appendChild(dot);
+    heading.appendChild(document.createTextNode(label));
+
+    const items = tasks.filter((task) => task.state === state);
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = '(' + items.length + ')';
+    heading.appendChild(count);
+    column.appendChild(heading);
+
+    const cards = document.createElement('div');
+    cards.className = 'cards';
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '—';
+      cards.appendChild(empty);
+    } else {
+      for (const task of items) cards.appendChild(card(task));
+    }
+    column.appendChild(cards);
+    board.appendChild(column);
+  }
+}
+
+async function load() {
+  const status = document.getElementById('status');
+  try {
+    const body = await api('/tasks?limit=100');
+    tasks = body?.data?.items ?? [];
+    const counts = {};
+    for (const task of tasks) counts[task.state] = (counts[task.state] || 0) + 1;
+    status.textContent = '共 ' + tasks.length + ' 个任务 · ' +
+      Object.entries(counts).map(([k, v]) => (STATES.find(([s]) => s === k)?.[1] || k) + ' ' + v).join(' / ');
+    render();
+  } catch (error) {
+    status.textContent = '读取失败：' + error.message;
+    if (/401|UNAUTHENTICATED/.test(error.message)) {
+      status.textContent = '需要令牌：在地址栏加 #token=你的令牌';
+    }
+  }
+}
+
+document.getElementById('refresh').onclick = load;
+document.getElementById('new').onclick = () => document.getElementById('dialog').showModal();
+
+document.getElementById('form').addEventListener('submit', async (event) => {
+  const button = event.submitter;
+  if (!button || button.value !== 'ok') return;
+  event.preventDefault();
+  const data = new FormData(event.target);
+  try {
+    await api('/tasks', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: String(data.get('title') || '').trim(),
+        goal: String(data.get('goal') || '').trim(),
+        priority: String(data.get('priority') || 'normal'),
+      }),
+    });
+    document.getElementById('dialog').close();
+    event.target.reset();
+    toast('已创建');
+    load();
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+document.getElementById('seed').onclick = async () => {
+  try {
+    await api('/demo/seed', { method: 'POST', body: JSON.stringify({}) });
+    toast('演示数据已灌入');
+    load();
+  } catch (error) {
+    toast('灌数据失败：' + error.message, true);
+  }
+};
+
+// 身份：从算子板里的 token 反推不出来，所以只显示"有/无令牌"
+document.getElementById('identity').textContent = tokenOf() ? '身份：凭令牌（见服务端台账）' : '身份：未带令牌';
+
+load();
+setInterval(load, 4000);
+window.addEventListener('hashchange', () => location.reload());
+</script>
+</body>
+</html>`;

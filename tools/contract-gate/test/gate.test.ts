@@ -19,12 +19,12 @@ describe('契约门禁（真实 OpenAPI 3.1 基线）', () => {
 
   test('97 项操作与 30 个契约包可被机械核对', () => {
     const ops = collectOperations(spec);
-    assert.equal(ops.filter((o) => o.source === 'paths').length, 87);
+    assert.equal(ops.filter((o) => o.source === 'paths').length, 89);
     assert.equal(ops.filter((o) => o.source === 'internal').length, 7);
     assert.equal(ops.filter((o) => o.source === 'stream' && o.transport === 'SSE').length, 2);
     assert.equal(ops.filter((o) => o.source === 'stream' && o.transport === 'WS').length, 1);
-    assert.equal(ops.length, 97);
-    assert.equal(contractIdsOf(spec).size, 30);
+    assert.equal(ops.length, 99);
+    assert.equal(contractIdsOf(spec).size, 31);
   });
 
   test('全部规则通过（0 error / 0 warn）', () => {
@@ -39,19 +39,19 @@ describe('契约门禁（真实 OpenAPI 3.1 基线）', () => {
     const report = runGate({ specPath, snapshotPath });
     assert.equal(report.ok, true);
     assert.deepEqual(report.counts, {
-      rest: 87,
+      rest: 89,
       internal: 7,
       sse: 2,
       ws: 1,
-      total: 97,
-      contracts: 30,
+      total: 99,
+      contracts: 31,
       schemas: 111,
     });
   });
 
   test('快照覆盖全部 97 个 operationId', () => {
     const snapshot = buildSnapshot(spec);
-    assert.equal(Object.keys(snapshot.operations).length, 97);
+    assert.equal(Object.keys(snapshot.operations).length, 99);
     assert.ok(snapshot.operations.submitSessionInput);
     assert.ok(snapshot.operations.streamSessionEvents);
   });

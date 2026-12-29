@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-28T05:52:49.962Z",
-  "total": 97,
+  "generatedAt": "2026-12-29T07:41:35.779Z",
+  "total": 99,
   "transport": {
-    "rest": 87,
+    "rest": 89,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -22,6 +22,7 @@
     "API-RM-PTY": 3,
     "API-RM-FS": 5,
     "API-SG-POLICY-ADMIN": 6,
+    "API-TS-BOARD": 2,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
     "API-TH-LIFECYCLE": 2,
@@ -789,6 +790,40 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/CreateTerminalRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createTask",
+      "method": "POST",
+      "path": "/tasks",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-BOARD",
+      "summary": "Create a task on the board",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {
@@ -3866,6 +3901,47 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/TransitionResourceLifecycleRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "transitionTask",
+      "method": "POST",
+      "path": "/tasks/{taskId}/transition",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-BOARD",
+      "summary": "Move one task through its state machine",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

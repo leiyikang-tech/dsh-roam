@@ -1,9 +1,9 @@
 /**
- * 领域层全覆盖测试：把 87 个 REST 路由全部注册到 ApiRuntime，逐个调用一遍。
+ * 领域层全覆盖测试：把 89 个 REST 路由全部注册到 ApiRuntime，逐个调用一遍。
  *
  * 目的不是断言每个业务细节（那是 apps/roam-api/test/behavior.test.ts 的事），
  * 而是保证"每个 handler 都真的被执行、都不抛未捕获异常、都返回标准包络"。
- * 这是"87 项操作是否都活着"的机械检查。
+ * 这是"89 项操作是否都活着"的机械检查。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,12 +42,12 @@ const headers = {
   'idempotency-key': 'idem-domain-0001',
 };
 
-test('87 条 REST 路由全部注册成功', () => {
+test('89 条 REST 路由全部注册成功', () => {
   const { runtime, specs } = build();
-  assert.equal(specs.length, 87, `domainRoutes() 返回 ${specs.length} 条`);
-  assert.equal(runtime.routeCount, 87);
+  assert.equal(specs.length, 89, `domainRoutes() 返回 ${specs.length} 条`);
+  assert.equal(runtime.routeCount, 89);
   const operations = new Set(runtime.listRoutes().map((route) => route.operationId));
-  assert.equal(operations.size, 87, 'operationId 不应重复');
+  assert.equal(operations.size, 89, 'operationId 不应重复');
 });
 
 test('无路径参数的 GET：每条都执行且返回 200 + 包络', async () => {

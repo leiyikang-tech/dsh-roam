@@ -10,6 +10,7 @@ import { createA2AServer } from '../../../packages/a2a/src/server.ts';
 import { DocumentTaskPort } from '../../../packages/a2a/src/task-port.ts';
 import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
 import { verifyBpmSignature } from '../../../packages/security/src/index.ts';
+import { BOARD_HTML } from './board-page.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
 import { PeerClient, PeerDispatcher } from '../../../packages/comm/src/transport-mcp.ts';
 import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
@@ -18,7 +19,7 @@ const PREFIX = '/api/roam/v1';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.12';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.13';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -258,6 +259,51 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     timer.unref?.();
     req.raw.on('close', () => clearInterval(timer));
     return reply;
+  });
+
+  // 任务板页面：给"演示/发给别人玩"用。
+  // 放在控制面而不是 DSH 面板，是因为 DSH 面板只监听 127.0.0.1，发不出去；
+  // 这里同源，对方打开浏览器就能看、能点、能新建。
+  app.get('/board', async (_req, reply) => reply.code(200).type('text/html; charset=utf-8').send(BOARD_HTML));
+
+  // 灌演示数据：一次点击把板子填满，讲的人不用现场编任务。
+  // 只在任务板写面存在时可用；幂等处理——重复点不会灌出重复标题。
+  app.post(`${PREFIX}/demo/seed`, async (req, reply) => {
+    const tenantId = String((req.headers as Record<string, string | undefined>)['x-tenant-id'] ?? 'tenant-default');
+    const seeds = [
+      { title: '给 B 机演示：跨机接续一个任务', goal: '在 A 机建，B 机接到并推进到完成', priority: 'high', state: 'RUNNING' },
+      { title: '把审批结论回写到任务', goal: 'WAITING 的任务在拿到审批后 resume', priority: 'normal', state: 'WAITING' },
+      { title: '整理本周任务板截图', goal: '导出七列状态各一张', priority: 'low', state: 'QUEUED' },
+      { title: '验证非法状态转换被拒', goal: 'QUEUED 直接跳 COMPLETED 必须失败', priority: 'normal', state: 'QUEUED' },
+      { title: '接一个新同事的机器', goal: '换令牌、验证身份隔离', priority: 'normal', state: 'PAUSED' },
+      { title: '复盘：跨机延时要多久', goal: '记录 P50/P95', priority: 'low', state: 'COMPLETED' },
+      { title: '一次失败的重试', goal: '演示 FAILED → QUEUED 需要显式重试', priority: 'normal', state: 'FAILED' },
+    ];
+    let created = 0;
+    let skipped = 0;
+    for (const seed of seeds) {
+      const existing = await bundle.store.list(tenantId, 'task', { limit: 100 });
+      const hit = existing.items.some((doc: any) => doc.data?.title === seed.title);
+      if (hit) {
+        skipped += 1;
+        continue;
+      }
+      await bundle.store.put({
+        id: `task_demo_${Math.random().toString(36).slice(2, 10)}`,
+        tenantId,
+        collection: 'task',
+        data: {
+          ...seed,
+          taskId: undefined,
+          version: 1,
+          contextId: `ctx_demo_${Math.random().toString(36).slice(2, 10)}`,
+          tenantId,
+          createdBy: 'demo-seed',
+        },
+      });
+      created += 1;
+    }
+    return reply.code(200).send({ data: { created, skipped, total: seeds.length } });
   });
 
   // 其余全部走运行时
