@@ -107,22 +107,53 @@ POST /tasks/claim-next         认领最老的一条待办；没有就 404
 
 不带 `expectedVersion` 仍然可用（兼容旧调用），但那就是"最后写的赢"。
 
-## 7. 还没做的（别当成已通）
+## 7. 认领租约（0.1.18）
+
+对方指出一个真问题：**A2A 投进来的任务会永远停在待办**，因为认领只由某个会话发起。
+而反过来更要命的是——如果认领之后那个人崩了/断网了/换机器了，任务会永远卡在"进行中"，
+别人也不能认领。所以认领必须能**收回来**。
+
+现在的语义：
+
+| 动作 | 效果 |
+|---|---|
+| `POST /tasks/{id}/claim` | `QUEUED → RUNNING`，写 `assignee` / `claimedAt` / `leaseExpiresAt`（默认 300 秒，可传 `leaseSeconds`） |
+| 租约过期 | 读板（`GET /tasks`）或 `claim-next` 时懒回收：退回 `QUEUED`，清空 `assignee`，记 `requeueReason: lease_expired`，响应里带 `requeued: N` |
+| 未过期 | 别人认领一律 409，不会互相踩 |
+
+为什么是懒回收而不是后台定时器：store 按租户隔离，后台扫全租户要维护租户清单；
+而看板本来 4 秒轮询一次，读的时候顺手回收已经够用，也不用多一个进程。
+
+实测（本地控制面 + PG）：
+
+```
+认领: RUNNING ｜ 到期: 2026-12-29T08:46:34.719Z
+（等 32 秒）
+回收后状态: QUEUED ｜ 原因: lease_expired ｜ 本次回收: 1
+```
+
+**仍然没解决的部分**：租约解决"卡住能收回"，不解决"谁来干"。任务被认领之后，
+真正干活的是那个会话（人或模型）。要让 A2A 投递的任务自动被执行，需要一个执行器
+接入 agent loop —— 这一版没做，也不假装做了。
+
+## 8. 还没做的（别当成已通）
 
 | 缺口 | 现状 | 影响 |
 |---|---|---|
 | ~~离线补推~~ | **已补（0.1.15）**：`outbox` 队列 + 幂等重放 | 断网期间的任务恢复后自己上板 |
 | ~~冲突检测~~ | **已补**：`expectedVersion` → 409 | 不再静默覆盖别人的修改 |
 | ~~工具读板~~ | **已补**：`roam_task_list` 合并共享板，返回 `board.mode` | 工具与面板口径一致 |
+| ~~认领卡死~~ | **已补（0.1.18）**：认领带租约，过期懒回收 | 崩掉的认领会自动释放 |
+| **自动执行** | 认领仍要有人发起，没有执行器 | A2A 投递的任务会一直等在待办，直到有会话认领 |
 | **字段级合并** | 冲突只报错，不做自动合并 | 需要人/模型读最新状态再决定 |
-| **认领后的执行** | 认领只是"谁来干"，没有执行器 | 板子不会自己干活 |
 | **SSE 续传** | 只有 `once=1` 回放最近 5 条 | 断线重连会漏事件 |
 
-## 8. 回归命令
+## 9. 回归命令
 
 ```powershell
 node tools/two-machine-e2e.mjs                 # 需要控制面在跑
 node --test plugins/dsh-roam/test/outbox.test.mjs
 node --test plugins/dsh-roam/test/remote-sync.test.mjs
 node --experimental-strip-types --test apps/roam-api/test/claim.test.ts
+node --experimental-strip-types --test apps/roam-api/test/lease.test.ts
 ```

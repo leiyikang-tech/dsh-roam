@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-29T08:41:24.265Z
+> 生成时间：2026-12-29T08:45:26.569Z
 
-合计 **400** 项测试，失败 **0** 项；测试文件 40 个；自检脚本 33 个。
+合计 **404** 项测试，失败 **0** 项；测试文件 41 个；自检脚本 34 个。
 
 ## 关键模块覆盖
 
@@ -17,10 +17,10 @@
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
 | A2A 互操作（状态映射/Agent Card/contextId） | 5 | ✅ |
-| 控制面 HTTP（契约 91 项 + 行为 + WS） | 17 | ✅ |
+| 控制面 HTTP（契约 91 项 + 行为 + WS） | 18 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 33 | ✅ |
+| 插件（smoke + 宿主加载） | 34 | ✅ |
 
 ## 逐文件明细
 
@@ -37,6 +37,7 @@
 | `apps/roam-api/test/deep-branches.test.ts` | 8 | 8 | 0 |
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/errors.test.ts` | 10 | 10 | 0 |
+| `apps/roam-api/test/lease.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/multi-node.test.ts` | 4 | 0 | 0 |
 | `apps/roam-api/test/outbox-wiring.test.ts` | 5 | 5 | 0 |
@@ -86,6 +87,7 @@
 | `tools/version-gate.mjs` | 版本门禁（0.x 阶段、各包一致） | ✅ |
 | `db/test/integration.test.ts` | PostgreSQL 集成（无库显式跳过） | ✅ |
 | `db/test/transactions.test.ts` | 事务与并发护栏（连接复用/回滚/租约/并发仲裁） | ✅ |
+| `apps/roam-api/test/lease.test.ts` | 认领租约（过期回收/不允许抢占） | ✅ |
 | `apps/roam-api/test/claim.test.ts` | 任务认领（认领/重复/抢占/claim-next） | ✅ |
 | `plugins/dsh-roam/test/diagnostics-version.test.mjs` | 诊断带版本漂移字段 | ✅ |
 | `plugins/dsh-roam/test/kernel-watch.test.mjs` | 事件优先（软链切换/reload.request 触发重挂） | ✅ |

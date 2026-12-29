@@ -20,12 +20,14 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.17';
+export const IMPL_VERSION = '0.1.18';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
 const SCHEMA_VERSION = 1;
 const MAX_HISTORY = 50;
+// 认领租约：与服务端默认一致（5 分钟）。过期后服务端会把它退回待办，别人能接手。
+const CLAIM_LEASE_SECONDS = 300;
 const DEFAULT_LIST_LIMIT = 20;
 const MAX_LIST_LIMIT = 50;
 
@@ -96,6 +98,8 @@ const TASK_SCHEMA = {
     waitingOn: { type: 'string' },
     lastNote: { type: 'string' },
     assignee: { type: 'string' },
+    claimedAt: { type: 'string' },
+    leaseExpiresAt: { type: 'string' },
   },
   required: ['taskId', 'title', 'state', 'version', 'createdAt', 'updatedAt'],
 };
@@ -207,6 +211,14 @@ const renderList = (value) => {
         : `任务板来源：仅本机${board.degraded ? `（未连上控制面：${board.degraded}）` : '（未配置 ROAM_API_URL）'}`,
     );
   }
+  // 待认领要说出来：A2A 投进来的任务不会自己动，没人认领就永远停在待办。
+  const waiting = items.filter((task) => task.state === 'QUEUED' && !task.assignee).length;
+  if (waiting > 0) {
+    lines.push(`待认领 ${waiting} 条：认领之后才算有人接手，否则它们会一直停在待办（roam_task_claim）`);
+  }
+  if (value.pendingSync > 0) {
+    lines.push(`另有 ${value.pendingSync} 条离线改动等着补推到共享板（下一次读写会自动重试）`);
+  }
   return lines.join('\n');
 };
 
@@ -238,8 +250,7 @@ const renderDiagnostics = (value) => {
     `守卫：${guard.status === 'registered' ? '已生效' : guard.status ?? '未知'}${Array.isArray(guard.tools) ? `（守着 ${guard.tools.join('、')}）` : ''}`,
     `账本：${ledger.tasks ?? 0} 个任务${
       ledger.states ? `（${Object.entries(ledger.states).map(([code, count]) => `${STATE_CN[code] ?? code} ${count}`).join('、')}）` : ''
-    }，绑定 ${ledger.bindings ?? 0} 个`,
-    board.mode === 'shared' ? `任务板：共享（对端 ${board.peer ?? '未知'}，远端 ${board.remoteCount ?? 0} 个）` : '任务板：仅本机',
+    }，绑定 ${ledger.bindings ?? 0} 个`,    board.mode === 'shared' ? `任务板：共享（对端 ${board.peer ?? '未知'}，远端 ${board.remoteCount ?? 0} 个）` : '任务板：仅本机',
     board.identity
       ? `身份：${board.identity.principalId} ｜ 租户 ${board.identity.tenantId} ｜ 设备 ${board.identity.deviceId}`
       : null,
@@ -355,6 +366,8 @@ function modelTask(task) {
     ...(task.waitingOn === undefined ? {} : { waitingOn: task.waitingOn }),
     ...(task.lastNote === undefined ? {} : { lastNote: task.lastNote }),
     ...(task.assignee === undefined ? {} : { assignee: task.assignee }),
+    ...(task.claimedAt === undefined ? {} : { claimedAt: task.claimedAt }),
+    ...(task.leaseExpiresAt === undefined ? {} : { leaseExpiresAt: task.leaseExpiresAt }),
   };
 }
 
@@ -928,6 +941,10 @@ async function claimTask(args) {
   const now = new Date().toISOString();
   target.state = 'RUNNING';
   target.assignee = identity.principalId;
+  // 对方实测发现的缺口：本地认领只写了 assignee，claimedAt 是空的（服务端路径才有）。
+  // 时间戳只在 history 里，查台账时看到的是空字段——这里补齐。
+  target.claimedAt = now;
+  target.leaseExpiresAt = new Date(Date.now() + CLAIM_LEASE_SECONDS * 1000).toISOString();
   target.version += 1;
   target.updatedAt = now;
   if (config !== null) {

@@ -141,6 +141,49 @@ function deleteHandler(collection: string, idParam = 'id'): Handler {
   };
 }
 
+/** 认领租约默认 5 分钟；到点没心跳就自动退回待办，避免"认领完崩了，任务永远在进行中"。 */
+const DEFAULT_LEASE_SECONDS = 300;
+
+/**
+ * 回收过期租约：把 RUNNING 但租约已过期的任务退回 QUEUED。
+ *
+ * 为什么要它：认领只是"谁来干"，干的人可能崩了/断网了/换机器了。
+ * 没有回收的话任务永远卡在 RUNNING，别人也不能认领——比没人认领更糟。
+ *
+ * 为什么是懒回收而不是后台定时器：store 按租户隔离，后台扫全租户需要维护租户清单；
+ * 而"有人看板就顺带回收"已经够用（看板 4 秒轮询一次），实现简单、没有额外进程。
+ */
+async function sweepExpiredLeases(input: HandlerInput): Promise<number> {
+  const result = await input.deps.store.list(input.ctx.tenantId, tasks.collection, {
+    limit: 100,
+    filter: { state: 'RUNNING' },
+  });
+  const now = input.deps.clock.now().getTime();
+  let requeued = 0;
+  for (const doc of result.items) {
+    const expiresAt = doc.data.leaseExpiresAt;
+    if (typeof expiresAt !== 'string' || expiresAt.length === 0) continue;
+    if (Date.parse(expiresAt) > now) continue;
+    await input.deps.store.put({
+      id: doc.id,
+      tenantId: input.ctx.tenantId,
+      collection: tasks.collection,
+      expectedVersion: doc.version,
+      data: {
+        ...doc.data,
+        state: 'QUEUED',
+        assignee: undefined,
+        leaseExpiresAt: undefined,
+        requeuedAt: new Date(now).toISOString(),
+        requeueReason: 'lease_expired',
+        updatedBy: input.ctx.principalId,
+      },
+    });
+    requeued += 1;
+  }
+  return requeued;
+}
+
 /** 认领一条任务：QUEUED → RUNNING，并把认领人写进 assignee。已被别人认领则 409。 */
 async function claimOne(input: HandlerInput, doc: Document) {
   const current = String(doc.data.state ?? 'QUEUED');
@@ -155,6 +198,13 @@ async function claimOne(input: HandlerInput, doc: Document) {
     throw new RoamError('STATE_CONFLICT', `状态 ${current} 不可认领，只有 QUEUED 可以`, { state: current });
   }
 
+  const leaseSeconds = (() => {
+    const raw = (input.body as Record<string, unknown> | undefined)?.leaseSeconds;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 30 && value <= 86_400 ? value : DEFAULT_LEASE_SECONDS;
+  })();
+  const now = input.deps.clock.now();
+
   const updated = await input.deps.store.put({
     id: doc.id,
     tenantId: input.ctx.tenantId,
@@ -164,7 +214,8 @@ async function claimOne(input: HandlerInput, doc: Document) {
       ...doc.data,
       state: 'RUNNING',
       assignee: me,
-      claimedAt: input.deps.clock.now().toISOString(),
+      claimedAt: now.toISOString(),
+      leaseExpiresAt: new Date(now.getTime() + leaseSeconds * 1000).toISOString(),
       ...(input.ctx.deviceId ? { claimedDeviceId: input.ctx.deviceId } : {}),
       updatedBy: me,
     },
@@ -1127,7 +1178,14 @@ export function domainRoutes(): RouteSpec[] {
     // 任务只能由 A2A 或插件创建（没有 REST 建任务入口），但"另一台机器要看同一批任务"
     // 必须有 REST 读面：面板不是 A2A 客户端。
     r('listTasks', 'GET', '/tasks', 'API-TS-QUERY', scope('task', 'read'),
-      listHandler(tasks.collection, { filterKeys: ['state'] })),
+      async (input) => {
+        // 看板被打开时顺带回收过期租约：4 秒一次的轮询就是天然的回收节拍
+        const requeued = await sweepExpiredLeases(input);
+        const result = await listHandler(tasks.collection, { filterKeys: ['state'] })(input);
+        if (requeued === 0) return result;
+        // 回收条数放在 data 里，不塞 meta——meta 由运行时统一生成，handler 不该改它
+        return { ...result, data: { ...(result.data as Record<string, unknown>), requeued } };
+      }),
     r('getTask', 'GET', '/tasks/{taskId}', 'API-TS-QUERY', scope('task', 'read'),
       getHandler(tasks.collection, 'taskId')),
 
@@ -1176,6 +1234,8 @@ export function domainRoutes(): RouteSpec[] {
       }),
     r('claimNextTask', 'POST', '/tasks/claim-next', 'API-TS-BOARD', scope('task', 'write'),
       async (input) => {
+        // 先回收过期租约：不然"崩掉的那次认领"会把任务永久占住，后来者永远认领不到
+        const requeued = await sweepExpiredLeases(input);
         // 只在自己租户里找最老的待认领任务；没有就 404，让调用方知道"现在没活"
         const result = await input.deps.store.list(input.ctx.tenantId, tasks.collection, {
           limit: 50,
@@ -1187,14 +1247,14 @@ export function domainRoutes(): RouteSpec[] {
         for (const candidate of candidates) {
           if (typeof candidate.data.assignee === 'string' && candidate.data.assignee.length > 0) continue;
           try {
-            return { data: present(await claimOne(input, candidate)) };
+            return { data: { ...present(await claimOne(input, candidate)), requeued } };
           } catch (error) {
             // 被别人抢先：继续找下一个
             if (error instanceof RoamError && error.code === 'STATE_CONFLICT') continue;
             throw error;
           }
         }
-        throw new RoamError('RESOURCE_NOT_FOUND', '当前没有待认领的任务');
+        throw new RoamError('RESOURCE_NOT_FOUND', `当前没有待认领的任务（本次回收了 ${requeued} 条过期租约）`);
       }),
 
     // API-TS-DEADLINE

@@ -2580,6 +2580,19 @@ paths:
         required: false
         schema:
           type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                leaseSeconds:
+                  type: integer
+                  minimum: 30
+                  maximum: 86400
+                  description: Lease length; an expired lease puts the task back to QUEUED.
       responses:
         '200':
           description: OK
