@@ -20,6 +20,7 @@ const KERNEL_SOURCE = join(import.meta.dirname, '..', 'kernel', 'k1.js');
 // 这些用例自己造 profile 布局，必须屏蔽宿主塞进来的真实路径——
 // 否则 resolvePackageDir 会解析到本机真实安装的包（0.1.18），断言全乱。
 delete process.env.DSH_PROFILE_DIR;
+process.env.DSH_HOME = process.env.DSH_HOME_TEST_ISOLATED ?? process.env.DSH_HOME;
 delete process.env.ROAM_PLUGIN_DIR;
 delete process.env.ROAM_BOOT_DIR;
 
@@ -58,6 +59,7 @@ test('软链切到新版本目录后，resolvePackageDir 指到新目录、info 
   await mkdir(nodeModules, { recursive: true });
   // 单一约定：解析只看 DSH_PROFILE_DIR 的 node_modules，所以这里显式给它
   process.env.DSH_PROFILE_DIR = profile;
+  process.env.DSH_HOME = root;
 
   const v1 = await makeVersionDir(root, '0.1.5');
   const v2 = await makeVersionDir(root, '0.1.15');

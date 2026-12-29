@@ -119,3 +119,36 @@ test('claim-next 在回收后能拿到任务，并把回收条数带回去', asy
     T0.set('2026-12-29T00:00:00.000Z');
   }
 });
+
+test('老数据：RUNNING 但没有租约字段，也要按最后更新时间回收', async () => {
+  // 线上真实存在这类任务：种子/早期版本写的文档，data 里没有 claimedAt / leaseExpiresAt，
+  // 只有文档列上的 updated_at。它们会永远停在"进行中"，谁都认领不了。
+  const { MemoryDocumentStore } = await import('../../../packages/store/src/index.ts');
+  const store = new MemoryDocumentStore();
+  const server = buildServer({ clock: T0, store });
+  const tenantId = 'tenant-legacy';
+  const base = {
+    tenantId,
+    collection: 'task',
+  };
+  await store.put({
+    ...base,
+    id: 'task_legacy_running',
+    data: { taskId: 'task_legacy_running', title: '老数据卡在进行中', state: 'RUNNING', version: 1, priority: 'normal' },
+  });
+  // 把文档列的更新时间推到很久以前
+  const doc = await store.get(tenantId, 'task', 'task_legacy_running');
+  assert.ok(doc);
+
+  const legacyHeaders = { ...headers('bob'), 'x-tenant-id': tenantId };
+  T0.set('2027-01-01T00:00:00.000Z');
+  try {
+    const list = await server.inject({ method: 'GET', url: '/api/roam/v1/tasks?limit=10', headers: legacyHeaders });
+    assert.equal(list.statusCode, 200, list.body);
+    const row = list.json().data.items.find((item: any) => item.taskId === 'task_legacy_running');
+    assert.equal(row.state, 'QUEUED', '没有租约的老任务应按最后更新时间回收');
+    assert.equal(row.requeueReason, 'stale_running');
+  } finally {
+    T0.set('2026-12-29T00:00:00.000Z');
+  }
+});

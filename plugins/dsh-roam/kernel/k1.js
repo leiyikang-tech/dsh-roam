@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.21';
+export const KERNEL_VERSION = '0.1.24';
 
 /**
  * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
@@ -63,6 +63,7 @@ let rootCtx = null;
 // 注意：这个值是"当前进程加载时"的包目录。升级后它就指向旧版本目录（pnpm 每个版本一个真实目录），
 // 所以不能拿它当驻留目录用——每次轮询都要重新解析一次"现在装的是哪个目录"。
 let pluginDir = dirname(dirname(fileURLToPath(import.meta.url)));
+let boundProfileDir = null;
 
 /**
  * 重新解析"磁盘上现在装的是哪个包目录"。
@@ -113,6 +114,53 @@ function overrideDir() {
   return '';
 }
 
+/**
+ * 反查"我这个进程属于哪个 profile"。
+ *
+ * 为什么要反查：宿主进程里 **没有** DSH_PROFILE_DIR（实测 pid 81036 的探针显示该变量为 null，
+ * 只有 DSH_HOME）——环境变量是宿主给工具子进程注入的，插件进程看不到。
+ * 所以启动时用"谁的 node_modules 解析结果等于我自己的目录"来认定，认定一次就记住。
+ * 升级之后这个 profile 的入口会被重指，再用它去解析就能跟到新目录。
+ */
+function findProfileDir(ownDir) {
+  const home = (process.env.DSH_HOME ?? '').trim();
+  if (!home) return null;
+  let names = [];
+  try {
+    names = readdirSync(join(home, 'profiles'));
+  } catch {
+    return null;
+  }
+  let own = ownDir;
+  try {
+    own = realpathSync(ownDir);
+  } catch {
+    // 用原值
+  }
+  for (const name of names) {
+    if (name.startsWith('.')) continue;
+    const dir = join(home, 'profiles', name);
+    try {
+      if (realpathSync(join(dir, 'node_modules', '@local', 'dsh-roam')) === own) return dir;
+    } catch {
+      // 下一个 profile
+    }
+  }
+  return null;
+}
+
+/** 绑定一次，之后一直用；绑定失败就退回环境变量/自身目录 */
+function ensureProfileDir() {
+  if (boundProfileDir) return boundProfileDir;
+  const fromEnv = (process.env.DSH_PROFILE_DIR ?? '').trim();
+  if (fromEnv) {
+    boundProfileDir = fromEnv;
+    return boundProfileDir;
+  }
+  boundProfileDir = findProfileDir(pluginDir);
+  return boundProfileDir;
+}
+
 function resolvePackageDir() {
   const override = overrideDir();
   if (override) {
@@ -122,7 +170,8 @@ function resolvePackageDir() {
       console.warn('[dsh-roam] locator 指的目录不存在，回落到约定路径', override);
     }
   }
-  const profile = (process.env.DSH_PROFILE_DIR ?? '').trim();
+
+  const profile = ensureProfileDir();
   if (profile) {
     try {
       return realpathSync(join(profile, 'node_modules', '@local', 'dsh-roam'));
@@ -351,7 +400,7 @@ function watchPaths() {
     }
   };
 
-  const profile = (process.env.DSH_PROFILE_DIR ?? '').trim();
+  const profile = ensureProfileDir();
   if (profile) push(join(profile, 'node_modules', '@local'));
 
   const pkg = resolvePackageDir();
@@ -413,6 +462,7 @@ export function info() {
     bootVersion: loaded.version,
     hotBoot: typeof rootCtx?.plugin === 'function',
     watch: watchState,
+    profileDir: boundProfileDir,
     stub: globalThis.__dshRoamStub ? 'hot' : 'unknown',
     // 版本漂移：磁盘上装的是 installed，进程里跑的是 running；不一致就是"装了没生效"
     packageDir: pluginDir,

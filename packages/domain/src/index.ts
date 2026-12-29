@@ -159,11 +159,24 @@ async function sweepExpiredLeases(input: HandlerInput): Promise<number> {
     filter: { state: 'RUNNING' },
   });
   const now = input.deps.clock.now().getTime();
+  // 老任务没有租约字段（认领功能比租约早）：不处理它们会永远停在"进行中"，
+  // 别人也不能认领——这比没人认领更糟。按最后更新时间给一个兜底期限。
+  const STALE_RUNNING_MS = 10 * 60 * 1000;
   let requeued = 0;
   for (const doc of result.items) {
     const expiresAt = doc.data.leaseExpiresAt;
-    if (typeof expiresAt !== 'string' || expiresAt.length === 0) continue;
-    if (Date.parse(expiresAt) > now) continue;
+    // 时间戳可能只存在文档列上（老数据没有把 updatedAt 写进 data），所以两级都看
+    const stamp =
+      expiresAt ??
+      doc.data.claimedAt ??
+      doc.data.updatedAt ??
+      (typeof doc.updatedAt === 'string' ? doc.updatedAt : undefined) ??
+      (typeof doc.createdAt === 'string' ? doc.createdAt : undefined);
+    const expired =
+      typeof expiresAt === 'string' && expiresAt.length > 0
+        ? Date.parse(expiresAt) <= now
+        : typeof stamp === 'string' && stamp.length > 0 && now - Date.parse(stamp) > STALE_RUNNING_MS;
+    if (!expired) continue;
     await input.deps.store.put({
       id: doc.id,
       tenantId: input.ctx.tenantId,
@@ -175,7 +188,7 @@ async function sweepExpiredLeases(input: HandlerInput): Promise<number> {
         assignee: undefined,
         leaseExpiresAt: undefined,
         requeuedAt: new Date(now).toISOString(),
-        requeueReason: 'lease_expired',
+        requeueReason: expiresAt ? 'lease_expired' : 'stale_running',
         updatedBy: input.ctx.principalId,
       },
     });

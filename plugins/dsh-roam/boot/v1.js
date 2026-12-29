@@ -10,19 +10,27 @@
  *   2. <DSH_HOME>/roam-ledger/impl-dir.txt（内容是一行目录路径）
  *   3. <插件目录>/impl（按 v<数字>.js 取最大；current.json 可钉住）
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const BOOTSTRAP_VERSION = '0.1.21';
+export const BOOTSTRAP_VERSION = '0.1.24';
 
-// 引导层可能被热加载到插件目录之外（ROAM_BOOT_DIR），插件根目录由 stub 通过 globalThis 告知，
-// 兜底才用自己的上级目录。
-const PLUGIN_DIR =
-  globalThis.__dshRoamStub?.dir ?? dirname(dirname(fileURLToPath(import.meta.url)));
+// 包根目录：**优先用引导层自己所在的包**。
+//
+// 这里踩过一个很贵的坑：以前写成 `globalThis.__dshRoamStub?.dir ?? 自己的上级目录`，
+// 而 stub.dir 是内核启动时那个包（0.1.21）。升级后新引导层（0.1.22）被热挂上来，
+// 却按 stub 的旧路径去找 impl → 挂的还是旧实现，"装了新版、跑的还是旧代码"。
+// 实测证据（运行时探针）：bootVersion 0.1.22、bootDir 在 0.1.22，impl.dir 却在 0.1.21。
+//
+// 规则：引导层在自己包里（有 package.json）就用自己；只有被搬到包外
+// （ROAM_BOOT_DIR / locator.bootDir）时才问 stub。
+const SELF_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
+const BOOT_INSIDE_PACKAGE = existsSync(join(SELF_DIR, 'package.json'));
+const PLUGIN_DIR = BOOT_INSIDE_PACKAGE ? SELF_DIR : (globalThis.__dshRoamStub?.dir ?? SELF_DIR);
 const POLL_MS = 2000;
 
 /** 当前活着的实现：工具处理器 / 守卫 / HTTP 处理器 */

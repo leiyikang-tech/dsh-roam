@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.21';
+export const IMPL_VERSION = '0.1.24';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -357,7 +357,9 @@ function modelTask(task) {
     taskId: task.taskId,
     title: task.title,
     ...(task.goal === undefined ? {} : { goal: task.goal }),
-    priority: task.priority,
+    // 远端任务可能没有 priority（REST/A2A 建的时候没传），缺省按 normal 归一，
+    // 不能让 undefined 漏出去——宿主会因此判整个调用输出非法。
+    priority: task.priority ?? 'normal',
     state: task.state,
     version: task.version,
     createdAt: task.createdAt,
@@ -1265,13 +1267,35 @@ export async function handleHttpRequest(req, res) {
   sendJson(res, 404, httpFail(404, 'RESOURCE_NOT_FOUND', '未知的 Roam 路由。'), method);
 }
 
+/**
+ * 递归去掉 undefined。
+ *
+ * 为什么必须有：宿主对工具输出做 lossless JSON 校验，任何一个 undefined 字段
+ * 都会让整个工具调用失败——报错还是 "returned invalid output: value is not lossless JSON"，
+ * 与真实原因（某个可选字段没值）毫无关系。
+ * 这次就是这么炸的：远端任务没有 priority，映射成 undefined，roam_task_list 直接不可用。
+ * 与其逐个字段小心，不如在出口统一清一次。
+ */
+function stripUndefined(value) {
+  if (Array.isArray(value)) return value.map((item) => stripUndefined(item));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item === undefined) continue;
+      out[key] = stripUndefined(item);
+    }
+    return out;
+  }
+  return value;
+}
+
 /** 与 defineTool 等价的最小封装：参数已由注册表按 schema 校验，这里只补齐错误兜底 */
 function tool(definition) {
   return {
     ...definition,
     async execute(args, exec) {
       try {
-        return await definition.run(args ?? {}, exec);
+        return stripUndefined(await definition.run(args ?? {}, exec));
       } catch (error) {
         return { code: 'internal_error', message: `Roam 任务操作失败：${error?.message ?? 'unknown'}` };
       }

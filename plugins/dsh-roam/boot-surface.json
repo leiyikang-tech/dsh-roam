@@ -1,7 +1,7 @@
 {
-  "version": "0.1.20",
+  "version": "0.1.23",
   "bootstrapSha1": "bd0891cc4cadbbfb",
-  "kernelSha1": "0748ab46ad44de69",
+  "kernelSha1": "1ddcd2828a4c812f",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -153,6 +153,14 @@
         "内核 kernel/*.js 变了（启动期加载，热换不了）"
       ],
       "version": "0.1.20"
+    },
+    {
+      "at": "2026-12-29T10:20:02.769Z",
+      "reason": "内核改为反查 profile（宿主进程里没有 DSH_PROFILE_DIR，实测探针为 null，只有 DSH_HOME）",
+      "changes": [
+        "内核 kernel/*.js 变了（启动期加载，热换不了）"
+      ],
+      "version": "0.1.23"
     }
   ]
 }

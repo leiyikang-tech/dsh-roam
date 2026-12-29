@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-29T09:05:16.825Z
+> 生成时间：2026-12-29T10:24:31.678Z
 
-合计 **404** 项测试，失败 **0** 项；测试文件 41 个；自检脚本 35 个。
+合计 **405** 项测试，失败 **0** 项；测试文件 41 个；自检脚本 37 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 91 项 + 行为 + WS） | 18 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 35 | ✅ |
+| 插件（smoke + 宿主加载） | 37 | ✅ |
 
 ## 逐文件明细
 
@@ -37,18 +37,18 @@
 | `apps/roam-api/test/deep-branches.test.ts` | 8 | 8 | 0 |
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/errors.test.ts` | 10 | 10 | 0 |
-| `apps/roam-api/test/lease.test.ts` | 4 | 4 | 0 |
+| `apps/roam-api/test/lease.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
-| `apps/roam-api/test/multi-node.test.ts` | 4 | 0 | 0 |
+| `apps/roam-api/test/multi-node.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/outbox-wiring.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/reachability.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/security-http.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
 | `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |
-| `db/test/integration.test.ts` | 11 | 0 | 0 |
+| `db/test/integration.test.ts` | 11 | 11 | 0 |
 | `db/test/migrations.test.ts` | 20 | 20 | 0 |
-| `db/test/transactions.test.ts` | 8 | 0 | 0 |
+| `db/test/transactions.test.ts` | 8 | 8 | 0 |
 | `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/client.test.ts` | 8 | 8 | 0 |
 | `packages/a2a/test/context-map.test.ts` | 9 | 9 | 0 |
@@ -93,6 +93,8 @@
 | `plugins/dsh-roam/test/desktop-generations.test.mjs` | Desktop 生成目录布局（profile junction 重指） | ✅ |
 | `plugins/dsh-roam/test/kernel-watch.test.mjs` | 事件优先（软链切换/reload.request 触发重挂） | ✅ |
 | `plugins/dsh-roam/test/kernel-upgrade.test.mjs` | 内核识别包升级（软链切换 + 版本漂移） | ✅ |
+| `plugins/dsh-roam/test/boot-self-dir.test.mjs` | 引导层按自己所在包找实现（不是 stub 的旧包） | ✅ |
+| `plugins/dsh-roam/test/output-json.test.mjs` | 工具输出必须是 lossless JSON（无 undefined） | ✅ |
 | `plugins/dsh-roam/test/chinese-output.test.mjs` | 输出必须中文（9 工具成功/失败分支） | ✅ |
 | `plugins/dsh-roam/test/outbox.test.mjs` | 离线补推（断网建/改 → 恢复自动上板） | ✅ |
 | `plugins/dsh-roam/test/remote-sync.test.mjs` | 跨机同步（远程优先/拒绝/离线/认领） | ✅ |
