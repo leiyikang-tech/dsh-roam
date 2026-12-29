@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const BOOTSTRAP_VERSION = '0.1.6';
+export const BOOTSTRAP_VERSION = '0.1.7';
 
 // 引导层可能被热加载到插件目录之外（ROAM_BOOT_DIR），插件根目录由 stub 通过 globalThis 告知，
 // 兜底才用自己的上级目录。
@@ -28,14 +28,16 @@ const POLL_MS = 2000;
 /** 当前活着的实现：工具处理器 / 守卫 / HTTP 处理器 */
 let current = { handlers: {}, guard: null, http: null, specs: new Map() };
 /**
- * 最新一次成功挂载登记的路由表（模块级，供已注册的包装 handler 运行期查）。
+ * 最新一次成功挂载登记的路由表（运行期由已注册的包装 handler 查）。
  *
- * 为什么不能在包装里闭包捕获 captured：真实 webServer 只注册一次（之后走转发），
- * 闭包会永远指向第一次挂载的 captured——热升级后路由还跑旧实现。
- * 为什么不能在挂载时快照 handler：宿主可能晚于挂载才就绪 webServer 服务，
- * 那时 routes 还是空的，快照拿到 null，请求打进来直接 400。
+ * 为什么放 globalThis 而不是模块级：**改版本号就会改本文件的哈希**（BOOTSTRAP_VERSION 在里面），
+ * 热内核随即 import 一个全新的模块实例——新实例的模块级变量是空的，它会以为自己是首次挂载，
+ * 又往真实 webServer 注册一遍，宿主抛 `duplicate prefix route "/api/roam/v1/"`，
+ * 整条 HTTP 面判定为 failed（2026-12-29 实测：发布 0.1.6 时线上就这么坏了一次）。
+ * 寄主放全局后：新实例复用同一张表，旧包装的 handler 也能立刻看到新实现。
  */
-let liveRoutes = [];
+const httpHost = (globalThis.__dshRoamHttpHost ??= { keys: new Set(), routes: [] });
+let liveRoutes = httpHost.routes;
 let active = { ctx: null, file: null, hash: null, implVersion: null };
 let pollTimer = null;
 let reloading = false;
@@ -155,18 +157,35 @@ function captureCtx(realCtx, { forward }) {
             port: scope.webServer?.port,
             register(route) {
               captured.routes.push(route);
-              const off = scope.webServer.register({
-                ...route,
-                // 运行期再查当前实现的路由表：宿主可能在 boot 之后才把 webServer 服务就绪，
-                // 那时 captured.routes 还是空的——若在挂载时快照 handler，请求会打到 null。
-                handler: (req, res) => {
-                  const live = liveRoutes[0]?.handler;
-                  if (typeof live === 'function') return live(req, res);
-                  res.writeHead(503, { 'content-type': 'application/json; charset=utf-8' });
-                  res.end(JSON.stringify({ error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Roam 实现尚未就绪。' } }));
-                },
-              });
-              return typeof off === 'function' ? off : () => {};
+              // 按 (kind, path) 去重：新模块实例（改版本号触发的重挂）不该重复注册，
+              // 但也不能"注册过一条就不再注册后面的"——每条路由各自判断。
+              const key = `${route.kind} ${route.path}`;
+              if (httpHost.keys.has(key)) return () => {};
+              try {
+                const off = scope.webServer.register({
+                  ...route,
+                  // 运行期查全局路由表：宿主可能晚于挂载才就绪 webServer；
+                  // 而且包装一旦注册就跟着进程活，读全局才能一直指向最新实现。
+                  handler: (req, res) => {
+                    const live = httpHost.routes[0]?.handler;
+                    if (typeof live === 'function') return live(req, res);
+                    res.writeHead(503, { 'content-type': 'application/json; charset=utf-8' });
+                    res.end(JSON.stringify({ error: { code: 'UPSTREAM_UNAVAILABLE', message: 'Roam 实现尚未就绪。' } }));
+                  },
+                });
+                httpHost.keys.add(key);
+                return typeof off === 'function' ? off : () => {};
+              } catch (error) {
+                // 宿主说"重复前缀路由"：说明真实路由已经在了（可能是上一个模块实例注册的）。
+                // 不能因此把整条 HTTP 面判死——记下 key 继续用共享路由表。
+                const message = String(error?.message ?? error);
+                if (/duplicate/i.test(message)) {
+                  httpHost.keys.add(key);
+                  void recordDiagnostic({ http: { status: 'registered-legacy', message } });
+                  return () => {};
+                }
+                throw error;
+              }
             },
           },
         });
@@ -201,8 +220,11 @@ async function mount(ctx, { force = false } = {}) {
   }
   const guardHook = captured.hooks.find((hook) => hook.event === 'tools/pre-execute');
 
-  // 只有成功挂载后才更新 liveRoutes：坏实现抛错时旧路由继续服务
-  liveRoutes = captured.routes;
+  // 只有成功挂载后才换表：坏实现抛错时旧路由继续服务。
+  // 指向 captured.routes **同一个数组**（不是复制）：宿主可能晚于挂载才就绪 webServer，
+  // 那时实现的路由才 push 进来，复制会漏掉它们（boot-routes 测试就是盯这个）。
+  httpHost.routes = captured.routes;
+  liveRoutes = httpHost.routes;
   current = {
     handlers,
     guard: guardHook ? guardHook.handler : null,
@@ -211,7 +233,7 @@ async function mount(ctx, { force = false } = {}) {
   // http 用 getter 而不是快照：宿主若在挂载之后才就绪 webServer 服务，
   // 路由会晚一步注册进来，快照会一直停在 null（表现为路由返回 400/503）。
   Object.defineProperty(current, 'http', {
-    get: () => liveRoutes[0]?.handler ?? null,
+    get: () => httpHost.routes[0]?.handler ?? null,
     configurable: true,
   });
   mountedContexts.add(ctx);

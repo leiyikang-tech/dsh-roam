@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-29T07:08:13.950Z
+> 生成时间：2026-12-29T07:13:22.258Z
 
-合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 21 个。
+合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 23 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 95 项 + 行为 + WS） | 15 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 21 | ✅ |
+| 插件（smoke + 宿主加载） | 23 | ✅ |
 
 ## 逐文件明细
 
@@ -36,16 +36,16 @@
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/errors.test.ts` | 10 | 10 | 0 |
 | `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
-| `apps/roam-api/test/multi-node.test.ts` | 4 | 4 | 0 |
+| `apps/roam-api/test/multi-node.test.ts` | 4 | 0 | 0 |
 | `apps/roam-api/test/outbox-wiring.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/reachability.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/security-http.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
 | `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |
-| `db/test/integration.test.ts` | 11 | 11 | 0 |
+| `db/test/integration.test.ts` | 11 | 0 | 0 |
 | `db/test/migrations.test.ts` | 20 | 20 | 0 |
-| `db/test/transactions.test.ts` | 8 | 8 | 0 |
+| `db/test/transactions.test.ts` | 8 | 0 | 0 |
 | `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/client.test.ts` | 8 | 8 | 0 |
 | `packages/a2a/test/context-map.test.ts` | 9 | 9 | 0 |
@@ -73,6 +73,8 @@
 | `plugins/dsh-roam/test/engines.test.mjs` | 适配范围（engines.dsh × 宿主算法矩阵） | ✅ |
 | `plugins/dsh-roam/test/hot-reload.mjs` | 插件热升级（换实现免重启） | ✅ |
 | `plugins/dsh-roam/test/hot-boot.mjs` | 引导层热重载（改注册面也不重启） | ✅ |
+| `plugins/dsh-roam/test/tool-output-schema.test.mjs` | 工具输出 schema（8 个工具的错误分支） | ✅ |
+| `plugins/dsh-roam/test/boot-reregister.test.mjs` | 引导层重挂不重复注册路由 | ✅ |
 | `plugins/dsh-roam/test/shared-board.test.mjs` | 共享任务板（对端合并 + 降级） | ✅ |
 | `plugins/dsh-roam/test/boot-routes.test.mjs` | 引导层晚就绪路由（冷启动 400 回归） | ✅ |
 | `plugins/dsh-roam/test/panel.test.mjs` | 会话面板渲染与交互（无浏览器） | ✅ |

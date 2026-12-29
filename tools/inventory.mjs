@@ -91,6 +91,16 @@ const scripts = [
   { file: 'plugins/dsh-roam/test/hot-reload.mjs', label: '插件热升级（换实现免重启）' },
   { file: 'plugins/dsh-roam/test/hot-boot.mjs', label: '引导层热重载（改注册面也不重启）' },
   {
+    file: 'plugins/dsh-roam/test/tool-output-schema.test.mjs',
+    label: '工具输出 schema（8 个工具的错误分支）',
+    args: ['--test'],
+  },
+  {
+    file: 'plugins/dsh-roam/test/boot-reregister.test.mjs',
+    label: '引导层重挂不重复注册路由',
+    args: ['--test'],
+  },
+  {
     file: 'plugins/dsh-roam/test/shared-board.test.mjs',
     label: '共享任务板（对端合并 + 降级）',
     args: ['--test'],

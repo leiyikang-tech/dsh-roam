@@ -97,6 +97,14 @@ QUEUED ──start──▶ RUNNING ──wait──▶ WAITING ──resume─�
 - **Outbox**：业务写与事件在同一个事务里落库（`outbox_event`），派发器另有租约与重试；
   跨机 SSE 续传**未实现**（`Last-Event-Seq` 只在设计里）。
 
+## 6.5 已知缺陷与修复记录（跨机联调实测）
+
+| 日期 | 缺陷 | 触发条件 | 修复 |
+|---|---|---|---|
+| 2026-12-29 | `roam_a2a_delegate` 的失败分支返回 HTTP 面信封 `{ error: { code, message } }`，而工具声明的输出是扁平 `{ code, message }` | 任何委派失败（对端不可达 / 非 JSON / 对端返回 error） | 0.1.6 改为扁平；新增 `tool-output-schema.test.mjs`（8 个工具逐个制造失败并校验 schema，已验证修复前失败、修复后通过） |
+| 2026-12-29 | 改版本号（`BOOTSTRAP_VERSION` 在 `boot/v1.js` 里）→ 引导层哈希变化 → 热内核 import 新模块实例 → 模块级状态为空 → 重新注册路由 → 宿主抛 `duplicate prefix route "/api/roam/v1/"`，HTTP 面判 failed | 每次发版（0.1.6 实测踩到） | 0.1.7：路由寄主移到 `globalThis.__dshRoamHttpHost`，按 `(kind, path)` 去重，包装 handler 运行期读全局表；`boot-reregister.test.mjs` 用两个模块实例 + 会抛错的假宿主复现（去掉修复即失败） |
+| 2026-12-29 | 对端观察到 `/api/roam/v1/tasks` 返回 401、且 7788 上没有 `/roam/healthz` | 把控制面误当成插件 | 不是缺陷：7788 是控制面（REST 需 Bearer），`/roam/healthz` 是插件在 DSH 宿主端口上的路由，两者不是同一个进程 |
+
 ## 7. 失败模式与期望行为
 
 | 情况 | 期望 | 用例 |

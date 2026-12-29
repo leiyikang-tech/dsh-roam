@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const KERNEL_ENTRY = '0.1.6';
+export const KERNEL_ENTRY = '0.1.7';
 
 const PLUGIN_DIR = dirname(fileURLToPath(import.meta.url));
 
