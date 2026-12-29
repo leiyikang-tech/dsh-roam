@@ -3,6 +3,27 @@
 > 一句话：**有 `dsh` 命令就直接装；没有就用 `npx`；桌面版只能选本地文件。**
 > 三条路都实测过，输出贴在每节末尾。
 
+## 正式下载地址（GitHub Release，已上线）
+
+```
+https://github.com/leiyikang-tech/dsh-roam/releases/download/v0.1.5/local-dsh-roam-0.1.5.tgz
+```
+
+公网实测（干净 `DSH_HOME`）：
+
+```
+curl -sL -o x.tgz <上面的地址>          → HTTP 200，25641 字节
+sha256 = 2A3D41F07031AB945E94E259416F0853A5A37CF2E555E74B850953797C713FDC   ✓
+
+npx -y @deepseek-ai/dsh@latest plugin --profile rel add <上面的地址>
+→ + @local/dsh-roam https://github.com/.../local-dsh-roam-0.1.5.tgz
+→ Done in 1.1s ｜ exit=0
+→ plugin list: └── @local/dsh-roam@0.1.5
+```
+
+重新发版：`node tools/publish-release.mjs --tag v0.1.6 --asset dist/local-dsh-roam-0.1.6.tgz`
+（用仓库已有的 git 凭证调 GitHub REST API，不需要 `gh auth login`；重复执行幂等）
+
 ## 0. 先确认环境（10 秒）
 
 ```powershell
