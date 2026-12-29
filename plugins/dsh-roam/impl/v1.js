@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.15';
+export const IMPL_VERSION = '0.1.16';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -227,9 +227,14 @@ const renderDiagnostics = (value) => {
     http.status === 'registered' || http.status === 'registered-legacy'
       ? `HTTP 面：${statusText}（${http.host ?? '?'}:${http.port ?? '?'}，自请求 ${http.selfRequestStatus ?? '未测'}）`
       : `HTTP 面：${statusText}${http.message ? `（${http.message}）` : ''}`;
+  const version = bundle.version ?? {};
+  const driftLine = version.stale
+    ? `⚠ 版本不一致：磁盘上装的是 ${version.installed}，这个进程里跑的是 ${version.running}——重启 DSH 才会切到新版（旧代码会继续显示英文输出、少一个认领工具）`
+    : null;
   const lines = [
     httpLine,
     `工具：${bundle.tools ?? '?'} 个 ｜ 引导层：${bundle.bootstrap?.bootstrap ?? '?'} ｜ 实现：${bundle.bootstrap?.implVersion ?? '?'}${bundle.bootstrap?.live ? '（热更新生效中）' : '（未生效）'}`,
+    driftLine,
     `守卫：${guard.status === 'registered' ? '已生效' : guard.status ?? '未知'}${Array.isArray(guard.tools) ? `（守着 ${guard.tools.join('、')}）` : ''}`,
     `账本：${ledger.tasks ?? 0} 个任务${
       ledger.states ? `（${Object.entries(ledger.states).map(([code, count]) => `${STATE_CN[code] ?? code} ${count}`).join('、')}）` : ''
@@ -1645,6 +1650,11 @@ export function apply(ctx) {
         const states = {};
         for (const task of tasks) states[task.state] = (states[task.state] ?? 0) + 1;
         const board = await fetchRemoteBoard({ limit: 1 });
+        // 版本漂移检测：磁盘上装的是什么 vs 这个进程里跑的是什么。
+        // 别人装完新版没重启时，这里必须自己说出来，而不是让人对着英文输出猜。
+        const stub = globalThis.__dshRoamStub;
+        const installed = typeof stub?.info === 'function' ? stub.info().installed ?? null : null;
+        const running = IMPL_VERSION;
         return {
           pid: process.pid,
           http: lastHttp,
@@ -1653,6 +1663,11 @@ export function apply(ctx) {
       moduleUrl: import.meta.url,
       tools: TOOL_NAMES.length,
       guardTools: [...GUARDED_TOOLS],
+      version: {
+        running,
+        installed,
+        stale: Boolean(installed && installed !== running),
+      },
       ...(globalThis.__dshRoamBootstrap?.info?.() ? { bootstrap: globalThis.__dshRoamBootstrap.info() } : {}),
     },
           ledger: {

@@ -8,12 +8,12 @@
  *
  * 不做的事：注册工具/路由/钩子（那是引导层的活），执行业务逻辑（那是 impl 的活）。
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.15';
+export const KERNEL_VERSION = '0.1.16';
 
 /**
  * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
@@ -61,7 +61,49 @@ let loadedMod = null;
 let timer = null;
 let busy = false;
 let rootCtx = null;
+// 注意：这个值是"当前进程加载时"的包目录。升级后它就指向旧版本目录（pnpm 每个版本一个真实目录），
+// 所以不能拿它当驻留目录用——每次轮询都要重新解析一次"现在装的是哪个目录"。
 let pluginDir = dirname(dirname(fileURLToPath(import.meta.url)));
+
+/**
+ * 重新解析"磁盘上现在装的是哪个包目录"。
+ *
+ * 为什么必需：pnpm 把每个版本放在 `node_modules/.pnpm/@local+dsh-roam@<ver>/...`，
+ * `node_modules/@local/dsh-roam` 只是个软链。进程启动时 import 解析到真实目录 v0.1.5，
+ * 升级后软链指向 v0.1.15，但**已解析的路径不会变**——只盯旧目录的 sha1，
+ * 结果是"装完了、也重启浏览器了，进程里还是旧代码"。用户看到的就是 English 输出 + 8 个工具。
+ */
+function resolvePackageDir() {
+  const fromEnv = (process.env.ROAM_PLUGIN_DIR ?? '').trim();
+  if (fromEnv) return resolve(fromEnv);
+
+  const marker = join('node_modules', '@local', 'dsh-roam');
+  let current = pluginDir;
+  // 注意 pnpm 的目录结构：`.../.pnpm/@local+dsh-roam@0.1.5/node_modules/@local/dsh-roam`
+  // 往上找会先碰到"自己这一层的 node_modules"，那是同一版本的自引用，不能算数。
+  // 取**最高层**那个候选（profile 顶层 node_modules 的软链入口）——插件管理器更新的就是它。
+  // 别按路径长度排序：0.1.15 比 0.1.5 长一个字符，长度排序会选错版本。
+  let found = null;
+  for (let depth = 0; depth < 8; depth += 1) {
+    current = dirname(current);
+    if (current === dirname(current)) break;
+    try {
+      found = realpathSync(join(current, marker));
+    } catch {
+      // 继续往上找
+    }
+  }
+  return found ?? pluginDir;
+}
+
+/** 读某个包目录里的版本号；读不到就返回 null */
+function versionOf(dir) {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function bootDir() {
   const fromEnv = process.env.ROAM_BOOT_DIR;
@@ -76,6 +118,22 @@ function bootDir() {
     // 用插件自带
   }
   return join(pluginDir, 'boot');
+}
+
+/** 指定包目录下的 boot 目录（轮询时用"当前装的那个"，而不是进程启动时的那个） */
+function bootDirOf(dir) {
+  const fromEnv = process.env.ROAM_BOOT_DIR;
+  if (fromEnv && fromEnv.trim()) return resolve(fromEnv.trim());
+  try {
+    const home = process.env.DSH_HOME;
+    if (home) {
+      const pointer = readFileSync(join(home, 'roam-ledger', 'boot-dir.txt'), 'utf8').trim();
+      if (pointer) return resolve(pointer);
+    }
+  } catch {
+    // 用插件自带
+  }
+  return join(dir, 'boot');
 }
 
 function pickBoot(dir) {
@@ -106,8 +164,9 @@ function hashOf(file) {
   }
 }
 
-async function mount(ctx, { force = false } = {}) {
-  const file = pickBoot(bootDir());
+async function mount(ctx, { force = false, dir } = {}) {
+  const targetDir = dir ?? resolvePackageDir();
+  const file = pickBoot(bootDirOf(targetDir));
   if (!file) throw new Error('boot 目录里没有 v<数字>.js');
 
   const hash = hashOf(file);
@@ -157,6 +216,8 @@ async function mount(ctx, { force = false } = {}) {
 
   loadedMod = mod;
   loaded = { file, hash, version: mod.BOOTSTRAP_VERSION ?? 'unknown' };
+  // 挂上新版本的 boot 之后，包目录也切过去：诊断里的"装的是几版"要跟着走
+  pluginDir = targetDir;
   return loaded;
 }
 
@@ -178,6 +239,9 @@ async function rollback(ctx, previous) {
 }
 
 export function info() {
+  const installedDir = resolvePackageDir();
+  const installed = versionOf(installedDir);
+  const running = versionOf(pluginDir);
   return {
     kernel: KERNEL_VERSION,
     kernelDir: dirname(fileURLToPath(import.meta.url)),
@@ -187,6 +251,12 @@ export function info() {
     bootVersion: loaded.version,
     hotBoot: typeof rootCtx?.plugin === 'function',
     stub: globalThis.__dshRoamStub ? 'hot' : 'unknown',
+    // 版本漂移：磁盘上装的是 installed，进程里跑的是 running；不一致就是"装了没生效"
+    packageDir: pluginDir,
+    installedDir,
+    running,
+    installed,
+    stale: Boolean(installed && running && installed !== running),
     impl: globalThis.__dshRoamBootstrap?.info?.() ?? null,
   };
 }
@@ -204,12 +274,19 @@ export async function run(ctx, options = {}) {
   if (!timer) {
     timer = setInterval(() => {
       if (busy) return;
-      const file = pickBoot(bootDir());
+      // 关键：每轮都重新解析"现在装的是哪个目录"。升级会让软链指向新目录，
+      // 只比 sha1 的话永远发现不了——这就是"装完 0.1.15、进程里还是 0.1.5"的根因。
+      const dir = resolvePackageDir();
+      const file = pickBoot(bootDirOf(dir));
       if (!file) return;
       const hash = hashOf(file);
-      if (!hash || (hash === loaded.hash && file === loaded.file)) return;
+      const moved = dir !== pluginDir;
+      if (!hash) return;
+      if (!moved && hash === loaded.hash && file === loaded.file) return;
       busy = true;
-      mount(ctx)
+      const switched = moved ? `（包目录切换：${dir}）` : '';
+      console.log(`[dsh-roam] 检测到新引导层${switched}，热重挂载`);
+      mount(ctx, { dir })
         .catch((error) => console.warn('[dsh-roam] 引导层热重载失败，继续用旧引导层', error))
         .finally(() => {
           busy = false;
