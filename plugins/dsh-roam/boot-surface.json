@@ -1,5 +1,5 @@
 {
-  "version": "0.1.8",
+  "version": "0.1.12",
   "bootstrapSha1": "bd0891cc4cadbbfb",
   "tools": [
     {
@@ -8,7 +8,7 @@
     },
     {
       "name": "roam_diagnostics",
-      "spec": "dbe653e9e5c41350"
+      "spec": "99ba3c2f84e59b8e"
     },
     {
       "name": "roam_task_bind",

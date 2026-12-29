@@ -31,6 +31,21 @@ app
     if (host === '0.0.0.0') {
       console.log(`A2A 端点：http://<本机LAN地址>:${port}/a2a ｜ 名片：http://<本机LAN地址>:${port}/.well-known/agent-card.json`);
     }
+    // 对 LAN 开放却没有令牌表：身份全靠请求头自报，等于谁都能声称自己是任何人。
+    // 这里必须显式喊出来，不能让它悄悄跑。
+    if (host === '0.0.0.0' && !(process.env.ROAM_TOKENS ?? '').trim()) {
+      console.warn(
+        [
+          '⚠ 已对 LAN 开放，但没有配置 ROAM_TOKENS：',
+          '  当前只校验“Bearer 非空”，principal / tenant / scopes 全部采信请求头。',
+          '  仅可用于可信内网临时联调；要区分人，请设置，例如：',
+          '  ROAM_TOKENS="tok-alice=alice:tenant-a:task.read,task.write; tok-bob=bob:tenant-b:task.read"',
+        ].join('\n'),
+      );
+    }
+    if ((process.env.ROAM_TOKENS ?? '').trim()) {
+      console.log('身份校验：ROAM_TOKENS 已配置（未知 token 一律 401，请求头里的身份被忽略）');
+    }
   })
   .catch((err: unknown) => {
     console.error(err);

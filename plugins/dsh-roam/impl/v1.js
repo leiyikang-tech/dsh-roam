@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.10';
+export const IMPL_VERSION = '0.1.12';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -231,8 +231,11 @@ const renderDiagnostics = (value) => {
       ledger.states ? `（${Object.entries(ledger.states).map(([code, count]) => `${STATE_CN[code] ?? code} ${count}`).join('、')}）` : ''
     }，绑定 ${ledger.bindings ?? 0} 个`,
     board.mode === 'shared' ? `任务板：共享（对端 ${board.peer ?? '未知'}，远端 ${board.remoteCount ?? 0} 个）` : '任务板：仅本机',
+    board.identity
+      ? `身份：${board.identity.principalId} ｜ 租户 ${board.identity.tenantId} ｜ 设备 ${board.identity.deviceId}`
+      : null,
     `进程：${value.pid ?? '?'}`,
-  ];
+  ].filter((line) => line !== null);
   return lines.join('\n');
 };
 
@@ -266,6 +269,7 @@ const render = (_args, value) => {
   }
   return [{ type: 'text', text: JSON.stringify(value) }];
 };
+// reload-probe-2026-12-29-1531
 const present = (title, kind, rawInput) => ({ card: 'generic', title, kind, rawInput });
 
 const nonEmpty = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -411,18 +415,42 @@ async function listTasks(args) {
  * 自己的和对端的。两边 taskId 空间不重叠，直接按 id 去重合并即可。
  * 对端不可达不影响本地面板：返回 degraded 标记，让界面能说清"现在看到的是本地"。
  */
+/**
+ * 本机身份：从运行环境里取，而不是写死。
+ *
+ * 之前这里硬编码 `x-principal-id: 'dsh-roam-plugin'`——那是"插件名"，不是"人"。
+ * 后果：控制面无法区分是谁在操作；一旦有第二个人/第二台机器接入，审计和隔离都失效。
+ *
+ * 取值顺序（先显式配置，再取环境里已有的真实身份）：
+ *   principal: ROAM_PRINCIPAL_ID → `dsh:<profile>:<系统用户>`（同一台机器同一 profile 稳定）
+ *   tenant:    ROAM_TENANT → 'tenant-default'
+ *   device:    ROAM_DEVICE_ID → 主机名
+ * 这些值只是**声明**；服务端配了 ROAM_TOKENS 时以令牌绑定的身份为准，声明会被忽略。
+ */
+function localIdentity() {
+  const env = process.env;
+  const profile = (env.DSH_PROFILE ?? 'default').trim() || 'default';
+  const account = (env.USERNAME ?? env.USER ?? 'unknown').trim() || 'unknown';
+  const principalId = (env.ROAM_PRINCIPAL_ID ?? `dsh:${profile}:${account}`).trim();
+  const tenantId = (env.ROAM_TENANT ?? 'tenant-default').trim();
+  const deviceId = (env.ROAM_DEVICE_ID ?? env.COMPUTERNAME ?? env.HOSTNAME ?? 'unknown-device').trim();
+  return { principalId, tenantId, deviceId };
+}
+
 async function fetchRemoteBoard({ limit }) {
   const baseUrl = (process.env.ROAM_API_URL ?? '').trim();
   if (!baseUrl) return { configured: false };
   const token = (process.env.ROAM_API_TOKEN ?? '').trim();
-  const tenantId = (process.env.ROAM_TENANT ?? 'tenant-default').trim();
+  const identity = localIdentity();
+  const tenantId = identity.tenantId;
   const started = Date.now();
   try {
     const response = await fetch(`${baseUrl.replace(/\/$/, '')}/api/roam/v1/tasks?limit=${limit}`, {
       headers: {
         authorization: `Bearer ${token || 'roam-local'}`,
         'x-tenant-id': tenantId,
-        'x-principal-id': 'dsh-roam-plugin',
+        'x-principal-id': identity.principalId,
+        'x-device-id': identity.deviceId,
         // 宿主按 x-scopes 判权：缺了 task.read 会 403（不是 401），套件 BOARD-1 抓过这个坑
         'x-scopes': 'task.read',
       },
@@ -1148,6 +1176,7 @@ export function apply(ctx) {
                 bundle: { type: 'object', additionalProperties: true },
                 ledger: { type: 'object', additionalProperties: true },
                 board: { type: 'object', additionalProperties: true },
+                identity: { type: 'object', additionalProperties: true },
               },
               required: ['pid', 'http', 'guard', 'bundle', 'ledger'],
             },
@@ -1180,11 +1209,12 @@ export function apply(ctx) {
           board: board.configured
             ? {
                 mode: board.ok ? 'shared' : 'local-degraded',
+                identity: localIdentity(),
                 peer: board.baseUrl,
                 tenantId: board.tenantId,
                 ...(board.ok ? { remoteCount: (board.items ?? []).length } : { error: board.error }),
               }
-            : { mode: 'local' },
+            : { mode: 'local', identity: localIdentity() },
         };
       },
       isConcurrencySafe: () => true,

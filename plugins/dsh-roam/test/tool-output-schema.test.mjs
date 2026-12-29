@@ -123,3 +123,27 @@ test('每个工具的错误返回都能通过它自己声明的输出 schema', a
     if (typeof dispose === 'function') dispose();
   }
 });
+
+// 只读工具的成功分支也要校验：roam_diagnostics 就是在加了 identity 字段却忘了改 schema 时
+// 崩成 "oneOf matched 0" 的——错误分支测过、成功分支没测过，漏洞就在这里。
+test('只读工具的成功输出也要能通过自己的 schema', async () => {
+  const { tools, dispose } = await loadTools();
+  try {
+    const created = await invoke(tools.get('roam_task_create'), { title: '成功分支校验', goal: 'schema' });
+    const cases = [
+      ['roam_task_create', { title: '再来一个' }],
+      ['roam_task_list', {}],
+      ['roam_task_view', { taskId: created.taskId }],
+      ['roam_task_current', {}],
+      ['roam_diagnostics', {}],
+    ];
+    for (const [name, args] of cases) {
+      const tool = tools.get(name);
+      const result = await invoke(tool, args);
+      const errors = validate(result, tool.output?.schema ?? {});
+      assert.deepEqual(errors, [], `${name} 成功输出不符合 schema：${errors.join('; ')}`);
+    }
+  } finally {
+    if (typeof dispose === 'function') dispose();
+  }
+});

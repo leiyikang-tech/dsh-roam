@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const BOOTSTRAP_VERSION = '0.1.10';
+export const BOOTSTRAP_VERSION = '0.1.12';
 
 // 引导层可能被热加载到插件目录之外（ROAM_BOOT_DIR），插件根目录由 stub 通过 globalThis 告知，
 // 兜底才用自己的上级目录。
@@ -26,7 +26,17 @@ const PLUGIN_DIR =
 const POLL_MS = 2000;
 
 /** 当前活着的实现：工具处理器 / 守卫 / HTTP 处理器 */
-let current = { handlers: {}, guard: null, http: null, specs: new Map() };
+/**
+ * 活体状态放 globalThis，原因与路由表相同：
+ * 工具/守卫的包装只在**首次**挂载时注册到宿主；内核因引导层文件变化重挂时会产生新的模块实例，
+ * 模块级的 current 就成了孤儿——旧包装还在读旧实例的 current，于是"impl 改了、工具没变"。
+ * 放全局后，无论哪个实例挂载，所有包装都读同一个活体。
+ */
+const runtime = (globalThis.__dshRoamRuntime ??= { current: null });
+if (!runtime.current || typeof runtime.current !== 'object') {
+  runtime.current = { handlers: {}, guard: null, http: null, specs: new Map() };
+}
+const current = runtime.current;
 /**
  * 最新一次成功挂载登记的路由表（运行期由已注册的包装 handler 查）。
  *
@@ -48,7 +58,10 @@ let active = { ctx: null, file: null, hash: null, implVersion: null };
 let pollTimer = null;
 let reloading = false;
 // 按 ctx 记账：同一个根 ctx 只真正注册一次（热升级走转发），换 ctx 才重新注册
-const mountedContexts = new WeakSet();
+// 同样是全局：内核重挂会产生新模块实例，模块级的 WeakSet 会误判"这是首次挂载"，
+// 于是重复向宿主注册工具/钩子（宿主对同名注册要么抛错要么忽略，两种都难排查）。
+const mountState = (globalThis.__dshRoamMountState ??= { contexts: new WeakSet() });
+const mountedContexts = mountState.contexts;
 /** 首次挂载拿到的真实 webServer 作用域（热升级时用它做只读影子） */
 let realScope = null;
 
@@ -231,11 +244,10 @@ async function mount(ctx, { force = false } = {}) {
   // 那时实现的路由才 push 进来，复制会漏掉它们（boot-routes 测试就是盯这个）。
   httpHost.routes = captured.routes;
   liveRoutes = httpHost.routes;
-  current = {
-    handlers,
-    guard: guardHook ? guardHook.handler : null,
-    specs: captured.tools,
-  };
+  // 原地更新同一个对象：换引用会让"第一次挂载注册的包装"继续指向旧对象。
+  current.handlers = handlers;
+  current.guard = guardHook ? guardHook.handler : null;
+  current.specs = captured.tools;
   // http 用 getter 而不是快照：宿主若在挂载之后才就绪 webServer 服务，
   // 路由会晚一步注册进来，快照会一直停在 null（表现为路由返回 400/503）。
   Object.defineProperty(current, 'http', {

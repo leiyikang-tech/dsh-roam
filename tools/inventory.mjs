@@ -96,6 +96,16 @@ const scripts = [
     args: ['--test'],
   },
   {
+    file: 'plugins/dsh-roam/test/boot-tool-reload.test.mjs',
+    label: '重挂后旧工具包装执行新实现',
+    args: ['--test'],
+  },
+  {
+    file: 'packages/api-runtime/test/identity.test.ts',
+    label: '身份验证（令牌绑定，忽略请求头冒充）',
+    args: ['--test'],
+  },
+  {
     file: 'plugins/dsh-roam/test/boot-reregister.test.mjs',
     label: '引导层重挂不重复注册路由',
     args: ['--test'],

@@ -105,6 +105,13 @@ test('对端有任务时，面板返回 shared 并合并两侧', async () => {
     // 对端必须收到租户与凭证，否则跨机会串租户
     assert.equal(peer.seen[0].headers['x-tenant-id'], 'tenant-board');
     assert.equal(peer.seen[0].headers.authorization, 'Bearer test-token');
+    // 身份不能是硬编码的插件名，必须来自运行环境
+    assert.notEqual(peer.seen[0].headers['x-principal-id'], 'dsh-roam-plugin', '身份不该是插件名');
+    assert.ok(
+      String(peer.seen[0].headers['x-principal-id'] ?? '').startsWith('dsh:'),
+      `principal 应来自 DSH 环境，实际 ${peer.seen[0].headers['x-principal-id']}`,
+    );
+    assert.ok(String(peer.seen[0].headers['x-device-id'] ?? '').length > 0, '应当带上设备标识');
   } finally {
     peer.server.close();
     delete process.env.ROAM_API_URL;

@@ -119,9 +119,65 @@ export function matchPath(pattern: string, pathname: string): Record<string, str
   return params;
 }
 
+/**
+ * 从"令牌 → 身份"的映射里解析调用者。
+ *
+ * 为什么必须有这一步：在此之前，`tenantId / principalId / scopes` 全部由请求头自报，
+ * 服务端只检查"Bearer 非空"。也就是说，任何人只要带一个非空 token，
+ * 就能声称自己是任何 principal、要任何 scope——身份是**声明**的，不是**验证**的。
+ * 同一个人用自己的机器时看不出问题，一旦有第二个人或第二台机器接入，这就是提权漏洞。
+ *
+ * 配置（服务端环境变量）：
+ *   ROAM_TOKENS="tok-a=alice|tenant-alpha|task.read,task.write; tok-b=bob|tenant-beta|task.read"
+ *   - 未知 token → 认证失败（401）
+ *   - 身份与 scope 一律取自映射，请求头里的 x-principal-id / x-tenant-id / x-scopes 被忽略
+ *   - 字段分隔符用 `|` 而不是 `:`，因为 principal 本身常带冒号（如 dsh:desktop:JA093188）
+ * 未配置 ROAM_TOKENS 时退回旧的"只校验 Bearer 非空"行为（本地开发），并在启动时告警。
+ */
+function parseTokenMap(raw: string): Map<string, { principalId: string; tenantId: string; scopes: string[] }> {
+  const map = new Map<string, { principalId: string; tenantId: string; scopes: string[] }>();
+  for (const entry of raw.split(';')) {
+    const trimmed = entry.trim();
+    if (trimmed.length === 0) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const token = trimmed.slice(0, eq).trim();
+    // 格式：token=principal|tenant[|scope1,scope2]
+    const [principalId, tenantId, ...scopeParts] = trimmed.slice(eq + 1).split('|');
+    if (!token || !principalId?.trim() || !tenantId?.trim()) continue;
+    const scopes = scopeParts
+      .join('|')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    map.set(token, {
+      principalId: principalId.trim(),
+      tenantId: tenantId.trim(),
+      scopes: scopes.length > 0 ? scopes : ['task.read', 'task.write'],
+    });
+  }
+  return map;
+}
+
 export function contextOf(req: ApiRequest, requestId: string, traceId: string): RequestContext {
   const authorization = req.headers.authorization ?? '';
   const bearer = authorization.toLowerCase().startsWith('bearer ') ? authorization.slice(7).trim() : '';
+  const tokenMap = parseTokenMap(process.env.ROAM_TOKENS ?? '');
+  const bound = tokenMap.size > 0 ? tokenMap.get(bearer) : undefined;
+
+  // 配了令牌表就以表为准：token 不认 → 未认证；身份/scope 不采信请求头
+  if (tokenMap.size > 0) {
+    return {
+      requestId,
+      traceId,
+      tenantId: bound?.tenantId ?? '',
+      principalId: bound?.principalId ?? '',
+      deviceId: req.headers['x-device-id'] ?? '',
+      scopes: bound?.scopes ?? [],
+      authenticated: bound !== undefined,
+    };
+  }
+
   return {
     requestId,
     traceId,

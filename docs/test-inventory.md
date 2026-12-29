@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-29T07:20:20.673Z
+> 生成时间：2026-12-29T07:33:36.036Z
 
-合计 **386** 项测试，失败 **0** 项；测试文件 37 个；自检脚本 23 个。
+合计 **389** 项测试，失败 **0** 项；测试文件 38 个；自检脚本 25 个。
 
 ## 关键模块覆盖
 
@@ -12,7 +12,7 @@
 | 平台内核（幂等/游标/仲裁/包络） | 1 | ✅ |
 | 状态机（12 个对象） | 1 | ✅ |
 | 领域处理器（85 个 REST） | 1 | ✅ |
-| API 运行时（鉴权/幂等/包络） | 1 | ✅ |
+| API 运行时（鉴权/幂等/包络） | 2 | ✅ |
 | 存储（内存 + PG 文档存储） | 4 | ✅ |
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 95 项 + 行为 + WS） | 15 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 23 | ✅ |
+| 插件（smoke + 宿主加载） | 25 | ✅ |
 
 ## 逐文件明细
 
@@ -51,6 +51,7 @@
 | `packages/a2a/test/context-map.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/server.test.ts` | 10 | 10 | 0 |
 | `packages/a2a/test/streaming.test.ts` | 5 | 5 | 0 |
+| `packages/api-runtime/test/identity.test.ts` | 3 | 3 | 0 |
 | `packages/api-runtime/test/runtime.test.ts` | 10 | 10 | 0 |
 | `packages/approval/test/approval.test.ts` | 10 | 10 | 0 |
 | `packages/comm/test/comm.test.ts` | 9 | 9 | 0 |
@@ -74,6 +75,8 @@
 | `plugins/dsh-roam/test/hot-reload.mjs` | 插件热升级（换实现免重启） | ✅ |
 | `plugins/dsh-roam/test/hot-boot.mjs` | 引导层热重载（改注册面也不重启） | ✅ |
 | `plugins/dsh-roam/test/tool-output-schema.test.mjs` | 工具输出 schema（8 个工具的错误分支） | ✅ |
+| `plugins/dsh-roam/test/boot-tool-reload.test.mjs` | 重挂后旧工具包装执行新实现 | ✅ |
+| `packages/api-runtime/test/identity.test.ts` | 身份验证（令牌绑定，忽略请求头冒充） | ✅ |
 | `plugins/dsh-roam/test/boot-reregister.test.mjs` | 引导层重挂不重复注册路由 | ✅ |
 | `plugins/dsh-roam/test/shared-board.test.mjs` | 共享任务板（对端合并 + 降级） | ✅ |
 | `plugins/dsh-roam/test/boot-routes.test.mjs` | 引导层晚就绪路由（冷启动 400 回归） | ✅ |
