@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.9';
+export const IMPL_VERSION = '0.1.10';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -168,11 +168,16 @@ const shortTime = (value) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
+const cnPriority = (priority) => {
+  const map = { high: '高（high）', normal: '普通（normal）', low: '低（low）' };
+  return map[priority] ?? String(priority ?? '');
+};
+
 const renderTask = (task) => {
   const lines = [`任务 ${task.taskId} ｜ 状态 ${cnState(task.state)} ｜ 版本 ${task.version ?? '?'}`];
   if (task.title) lines.push(`标题：${task.title}`);
   if (task.goal) lines.push(`目标：${task.goal}`);
-  if (task.priority) lines.push(`优先级：${task.priority}`);
+  if (task.priority) lines.push(`优先级：${cnPriority(task.priority)}`);
   if (task.dueAt) lines.push(`截止：${shortTime(task.dueAt)}`);
   if (task.lastNote) lines.push(`最近说明：${task.lastNote}`);
   if (task.updatedAt) lines.push(`更新时间：${shortTime(task.updatedAt)}`);
