@@ -154,10 +154,10 @@ if (typeof guard === 'function') {
   check('委派文本进 parts', calls[0]?.params?.message?.parts?.[0]?.text === '帮我把构建跑一遍');
 
   const bad = await delegate.execute({ endpoint: 'http://127.0.0.1:1/a2a', text: 'x', timeoutSeconds: 2 }, {});
-  check('对端不可达返回 upstream_unavailable', bad?.error?.code === 'upstream_unavailable', JSON.stringify(bad));
+  check('对端不可达返回 upstream_unavailable', bad?.code === 'upstream_unavailable', JSON.stringify(bad));
 
   const missing = await delegate.execute({ endpoint: '', text: '' }, {});
-  check('缺参数返回 invalid_input', missing?.error?.code === 'invalid_input');
+  check('缺参数返回 invalid_input', missing?.code === 'invalid_input', JSON.stringify(missing));
 
   await new Promise((done) => peer.close(done));
 }

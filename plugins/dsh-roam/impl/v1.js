@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.5';
+export const IMPL_VERSION = '0.1.6';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -779,12 +779,17 @@ const A2A_OUTPUT = {
 /**
  * 把任务委派给外部 A2A Agent：JSON-RPC SendMessage。
  * 只发一次请求，不轮询（轮询由调用方用 A2A GetTask 决定节奏）。
+ *
+ * 注意错误形状：输出 schema 是扁平 `{ code, message }`（见 A2A_OUTPUT / errorSchema）。
+ * 这里**不能**返回 `{ error: { … } }`——那是 HTTP 面的信封，工具面用它会直接
+ * 触发 "value must match exactly one oneOf branch (matched 0)"，
+ * 把可诊断的 upstream_unavailable 变成一句看不懂的校验错误。
  */
 async function delegateToA2A(args) {
   const endpoint = String(args?.endpoint ?? '').trim();
   const text = String(args?.text ?? '').trim();
   if (!endpoint || !text) {
-    return { error: { code: 'invalid_input', message: 'endpoint 与 text 必填' } };
+    return { code: 'invalid_input', message: 'endpoint 与 text 必填' };
   }
 
   const timeoutSeconds = Math.min(Math.max(Number(args?.timeoutSeconds ?? 30), 1), 120);
@@ -811,14 +816,12 @@ async function delegateToA2A(args) {
     try {
       payload = await response.json();
     } catch {
-      return { error: { code: 'upstream_unavailable', message: `对端返回非 JSON：HTTP ${response.status}` } };
+      return { code: 'upstream_unavailable', message: `对端返回非 JSON：HTTP ${response.status}` };
     }
     if (payload?.error) {
       return {
-        error: {
-          code: 'upstream_unavailable',
-          message: `对端错误 ${payload.error.code}: ${payload.error.message}`,
-        },
+        code: 'upstream_unavailable',
+        message: `对端错误 ${payload.error.code}: ${payload.error.message}`,
       };
     }
     const task = payload?.result ?? {};
@@ -828,7 +831,7 @@ async function delegateToA2A(args) {
       endpoint,
     };
   } catch (error) {
-    return { error: { code: 'upstream_unavailable', message: String(error?.message ?? error) } };
+    return { code: 'upstream_unavailable', message: String(error?.message ?? error) };
   }
 }
 

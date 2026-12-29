@@ -9,7 +9,7 @@
 |---|---|---|---|
 | roam-api（控制面） | 本机 `0.0.0.0:7788`（PID 74660） | 运行中 | 同局域网可访问；公网不可达 |
 | PostgreSQL | 本机 Docker 容器 `dsh-roam-pg`，`127.0.0.1:55432` | healthy，5 个迁移已应用 | **只有本机**（端口没对外映射到 LAN） |
-| 插件包（B 机要装的） | GitHub Release `v0.1.5` | 已发布 | 公网可下载 |
+| 插件包（B 机要装的） | GitHub Release `v0.1.6` | 已发布 | 公网可下载 |
 | 面板 / 8 个工具 | 本机 DSH 里（dev 指针指向工作树） | 运行中 | 本机 |
 
 访问地址（同一局域网内）：
@@ -25,7 +25,7 @@ REST：http://172.28.14.18:7788/api/roam/v1/...
 ## 2. 已经验证过的事实
 
 ```
-curl http://172.28.14.18:7788/.well-known/agent-card.json  → 200，version 0.1.5
+curl http://172.28.14.18:7788/.well-known/agent-card.json  → 200，version 0.1.6
 curl http://10.10.193.5:7788/.well-known/agent-card.json   → 200
 roam_a2a_delegate → task_1C793009E8E2DEAF80DC（TASK_STATE_SUBMITTED）
 数据库 roam_document → 该任务确实落库：tenant-default / QUEUED
