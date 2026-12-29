@@ -72,12 +72,14 @@ POST /tasks/claim-next         认领最老的一条待办；没有就 404
 用真实插件实现 + 真实控制面（`127.0.0.1:7788`，PG 后端）跑 `node tools/two-machine-e2e.mjs`：
 
 ```
-1. 插件建任务: task_927d38d6b27f4a728e66
+1. 插件建任务: task_21325010b92b40229070
 2. 板子上可见: 双机协同端到端验证 ｜ QUEUED ｜ taskId 一致: true
 3. 认领: 本地 RUNNING ｜ 板上 RUNNING ｜ assignee dsh:desktop:JA093188
 4. 完成: COMPLETED ｜ 板上 COMPLETED
 5. 对已完成任务再 start: invalid_transition
-✔ 端到端通过：插件与共享板是同一份事实
+6. 过期版本推进: 409 ｜ 任务版本已变化，请先读取最新状态
+7. 离线建的任务恢复后上板: task_1151a9bb500d4cf090ab
+✔ 端到端通过：插件与共享板是同一份事实，离线改动会自己补上
 ```
 
 另外两条是在宿主里直接验证的（热更新，未重启 DSH）：
@@ -85,19 +87,42 @@ POST /tasks/claim-next         认领最老的一条待办；没有就 404
 - `roam_diagnostics`：`任务板：共享（对端 http://127.0.0.1:7788，远端 1 个）`；
 - `roam_task_create` 建的任务（`task_bd13fc4076f546fa8c43`）在板子上按同一 taskId 查得到。
 
-## 6. 还没做的（别当成已通）
+## 6. 离线补推与并发冲突（0.1.15）
+
+### 离线补推
+
+断网时照常建/改/认领，改动进 `outbox` 队列；**下一次任何工具调用**先把队列按顺序补推，
+成功一条删一条，连不上就停在那等下次。
+
+- 创建用 `localId` 当幂等键 → "上次其实建成功了但响应丢了"不会建出两条；
+- 补推成功后本地镜像的 `taskId` 换成对端返回的，映射记在 `idMap`；
+- 被状态机拒绝的条目会写 `syncError` 并丢弃，不会永远堵住队列。
+
+### 并发冲突（乐观锁）
+
+`POST /tasks/{taskId}/transition` 现在接受 `expectedVersion`：
+
+- 版本不符 → `409`，消息"任务版本已变化，请先读取最新状态"，**不写库**；
+- 插件调用时自动带上本地版本；冲突时返回 `version_conflict`，而不是悄悄覆盖。
+
+不带 `expectedVersion` 仍然可用（兼容旧调用），但那就是"最后写的赢"。
+
+## 7. 还没做的（别当成已通）
 
 | 缺口 | 现状 | 影响 |
 |---|---|---|
-| **待同步队列的补推** | 离线时只标 `pendingSync`，不会自动补推 | 断网期间建的任务不会自己上板，要人工重放 |
-| **冲突合并** | 同一任务两边都改时按"先到先写"，没有字段级合并 | 会丢其中一次修改（版本号能看出来） |
+| ~~离线补推~~ | **已补（0.1.15）**：`outbox` 队列 + 幂等重放 | 断网期间的任务恢复后自己上板 |
+| ~~冲突检测~~ | **已补**：`expectedVersion` → 409 | 不再静默覆盖别人的修改 |
+| ~~工具读板~~ | **已补**：`roam_task_list` 合并共享板，返回 `board.mode` | 工具与面板口径一致 |
+| **字段级合并** | 冲突只报错，不做自动合并 | 需要人/模型读最新状态再决定 |
 | **认领后的执行** | 认领只是"谁来干"，没有执行器 | 板子不会自己干活 |
 | **SSE 续传** | 只有 `once=1` 回放最近 5 条 | 断线重连会漏事件 |
 
-## 7. 回归命令
+## 8. 回归命令
 
 ```powershell
 node tools/two-machine-e2e.mjs                 # 需要控制面在跑
+node --test plugins/dsh-roam/test/outbox.test.mjs
 node --test plugins/dsh-roam/test/remote-sync.test.mjs
-node --test apps/roam-api/test/claim.test.ts   # 需要 node --experimental-strip-types
+node --experimental-strip-types --test apps/roam-api/test/claim.test.ts
 ```

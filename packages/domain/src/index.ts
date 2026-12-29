@@ -182,6 +182,15 @@ function transitionHandler<S extends string>(
     const to = String(input.body?.to ?? '');
     if (!to) throw new RoamError('INVALID_ARGUMENT', 'to 必填');
     const from = String(current.data.state ?? machine.initial[0]) as S;
+    // 乐观并发：带上期望版本，版本不符就 409。
+    // 不带就是"最后写的赢"，跨机同时改会静默丢掉一次修改——这类丢数据最难查。
+    const expectedVersion = input.body?.expectedVersion;
+    if (expectedVersion !== undefined && expectedVersion !== null && Number(expectedVersion) !== current.version) {
+      throw new RoamError('STATE_CONFLICT', '任务版本已变化，请先读取最新状态', {
+        expectedVersion: current.version,
+        state: from,
+      });
+    }
     const satisfied = new Set<string>(
       Array.isArray(input.body?.satisfiedGuards) ? input.body.satisfiedGuards.map(String) : [],
     );

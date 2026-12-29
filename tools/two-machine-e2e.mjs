@@ -77,4 +77,33 @@ const illegal = await call('roam_task_update', { taskId: claimed.taskId, action:
 console.log('5. 对已完成任务再 start:', illegal.code ?? '(竟然成功)');
 if (illegal.code === undefined) fail('终态任务竟然还能推进');
 
-console.log('\n✔ 端到端通过：插件与共享板是同一份事实');
+// 6. 版本冲突：拿过期版本推进，必须被拒而不是静默覆盖
+const fresh = await call('roam_task_create', { title: '版本冲突验证' });
+const staleVersion = fresh.version;
+await call('roam_task_update', { taskId: fresh.taskId, action: 'start' });
+const conflict = await fetch(`${BASE}/api/roam/v1/tasks/${fresh.taskId}/transition`, {
+  method: 'POST',
+  headers: {
+    authorization: `Bearer ${TOKEN}`,
+    'content-type': 'application/json',
+    'idempotency-key': `e2e-conflict-${Date.now()}`,
+  },
+  body: JSON.stringify({ to: 'COMPLETED', expectedVersion: staleVersion }),
+}).then(async (response) => ({ status: response.status, body: await response.json() }));
+console.log('6. 过期版本推进:', conflict.status, '｜', conflict.body?.error?.message ?? '');
+if (conflict.status !== 409) fail(`过期版本应 409，实际 ${conflict.status}`);
+
+// 7. 离线补推：先假装控制面不可达建一条，再恢复，看它自己上板
+process.env.ROAM_API_URL = 'http://127.0.0.1:1';
+const offlineTask = await call('roam_task_create', { title: '离线期间建的任务' });
+if (!offlineTask.taskId) fail('离线建任务失败: ' + JSON.stringify(offlineTask));
+process.env.ROAM_API_URL = BASE;
+await call('roam_task_list', {});
+const afterFlush = await fetch(`${BASE}/api/roam/v1/tasks?limit=100`, {
+  headers: { authorization: `Bearer ${TOKEN}` },
+}).then((response) => response.json());
+const foundOffline = afterFlush.data.items.find((task) => task.title === '离线期间建的任务');
+console.log('7. 离线建的任务恢复后上板:', foundOffline ? foundOffline.taskId : '(没有)');
+if (!foundOffline) fail('离线补推没生效——恢复联网后板上仍看不到');
+
+console.log('\n✔ 端到端通过：插件与共享板是同一份事实，离线改动会自己补上');

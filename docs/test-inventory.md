@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-29T08:07:48.587Z
+> 生成时间：2026-12-29T08:14:20.645Z
 
-合计 **399** 项测试，失败 **0** 项；测试文件 40 个；自检脚本 28 个。
+合计 **400** 项测试，失败 **0** 项；测试文件 40 个；自检脚本 29 个。
 
 ## 关键模块覆盖
 
@@ -20,7 +20,7 @@
 | 控制面 HTTP（契约 91 项 + 行为 + WS） | 17 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 28 | ✅ |
+| 插件（smoke + 宿主加载） | 29 | ✅ |
 
 ## 逐文件明细
 
@@ -30,7 +30,7 @@
 | `apps/roam-api/test/a2a-stream.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/behavior.test.ts` | 18 | 18 | 0 |
 | `apps/roam-api/test/board.test.ts` | 5 | 5 | 0 |
-| `apps/roam-api/test/claim.test.ts` | 5 | 5 | 0 |
+| `apps/roam-api/test/claim.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/contract.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/deep-branches-2.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/deep-branches-3.test.ts` | 6 | 6 | 0 |
@@ -87,6 +87,7 @@
 | `db/test/integration.test.ts` | PostgreSQL 集成（无库显式跳过） | ✅ |
 | `db/test/transactions.test.ts` | 事务与并发护栏（连接复用/回滚/租约/并发仲裁） | ✅ |
 | `apps/roam-api/test/claim.test.ts` | 任务认领（认领/重复/抢占/claim-next） | ✅ |
+| `plugins/dsh-roam/test/outbox.test.mjs` | 离线补推（断网建/改 → 恢复自动上板） | ✅ |
 | `plugins/dsh-roam/test/remote-sync.test.mjs` | 跨机同步（远程优先/拒绝/离线/认领） | ✅ |
 | `apps/roam-api/test/board.test.ts` | 任务板页面与写面（建/推进/灌数据） | ✅ |
 | `apps/roam-api/test/multi-node.test.ts` | 多机协同（两节点共用一个库） | ✅ |

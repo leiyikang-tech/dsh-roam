@@ -1,5 +1,5 @@
 {
-  "version": "0.1.13",
+  "version": "0.1.15",
   "bootstrapSha1": "bd0891cc4cadbbfb",
   "tools": [
     {
@@ -28,7 +28,7 @@
     },
     {
       "name": "roam_task_list",
-      "spec": "3cf8395b54bc71ce"
+      "spec": "946dc1e97c0499d7"
     },
     {
       "name": "roam_task_update",

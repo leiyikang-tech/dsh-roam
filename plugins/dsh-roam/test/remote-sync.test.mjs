@@ -225,3 +225,49 @@ test('claim：本地模式（未配置控制面）也能认领最老的一条', 
   const ledger = JSON.parse(await readFile(join(home, 'roam-ledger', 'tasks.json'), 'utf8'));
   assert.equal(ledger.tasks[created.taskId].state, 'RUNNING');
 });
+
+test('list：工具也要看到共享板，否则与面板口径不一致', async () => {
+  const peer = await fakePeer((record) => {
+    if (record.method === 'POST' && record.url === '/api/roam/v1/tasks') {
+      return {
+        status: 201,
+        body: {
+          data: {
+            taskId: 'task_local_created',
+            title: record.body.title,
+            state: 'QUEUED',
+            version: 1,
+            createdAt: '2026-12-29T00:00:00.000Z',
+            updatedAt: '2026-12-29T00:00:00.000Z',
+          },
+        },
+      };
+    }
+    if (record.method === 'GET' && record.url.startsWith('/api/roam/v1/tasks')) {
+      return {
+        status: 200,
+        body: {
+          data: {
+            items: [
+              { taskId: 'task_from_peer', title: '对端任务', state: 'RUNNING', version: 1, createdAt: '2026-12-29T00:00:00.000Z', updatedAt: '2026-12-29T00:00:05.000Z' },
+            ],
+          },
+        },
+      };
+    }
+    return { status: 404, body: {} };
+  });
+  const { tools } = await loadImpl();
+  process.env.ROAM_API_URL = peer.baseUrl;
+  try {
+    const local = await invoke(tools.get('roam_task_create'), { title: '本机任务' });
+    assert.ok(local.taskId);
+    const list = await invoke(tools.get('roam_task_list'), {});
+    const ids = (list.items ?? []).map((item) => item.taskId);
+    assert.ok(ids.includes('task_from_peer'), `列表里应包含对端任务，实际 ${ids.join(',')}`);
+    assert.equal(list.board?.mode, 'shared');
+  } finally {
+    delete process.env.ROAM_API_URL;
+    peer.server.close();
+  }
+});

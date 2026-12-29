@@ -2520,6 +2520,9 @@ paths:
                   - COMPLETED
                   - FAILED
                   - CANCELLED
+                expectedVersion:
+                  type: integer
+                  description: Optimistic concurrency guard; a stale version is rejected with 409.
                 satisfiedGuards:
                   type: array
                   items:

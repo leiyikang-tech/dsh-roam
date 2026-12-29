@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.14';
+export const IMPL_VERSION = '0.1.15';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -137,6 +137,8 @@ const LIST_OUTPUT = {
         items: { type: 'array', items: TASK_SCHEMA },
         total: { type: 'integer' },
         counts: { type: 'object', additionalProperties: true },
+        board: { type: 'object', additionalProperties: true },
+        pendingSync: { type: 'integer' },
       },
       required: ['items', 'total', 'counts'],
     },
@@ -289,7 +291,7 @@ function ledgerDir() {
 
 let writeChain = Promise.resolve();
 
-const emptyLedger = () => ({ schemaVersion: SCHEMA_VERSION, tasks: {}, clientKeys: {}, bindings: {} });
+const emptyLedger = () => ({ schemaVersion: SCHEMA_VERSION, tasks: {}, clientKeys: {}, bindings: {}, outbox: [], idMap: {} });
 
 async function loadLedger() {
   const file = ledgerPath();
@@ -304,6 +306,9 @@ async function loadLedger() {
       tasks: parsed.tasks,
       clientKeys: parsed.clientKeys ?? {},
       bindings: parsed.bindings ?? {},
+      // 离线补推队列与 id 映射：老账本没有这两个字段，读的时候补空，不用迁移
+      outbox: Array.isArray(parsed.outbox) ? parsed.outbox : [],
+      idMap: typeof parsed.idMap === 'object' && parsed.idMap !== null ? parsed.idMap : {},
     };
   } catch {
     return emptyLedger();
@@ -364,6 +369,8 @@ async function createTask(args, exec) {
   }
 
   const ledger = await loadLedger();
+  // 建之前先把之前的离线改动补推掉，保持"本地顺序 = 板上顺序"
+  await flushOutbox(ledger);
 
   // 幂等：同一 clientKey 重复创建返回既有任务，不产生第二条
   const clientKey = nonEmpty(args.clientKey) ? `${exec?.agent?.session?.id ?? 'host'}:${args.clientKey}` : undefined;
@@ -432,6 +439,19 @@ async function createTask(args, exec) {
   };
   ledger.tasks[task.taskId] = task;
   if (clientKey !== undefined) ledger.clientKeys[clientKey] = task.taskId;
+  // 离线分支：进补推队列。localId 同时当幂等键，所以"上次其实建成功了但响应丢了"不会建重
+  if (config !== null) {
+    enqueue(ledger, {
+      op: 'create',
+      taskId: task.taskId,
+      payload: {
+        title,
+        ...(nonEmpty(args.goal) ? { goal: args.goal.trim() } : {}),
+        priority,
+        ...(args.dueAt === undefined ? {} : { dueAt: args.dueAt }),
+      },
+    });
+  }
   await saveLedger(ledger);
   return modelTask(task);
 }
@@ -446,6 +466,8 @@ async function listTasks(args) {
   }
 
   const ledger = await loadLedger();
+  // 先补推离线期间的改动，再列——否则"我明明建了"和"板上没有"会同时成立
+  const sync = await flushOutbox(ledger);
   const all = Object.values(ledger.tasks);
   const counts = {};
   for (const task of all) counts[task.state] = (counts[task.state] ?? 0) + 1;
@@ -454,7 +476,34 @@ async function listTasks(args) {
     .filter((task) => (args.state === undefined ? true : task.state === args.state))
     .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
 
-  return { items: filtered.slice(0, limit).map(modelTask), total: filtered.length, counts };
+  // 工具也要看共享板：否则"工具说只有 3 条、面板显示 12 条"，用户会以为是两个系统。
+  // 对端不可达不影响本地结果，只把 board 标成 degraded。
+  let board = {};
+  const remote = await fetchRemoteBoard({ limit });
+  if (remote.configured) {
+    if (remote.ok) {
+      const seen = new Set(filtered.map((task) => task.taskId));
+      const extra = remote.items
+        .filter((task) => !seen.has(task.taskId))
+        .filter((task) => args.state === undefined || task.state === args.state)
+        .map((task) => task);
+      filtered.push(...extra);
+      filtered.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+      board = { board: { mode: 'shared', peer: remote.baseUrl, remoteCount: remote.items.length } };
+    } else {
+      board = { board: { mode: 'local', degraded: true, error: remote.error, peer: remote.baseUrl } };
+    }
+  } else {
+    board = { board: { mode: 'local' } };
+  }
+
+  return {
+    items: filtered.slice(0, limit).map(modelTask),
+    total: filtered.length,
+    counts,
+    ...(sync.pending > 0 ? { pendingSync: sync.pending } : {}),
+    ...board,
+  };
 }
 
 /**
@@ -560,6 +609,120 @@ function taskFromRemote(remote, fallback = {}) {
     ...(remote.lastNote === undefined ? {} : { lastNote: remote.lastNote }),
     remote: true,
   };
+}
+
+/**
+ * 离线补推队列。
+ *
+ * 之前离线只标 pendingSync，恢复网络后什么也不会发生——断网期间建的任务永远不上板。
+ * 现在每次工具调用先试着补推：按入队顺序重放，成功一条删一条，连不上就停在那，
+ * 下次再试。创建用 localId 当幂等键，所以"其实已经建成功但响应丢了"不会建出两条。
+ */
+function enqueue(ledger, entry) {
+  if (!Array.isArray(ledger.outbox)) ledger.outbox = [];
+  ledger.outbox.push({ at: new Date().toISOString(), attempts: 0, ...entry });
+}
+
+async function flushOutbox(ledger) {
+  if (!Array.isArray(ledger.outbox) || ledger.outbox.length === 0) return { flushed: 0, pending: 0 };
+  const config = remoteConfig();
+  if (config === null) return { flushed: 0, pending: ledger.outbox.length, skipped: true };
+
+  let flushed = 0;
+  const remaining = [];
+  for (const entry of ledger.outbox) {
+    const targetId = ledger.idMap?.[entry.taskId] ?? entry.taskId;
+    try {
+      if (entry.op === 'create') {
+        const remote = await remoteRequest(config, 'POST', '/tasks', entry.payload, `plugin-create:${entry.taskId}`);
+        if (!remote.ok) {
+          if (remote.status >= 400 && remote.status < 500 && remote.status !== 409) {
+            entry.lastError = `HTTP ${remote.status}`;
+            remaining.push(entry);
+            continue;
+          }
+          entry.lastError = `HTTP ${remote.status}`;
+          remaining.push(entry);
+          continue;
+        }
+        const remoteId = String(remote.payload?.data?.taskId ?? '');
+        if (remoteId.length > 0 && remoteId !== entry.taskId) {
+          const local = ledger.tasks[entry.taskId];
+          if (local !== undefined) {
+            ledger.tasks[remoteId] = { ...taskFromRemote(remote.payload.data, local), history: local.history ?? [] };
+            delete ledger.tasks[entry.taskId];
+          }
+          ledger.idMap = { ...(ledger.idMap ?? {}), [entry.taskId]: remoteId };
+        }
+        if (ledger.tasks[remoteId || entry.taskId] !== undefined) {
+          delete ledger.tasks[remoteId || entry.taskId].pendingSync;
+        }
+        flushed += 1;
+        continue;
+      }
+
+      if (entry.op === 'transition') {
+        const remote = await remoteRequest(
+          config,
+          'POST',
+          `/tasks/${encodeURIComponent(targetId)}/transition`,
+          { to: entry.to },
+          `plugin-move:${targetId}:${entry.to}:${entry.at}`,
+        );
+        if (remote.ok && remote.payload?.data) {
+          const mirrored = taskFromRemote(remote.payload.data, ledger.tasks[targetId] ?? { taskId: targetId, title: '' });
+          ledger.tasks[targetId] = { ...mirrored, history: ledger.tasks[targetId]?.history ?? [] };
+          delete ledger.tasks[targetId].pendingSync;
+          flushed += 1;
+          continue;
+        }
+        // 被状态机拒绝：不属于"待补推"，记下原因后丢弃，否则会永远卡在队列里
+        const failed = ledger.tasks[targetId];
+        if (failed !== undefined) {
+          failed.syncError = `${entry.to} 被控制面拒绝：${remote.payload?.error?.message ?? `HTTP ${remote.status}`}`;
+          delete failed.pendingSync;
+        }
+        continue;
+      }
+
+      if (entry.op === 'claim') {
+        const remote = await remoteRequest(
+          config,
+          'POST',
+          `/tasks/${encodeURIComponent(targetId)}/claim`,
+          {},
+          `plugin-claim:${targetId}`,
+        );
+        if (remote.ok && remote.payload?.data) {
+          const mirrored = taskFromRemote(remote.payload.data, ledger.tasks[targetId] ?? { taskId: targetId, title: '' });
+          ledger.tasks[targetId] = { ...mirrored, history: ledger.tasks[targetId]?.history ?? [] };
+          delete ledger.tasks[targetId].pendingSync;
+          flushed += 1;
+          continue;
+        }
+        const failed = ledger.tasks[targetId];
+        if (failed !== undefined) {
+          failed.syncError = `认领被控制面拒绝：${remote.payload?.error?.message ?? `HTTP ${remote.status}`}`;
+          delete failed.pendingSync;
+        }
+        continue;
+      }
+
+      // 不认识的条目直接丢弃，别让它堵住队列
+      continue;
+    } catch (error) {
+      // 连不上：保留本条及后面所有条目，下次再试
+      entry.attempts = (entry.attempts ?? 0) + 1;
+      entry.lastError = String(error?.message ?? error);
+      remaining.push(entry);
+      remaining.push(...ledger.outbox.slice(ledger.outbox.indexOf(entry) + 1));
+      break;
+    }
+  }
+
+  ledger.outbox = remaining;
+  await saveLedger(ledger);
+  return { flushed, pending: remaining.length };
 }
 
 async function fetchRemoteBoard({ limit }) {
@@ -762,7 +925,11 @@ async function claimTask(args) {
   target.assignee = identity.principalId;
   target.version += 1;
   target.updatedAt = now;
-  if (config !== null) target.pendingSync = true;
+  if (config !== null) {
+    target.pendingSync = true;
+    // 离线认领也要补推，否则板上没人认领、本地却显示"进行中"
+    enqueue(ledger, { op: 'claim', taskId: target.taskId });
+  }
   target.history = [...(Array.isArray(target.history) ? target.history : []), { at: now, action: 'claim', from: 'QUEUED', to: 'RUNNING' }].slice(-MAX_HISTORY);
   await saveLedger(ledger);
   return modelTask(target);
@@ -829,7 +996,7 @@ async function updateTask(args) {
         config,
         'POST',
         `/tasks/${encodeURIComponent(taskId)}/transition`,
-        { to: transition.to },
+        { to: transition.to, expectedVersion: task.version },
         `plugin-move:${taskId}:${task.version}:${transition.to}`,
       );
       if (remote.ok && remote.payload?.data) {
@@ -846,9 +1013,14 @@ async function updateTask(args) {
         return modelTask(ledger.tasks[taskId]);
       }
       if (remote.status === 409 || remote.status === 400) {
+        const serverMessage = remote.payload?.error?.message ?? `HTTP ${remote.status}`;
+        // 版本冲突要单独报：这不是"转换不合法"，而是"别人先改了，你得先看最新状态"
+        if (/版本/.test(serverMessage)) {
+          return { code: 'version_conflict', message: `控制面：${serverMessage}` };
+        }
         return {
           code: 'invalid_transition',
-          message: `控制面拒绝该转换：${remote.payload?.error?.message ?? `HTTP ${remote.status}`}`,
+          message: `控制面拒绝该转换：${serverMessage}`,
           from: task.state,
           to: transition.to,
         };
@@ -867,7 +1039,12 @@ async function updateTask(args) {
   task.state = transition.to;
   task.version += 1;
   task.updatedAt = now;
-  if (config !== null && task.remote !== true) task.pendingSync = true;
+  if (config !== null) {
+    // 走到这里说明对端没写成功（连不上），无论任务原先是不是镜像，都要补推
+    task.pendingSync = true;
+    // 进补推队列：断网期间的推进，联网后要自己补上去，而不是等人记得重放
+    enqueue(ledger, { op: 'transition', taskId, to: transition.to });
+  }
   if (args.action === 'wait' && nonEmpty(args.waitingOn)) task.waitingOn = args.waitingOn.trim();
   if (args.action === 'resume') delete task.waitingOn;
   if (nonEmpty(args.note)) task.lastNote = args.note.trim();

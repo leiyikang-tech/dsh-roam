@@ -104,3 +104,28 @@ test('认领后可以正常推进到 COMPLETED', async () => {
   assert.equal(done.statusCode, 200, done.body);
   assert.equal(done.json().data.state, 'COMPLETED');
 });
+
+test('版本冲突：带着旧版本推进会被拒，不会静默覆盖别人的修改', async () => {
+  const server = app();
+  const task = await createTask(server, 'alice', '并发修改');
+  const claimed = await server.inject({
+    method: 'POST',
+    url: `/api/roam/v1/tasks/${task.taskId}/claim`,
+    headers: headers('alice'),
+  });
+  assert.equal(claimed.statusCode, 200, claimed.body);
+  const staleVersion = task.version;
+
+  // 模拟另一台机器拿着过期版本推进
+  const conflict = await server.inject({
+    method: 'POST',
+    url: `/api/roam/v1/tasks/${task.taskId}/transition`,
+    headers: headers('bob'),
+    payload: { to: 'COMPLETED', expectedVersion: staleVersion },
+  });
+  assert.equal(conflict.statusCode, 409, conflict.body);
+  assert.match(conflict.json().error.message, /版本/);
+
+  const after = await server.inject({ method: 'GET', url: `/api/roam/v1/tasks/${task.taskId}`, headers: headers('bob') });
+  assert.equal(after.json().data.state, 'RUNNING', '被拒的写入不能改状态');
+});
