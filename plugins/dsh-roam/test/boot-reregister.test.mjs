@@ -48,6 +48,54 @@ export function apply(ctx) {
 }
 `;
 
+test('宿主声称路由已存在时不能崩，且后续仍能服务', async () => {
+  // 场景：进程里已经有同一个前缀路由（上一个模块实例或上一个版本注册的），
+  // 新实例注册时宿主直接抛 duplicate。这条路径曾经引用了 boot 里不存在的
+  // recordDiagnostic，导致 "recordDiagnostic is not defined" 把 HTTP 面判死。
+  const dir = await mkdtemp(join(tmpdir(), 'roam-dup-'));
+  const implDir = join(dir, 'impl');
+  await mkdir(implDir, { recursive: true });
+  await writeFile(join(implDir, 'v1.js'), implSource('impl-dup'), 'utf8');
+  process.env.ROAM_IMPL_DIR = implDir;
+  process.env.DSH_HOME = await mkdtemp(join(tmpdir(), 'roam-dup-home-'));
+
+  let attempts = 0;
+  const ctx = {
+    tools: { register: () => () => {} },
+    on: () => () => {},
+    effect: (factory) => factory(),
+    inject: (_services, callback) =>
+      callback({
+        effect: (factory) => factory(),
+        webServer: {
+          host: '127.0.0.1',
+          port: 61858,
+          register() {
+            attempts += 1;
+            throw new Error('webserver: duplicate prefix route "/api/roam/v1/"');
+          },
+        },
+      }),
+    logger: { info() {}, warn() {}, error() {} },
+  };
+
+  // 每个用例都从干净的全局路由寄主开始：它挂在 globalThis 上，会跨用例串扰
+  delete globalThis.__dshRoamHttpHost;
+  delete globalThis.__dshRoamBootstrap;
+  const bootUrl = pathToFileURL(join(import.meta.dirname, '..', 'boot', 'v1.js')).href;
+  const boot = await import(`${bootUrl}?dup=${Date.now()}`);
+  const dispose = await boot.apply(ctx);
+  try {
+    assert.ok(attempts > 0, '应当尝试注册过');
+    const info = globalThis.__dshRoamBootstrap?.info?.();
+    assert.equal(String(info?.bootstrap ?? '0.1.8').length > 0, true);
+    // 关键断言：没有抛 ReferenceError / 未捕获异常，且引导层仍然报 live
+    assert.equal(info?.live, true, '重复注册后引导层仍应被视为存活');
+  } finally {
+    if (typeof dispose === 'function') await dispose();
+  }
+});
+
 test('引导层换模块实例后不重复注册，且路由交给新实现', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'roam-reboot-'));
   const implDir = join(dir, 'impl');
@@ -81,6 +129,9 @@ test('引导层换模块实例后不重复注册，且路由交给新实现', as
     logger: { info() {}, warn() {}, error() {} },
   };
 
+  // 每个用例都从干净的全局路由寄主开始：它挂在 globalThis 上，会跨用例串扰
+  delete globalThis.__dshRoamHttpHost;
+  delete globalThis.__dshRoamBootstrap;
   const bootUrl = pathToFileURL(join(import.meta.dirname, '..', 'boot', 'v1.js')).href;
   await writeFile(join(implDir, 'v1.js'), implSource('impl-A'), 'utf8');
   const first = await import(`${bootUrl}?mount=1`);

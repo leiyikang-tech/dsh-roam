@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.7';
+export const IMPL_VERSION = '0.1.9';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -142,7 +142,125 @@ const LIST_OUTPUT = {
   ],
 };
 
-const render = (_args, value) => [{ type: 'text', text: JSON.stringify(value) }];
+// 状态中文名。协议里仍然是 QUEUED / TASK_STATE_SUBMITTED 这类英文码，
+// 这里只在"给人看的这一层"翻译——不能把码本身改掉，契约与 A2A 都按英文码解析。
+const STATE_CN = {
+  QUEUED: '待办',
+  RUNNING: '进行中',
+  WAITING: '等待',
+  PAUSED: '暂停',
+  COMPLETED: '已完成',
+  FAILED: '失败',
+  CANCELLED: '已取消',
+};
+
+const cnState = (state) => {
+  const code = String(state ?? '').replace(/^TASK_STATE_/, '');
+  return STATE_CN[code] ? `${STATE_CN[code]}（${code}）` : String(state ?? '未知');
+};
+
+const shortTime = (value) => {
+  const raw = String(value ?? '');
+  if (raw.length < 16) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const renderTask = (task) => {
+  const lines = [`任务 ${task.taskId} ｜ 状态 ${cnState(task.state)} ｜ 版本 ${task.version ?? '?'}`];
+  if (task.title) lines.push(`标题：${task.title}`);
+  if (task.goal) lines.push(`目标：${task.goal}`);
+  if (task.priority) lines.push(`优先级：${task.priority}`);
+  if (task.dueAt) lines.push(`截止：${shortTime(task.dueAt)}`);
+  if (task.lastNote) lines.push(`最近说明：${task.lastNote}`);
+  if (task.updatedAt) lines.push(`更新时间：${shortTime(task.updatedAt)}`);
+  return lines.join('\n');
+};
+
+const renderList = (value) => {
+  const items = Array.isArray(value.items) ? value.items : [];
+  const counts = value.counts ?? {};
+  const summary = Object.entries(counts)
+    .map(([code, count]) => `${STATE_CN[code] ?? code} ${count}`)
+    .join('、');
+  const lines = [`共 ${value.total ?? items.length} 个任务${summary ? `：${summary}` : ''}`];
+  for (const task of items.slice(0, 12)) {
+    lines.push(`· ${task.taskId} ｜ ${cnState(task.state)} ｜ ${task.title ?? '(无标题)'}`);
+  }
+  if (items.length > 12) lines.push(`…另有 ${items.length - 12} 个未列出，可加 limit 或按 state 过滤`);
+  const board = value.board;
+  if (board) {
+    lines.push(
+      board.mode === 'shared'
+        ? `任务板来源：共享（本机 ${board.localCount ?? 0} 个 + 对端 ${board.remoteCount ?? 0} 个，对端 ${board.peer ?? '未知'}，用时 ${board.elapsedMs ?? '?'} 毫秒）`
+        : `任务板来源：仅本机${board.degraded ? `（未连上控制面：${board.degraded}）` : '（未配置 ROAM_API_URL）'}`,
+    );
+  }
+  return lines.join('\n');
+};
+
+const renderDiagnostics = (value) => {
+  const http = value.http ?? {};
+  const bundle = value.bundle ?? {};
+  const ledger = value.ledger ?? {};
+  const board = value.board ?? {};
+  const guard = value.guard ?? {};
+  const HTTP_STATUS_CN = {
+    registered: '已注册',
+    'registered-legacy': '已注册（沿用先前注册）',
+    'registration-failed': '注册失败',
+    'not-attempted': '未尝试（还没挂到宿主）',
+  };
+  const statusText = HTTP_STATUS_CN[http.status] ?? http.status ?? '未知';
+  const httpLine =
+    http.status === 'registered' || http.status === 'registered-legacy'
+      ? `HTTP 面：${statusText}（${http.host ?? '?'}:${http.port ?? '?'}，自请求 ${http.selfRequestStatus ?? '未测'}）`
+      : `HTTP 面：${statusText}${http.message ? `（${http.message}）` : ''}`;
+  const lines = [
+    httpLine,
+    `工具：${bundle.tools ?? '?'} 个 ｜ 引导层：${bundle.bootstrap?.bootstrap ?? '?'} ｜ 实现：${bundle.bootstrap?.implVersion ?? '?'}${bundle.bootstrap?.live ? '（热更新生效中）' : '（未生效）'}`,
+    `守卫：${guard.status === 'registered' ? '已生效' : guard.status ?? '未知'}${Array.isArray(guard.tools) ? `（守着 ${guard.tools.join('、')}）` : ''}`,
+    `账本：${ledger.tasks ?? 0} 个任务${
+      ledger.states ? `（${Object.entries(ledger.states).map(([code, count]) => `${STATE_CN[code] ?? code} ${count}`).join('、')}）` : ''
+    }，绑定 ${ledger.bindings ?? 0} 个`,
+    board.mode === 'shared' ? `任务板：共享（对端 ${board.peer ?? '未知'}，远端 ${board.remoteCount ?? 0} 个）` : '任务板：仅本机',
+    `进程：${value.pid ?? '?'}`,
+  ];
+  return lines.join('\n');
+};
+
+const render = (_args, value) => {
+  const v = value ?? {};
+  try {
+    if (typeof v.code === 'string' && typeof v.message === 'string') {
+      return [{ type: 'text', text: `失败：${v.message}（错误码 ${v.code}）` }];
+    }
+    if (typeof v.peerTaskId === 'string') {
+      return [
+        {
+          type: 'text',
+          text: `已委派给 ${v.endpoint ?? '对端'}：对端任务 ${v.peerTaskId}，状态 ${cnState(v.state)}`,
+        },
+      ];
+    }
+    if (v.bundle && (v.http || v.ledger)) return [{ type: 'text', text: renderDiagnostics(v) }];
+    if (Array.isArray(v.items) || v.counts) return [{ type: 'text', text: renderList(v) }];
+    if (v.task && v.binding) {
+      return [
+        {
+          type: 'text',
+          text: `本会话绑定的任务：${v.binding.taskId}\n\n${renderTask(v.task)}`,
+        },
+      ];
+    }
+    if (v.taskId && v.state) return [{ type: 'text', text: renderTask(v) }];
+  } catch {
+    // 渲染失败就退回原始 JSON，别让"好看"影响可用性
+  }
+  return [{ type: 'text', text: JSON.stringify(value) }];
+};
 const present = (title, kind, rawInput) => ({ card: 'generic', title, kind, rawInput });
 
 const nonEmpty = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -831,7 +949,7 @@ async function delegateToA2A(args) {
       endpoint,
     };
   } catch (error) {
-    return { code: 'upstream_unavailable', message: String(error?.message ?? error) };
+    return { code: 'upstream_unavailable', message: `连不上对端或请求中途失败：${String(error?.message ?? error)}` };
   }
 }
 
@@ -904,11 +1022,11 @@ export function apply(ctx) {
       tool({
       name: 'roam_task_create',
       description:
-        'Create a task on the DSH Roam board. Tasks live outside any single session, so they survive context compaction, restarts, and a change of device; use one whenever work must continue after this session ends or needs a shared state the user can check later. Returns the task id and its initial state QUEUED.',
+        '在 DSH Roam 任务板上新建一个任务。任务独立于任何单个会话存在，因此能跨上下文压缩、重启和设备切换继续；只要这件工作在本会话结束后还要继续，或需要一个用户之后能查的共享状态，就用它。返回任务 id 与初始状态 QUEUED。',
       parameters: CREATE_PARAMETERS,
       output: { schema: TASK_OUTPUT, render },
       run: createTask,
-      presentCall: (args) => present('Create Roam task', 'other', args.title),
+      presentCall: (args) => present('新建 Roam 任务', 'other', args.title),
       }),
     ),
   );
@@ -918,12 +1036,12 @@ export function apply(ctx) {
       tool({
       name: 'roam_task_list',
       description:
-        'List DSH Roam tasks, newest activity first, with a per-state count. Use it to find work left unfinished by an earlier session or by another device before starting new work.',
+        '列出 DSH Roam 任务，按最近活动排序，并给出各状态的数量。开始新工作之前，用它找出上一个会话或另一台设备留下的未完成任务。',
       parameters: LIST_PARAMETERS,
       output: { schema: LIST_OUTPUT, render },
       run: listTasks,
       isConcurrencySafe: () => true,
-      presentCall: (args) => present('List Roam tasks', 'read', args.state ?? 'all'),
+      presentCall: (args) => present('罗列 Roam 任务', 'read', args.state ?? 'all'),
       }),
     ),
   );
@@ -933,11 +1051,11 @@ export function apply(ctx) {
       tool({
       name: 'roam_task_update',
       description:
-        'Move one DSH Roam task through its lifecycle: start, wait, resume, pause, requeue, complete, fail, retry, or cancel. The transition must be legal from the current state and some transitions require evidence parameters; a rejected call changes nothing and returns the reason.',
+        '推动一个 DSH Roam 任务在生命周期中流转：start、wait、resume、pause、requeue、complete、fail、retry、cancel。转换必须在当前状态下合法，部分转换还要求提供证据参数；被拒绝的调用不会改变任何状态，并返回原因。',
       parameters: UPDATE_PARAMETERS,
       output: { schema: TASK_OUTPUT, render },
       run: updateTask,
-      presentCall: (args) => present('Update Roam task', 'other', args.taskId),
+      presentCall: (args) => present('推进 Roam 任务', 'other', args.taskId),
       }),
     ),
   );
@@ -946,12 +1064,12 @@ export function apply(ctx) {
     ctx.tools.register(
       tool({
       name: 'roam_task_view',
-      description: 'Read one DSH Roam task by id, including its current state, version, and the last progress note.',
+      description: '按 id 读取一个 DSH Roam 任务，包含当前状态、版本和最近一条进度说明。',
       parameters: VIEW_PARAMETERS,
       output: { schema: TASK_OUTPUT, render },
       run: viewTask,
       isConcurrencySafe: () => true,
-      presentCall: (args) => present('View Roam task', 'read', args.taskId),
+      presentCall: (args) => present('查看 Roam 任务', 'read', args.taskId),
       }),
     ),
   );
@@ -961,11 +1079,11 @@ export function apply(ctx) {
       tool({
       name: 'roam_task_bind',
       description:
-        'Bind the current session to one DSH Roam task, so later turns can recover which task this conversation belongs to without relying on context. Binding again replaces the previous binding for this session and leaves the task state unchanged.',
+        '把当前会话绑定到一个 DSH Roam 任务，后续轮次就能不依赖上下文找回"这个对话属于哪件事"。重复绑定会覆盖本会话之前的绑定，任务本身状态不变。',
       parameters: BIND_PARAMETERS,
       output: { schema: TASK_OUTPUT, render },
       run: bindTask,
-      presentCall: (args) => present('Bind session to Roam task', 'other', args.taskId),
+      presentCall: (args) => present('把会话绑定到 Roam 任务', 'other', args.taskId),
       }),
     ),
   );
@@ -975,12 +1093,12 @@ export function apply(ctx) {
       tool({
       name: 'roam_task_current',
       description:
-        'Read the DSH Roam task bound to this session. Use it after a restart, a context compaction, or a device switch to resume the right work instead of guessing from conversation memory.',
+        '读取绑定到本会话的 DSH Roam 任务。在重启、上下文压缩或更换设备之后用它来接上正确的工作，而不是靠对话记忆去猜。',
       parameters: CURRENT_PARAMETERS,
       output: { schema: CURRENT_OUTPUT, render },
       run: currentTask,
       isConcurrencySafe: () => true,
-      presentCall: () => present('Current Roam task', 'read'),
+      presentCall: () => present('当前 Roam 任务', 'read'),
       }),
     ),
   );
@@ -990,12 +1108,12 @@ export function apply(ctx) {
       tool({
       name: 'roam_a2a_delegate',
       description:
-        'Delegate a piece of work to an external agent that speaks the A2A protocol (JSON-RPC SendMessage). Use it when another team or vendor runs an agent that should do the work on its own side; the returned peerTaskId can be polled with the A2A GetTask method. This is a network call to a caller-supplied endpoint, so only point it at an agent you trust.',
+        '把一件工作委派给会说 A2A 协议（JSON-RPC SendMessage）的外部 Agent。当另一个团队或厂商运行着应当在他们那一侧把事情做完的 Agent 时用它；返回的 peerTaskId 可用 A2A GetTask 方法轮询。这是对调用方自带地址的网络请求，只指向你信任的 Agent。',
       parameters: A2A_PARAMETERS,
       output: { schema: A2A_OUTPUT, render },
       run: delegateToA2A,
       isConcurrencySafe: () => true,
-      presentCall: (args) => present('Delegate via A2A', 'other', args.endpoint),
+      presentCall: (args) => present('通过 A2A 委派', 'other', args.endpoint),
       }),
     ),
   );
@@ -1005,7 +1123,7 @@ export function apply(ctx) {
       tool({
       name: 'roam_diagnostics',
       description:
-        'Report how the DSH Roam plugin is running in this process: the HTTP surface state (whether its routes registered, which host and port the webServer object belongs to, and whether a self-request reached them), plus ledger totals. Use it when the plugin seems inactive or when an HTTP endpoint does not answer.',
+        '汇报 DSH Roam 插件在当前进程里的运行状况：HTTP 面状态（路由是否注册成功、webServer 对象属于哪个主机与端口、自请求能否打通），以及账本总量。当插件看起来没生效、或某个 HTTP 端点不响应时用它。',
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -1065,7 +1183,7 @@ export function apply(ctx) {
         };
       },
       isConcurrencySafe: () => true,
-      presentCall: () => present('Roam diagnostics', 'read'),
+      presentCall: () => present('Roam 自检', 'read'),
       }),
     ),
   );

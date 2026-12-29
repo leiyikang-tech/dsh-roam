@@ -24,7 +24,7 @@ git push origin main        # 一条，不再推第二遍
 
 ```powershell
 # 1) 升版本（会同时改 3 个 package.json 与 5 处内部常量）
-node tools/version-gate.mjs --set 0.1.7
+node tools/version-gate.mjs --set 0.1.9
 
 # 2) 跑门禁与测试
 npm run gate
@@ -38,7 +38,7 @@ cd plugins/dsh-roam; npm pack --pack-destination ..\..\dist; cd ..\..
 git push origin main
 
 # 5) 发 Release（用仓库已有 git 凭证，不需要 gh 登录）
-node tools/publish-release.mjs --tag v0.1.7 --asset dist/local-dsh-roam-0.1.7.tgz
+node tools/publish-release.mjs --tag v0.1.9 --asset dist/local-dsh-roam-0.1.9.tgz
 ```
 
 ## 4. 如果以后要再改默认分支

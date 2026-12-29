@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const BOOTSTRAP_VERSION = '0.1.7';
+export const BOOTSTRAP_VERSION = '0.1.9';
 
 // 引导层可能被热加载到插件目录之外（ROAM_BOOT_DIR），插件根目录由 stub 通过 globalThis 告知，
 // 兜底才用自己的上级目录。
@@ -36,7 +36,13 @@ let current = { handlers: {}, guard: null, http: null, specs: new Map() };
  * 整条 HTTP 面判定为 failed（2026-12-29 实测：发布 0.1.6 时线上就这么坏了一次）。
  * 寄主放全局后：新实例复用同一张表，旧包装的 handler 也能立刻看到新实现。
  */
-const httpHost = (globalThis.__dshRoamHttpHost ??= { keys: new Set(), routes: [] });
+const httpHost = (globalThis.__dshRoamHttpHost ??= { routes: [] });
+// 这段必须是"修补"而不是"假设"：globalThis 上的对象可能由**旧版本模块**创建
+// （0.1.7 早期只有 { registered, routes }，没有 keys），热升级后就带着残缺形状复用，
+// 于是 keys.has 直接抛 "Cannot read properties of undefined (reading 'has')"。
+// 教训：放全局的缓存状态必须做形状迁移，不能 ??= 完就当它是新的。
+if (!Array.isArray(httpHost.routes)) httpHost.routes = [];
+if (!(httpHost.keys instanceof Set)) httpHost.keys = new Set();
 let liveRoutes = httpHost.routes;
 let active = { ctx: null, file: null, hash: null, implVersion: null };
 let pollTimer = null;
@@ -181,7 +187,7 @@ function captureCtx(realCtx, { forward }) {
                 const message = String(error?.message ?? error);
                 if (/duplicate/i.test(message)) {
                   httpHost.keys.add(key);
-                  void recordDiagnostic({ http: { status: 'registered-legacy', message } });
+                  console.warn('[dsh-roam] 路由已存在，沿用先前注册：', message);
                   return () => {};
                 }
                 throw error;
