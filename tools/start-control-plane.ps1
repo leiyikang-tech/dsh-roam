@@ -212,7 +212,7 @@ if ($api) {
   $env:PORT = '7788'
   $env:DATABASE_URL = 'postgres://roam:roam@127.0.0.1:55432/roam'
   $env:ROAM_PUBLIC_BASE_URL = "http://$LanIp`:7788"
-  $env:ROAM_TOKENS = 'roam-local=dsh:desktop:JA093188|tenant-default|task.read,task.write'
+  $env:ROAM_TOKENS = 'roam-local=dsh:desktop:JA093188|tenant-default|task.read,task.write;roam-peer=peer:agent:B|tenant-default|task.read,task.write'
   Start-Process -FilePath 'node' -ArgumentList '--experimental-strip-types', 'apps/roam-api/src/index.ts' `
     -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $apiLog -RedirectStandardError $apiErr | Out-Null
   foreach ($i in 1..20) { Start-Sleep -Seconds 1; if (Get-ApiPid) { break } }

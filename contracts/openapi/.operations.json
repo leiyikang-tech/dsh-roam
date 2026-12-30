@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-29T08:44:41.797Z",
-  "total": 101,
+  "generatedAt": "2026-12-30T05:43:48.466Z",
+  "total": 102,
   "transport": {
-    "rest": 91,
+    "rest": 92,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -18,7 +18,7 @@
     "API-MOBILE-MEDIA": 6,
     "API-NT-SUBSCRIPTION": 7,
     "API-TS-DEADLINE": 3,
-    "API-TS-BOARD": 4,
+    "API-TS-BOARD": 5,
     "API-WS-CLONE": 2,
     "API-RM-PTY": 3,
     "API-RM-FS": 5,
@@ -1020,6 +1020,47 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/CreateWorkspaceTemplateRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "decideTaskApproval",
+      "method": "POST",
+      "path": "/tasks/{taskId}/approval",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-BOARD",
+      "summary": "Claim one queued task",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

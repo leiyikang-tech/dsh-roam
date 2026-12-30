@@ -197,6 +197,66 @@ async function sweepExpiredLeases(input: HandlerInput): Promise<number> {
   return requeued;
 }
 
+/**
+ * 任务归属与治理。
+ *
+ * 背景（2026-12-29/30 的实际问题）：板子是共享的，但任务没有"归谁所有"这个概念——
+ * 任何人认领任何任务，A 机建的任务被 B 机拿走也不会有人说一声；同一个人的两台设备
+ * 又看不出是同一人。这里补三件事：
+ *   1) owner：建任务的人；同一 principal 的不同设备算同一人，设备只作为发生地记录。
+ *   2) approval：跨用户接手需要 owner 批准（none/pending/approved/rejected）。
+ *   3) parentTaskId：任务可以有上下级，子任务没结束父任务不能完成，且不允许成环。
+ */
+const TERMINAL_TASK_STATES = new Set(['COMPLETED', 'CANCELLED', 'FAILED']);
+const APPROVAL_VALUES = new Set(['none', 'pending', 'approved', 'rejected']);
+const MAX_TASK_DEPTH = 8;
+
+function ownerOf(doc: Document): string {
+  return typeof doc.data.owner === 'string' && doc.data.owner.length > 0
+    ? doc.data.owner
+    : String(doc.data.createdBy ?? '');
+}
+
+function approvalOf(doc: Document): string {
+  const value = String(doc.data.approval ?? 'none');
+  return APPROVAL_VALUES.has(value) ? value : 'none';
+}
+
+/** 子任务：按 parentTaskId 精确过滤（PG 走 jsonb @>，内存实现同样语义） */
+async function childrenOf(input: HandlerInput, taskId: string): Promise<Document[]> {
+  const result = await input.deps.store.list(input.ctx.tenantId, tasks.collection, {
+    limit: 200,
+    filter: { parentTaskId: taskId },
+  });
+  return result.items;
+}
+
+/** 向上走父链，防环也防"自己的孙子当自己爹" */
+async function assertParentAcceptable(input: HandlerInput, parentId: string, selfId: string): Promise<void> {
+  if (parentId === selfId) throw new RoamError('INVALID_ARGUMENT', '任务不能以自己为上级');
+  let cursor = parentId;
+  const seen = new Set<string>();
+  for (let depth = 0; depth < MAX_TASK_DEPTH; depth += 1) {
+    if (seen.has(cursor)) throw new RoamError('INVALID_ARGUMENT', '任务上下级出现环');
+    seen.add(cursor);
+    if (cursor === selfId) throw new RoamError('INVALID_ARGUMENT', '任务上下级出现环');
+    const parent = await input.deps.store.get(input.ctx.tenantId, tasks.collection, cursor);
+    if (!parent) {
+      if (depth === 0) throw new RoamError('RESOURCE_NOT_FOUND', `上级任务 ${parentId} 不存在`);
+      return;
+    }
+    if (depth === 0 && TERMINAL_TASK_STATES.has(String(parent.data.state))) {
+      throw new RoamError('STATE_CONFLICT', `上级任务已是 ${String(parent.data.state)}，不能再挂子任务`, {
+        parentState: parent.data.state,
+      });
+    }
+    const next = parent.data.parentTaskId;
+    if (typeof next !== 'string' || next.length === 0) return;
+    cursor = next;
+  }
+  throw new RoamError('INVALID_ARGUMENT', `任务层级超过 ${MAX_TASK_DEPTH} 层`);
+}
+
 /** 认领一条任务：QUEUED → RUNNING，并把认领人写进 assignee。已被别人认领则 409。 */
 async function claimOne(input: HandlerInput, doc: Document) {
   const current = String(doc.data.state ?? 'QUEUED');
@@ -209,6 +269,17 @@ async function claimOne(input: HandlerInput, doc: Document) {
   if (current === 'RUNNING' && assignee === me) return doc; // 幂等：我认领过的不再重复推
   if (current !== 'QUEUED') {
     throw new RoamError('STATE_CONFLICT', `状态 ${current} 不可认领，只有 QUEUED 可以`, { state: current });
+  }
+
+  // 跨用户接手必须先获批：否则"共享板"就变成"谁手快谁拿走"
+  const owner = ownerOf(doc);
+  const approval = approvalOf(doc);
+  if (owner.length > 0 && owner !== me && approval !== 'approved') {
+    throw new RoamError(
+      'POLICY_DENIED',
+      `任务属于 ${owner}，跨用户认领需要先获得批准（当前 approval=${approval}）`,
+      { owner, approval, required: 'approval=approved' },
+    );
   }
 
   const leaseSeconds = (() => {
@@ -271,6 +342,18 @@ function transitionHandler<S extends string>(
       throw new RoamError(code, result.reason, { from, to, failure: result.code });
     }
     if (result.idempotent) return { data: present(current) };
+
+    // 父任务不能越过未收尾的子任务：否则看板上会出现"上级已完成、下级还在跑"
+    if (collection === tasks.collection && String(result.state) === 'COMPLETED') {
+      const kids = await childrenOf(input, id);
+      const open = kids.filter((kid) => !TERMINAL_TASK_STATES.has(String(kid.data.state)));
+      if (open.length > 0) {
+        throw new RoamError('POLICY_DENIED', `还有 ${open.length} 个子任务未结束，父任务不能完成`, {
+          openChildren: open.map((kid) => ({ taskId: kid.id, state: kid.data.state })),
+        });
+      }
+    }
+
     const doc = await input.deps.store.put({
       id,
       tenantId: input.ctx.tenantId,
@@ -1194,7 +1277,9 @@ export function domainRoutes(): RouteSpec[] {
       async (input) => {
         // 看板被打开时顺带回收过期租约：4 秒一次的轮询就是天然的回收节拍
         const requeued = await sweepExpiredLeases(input);
-        const result = await listHandler(tasks.collection, { filterKeys: ['state'] })(input);
+        const result = await listHandler(tasks.collection, {
+          filterKeys: ['state', 'parentTaskId', 'owner', 'approval', 'assignee'],
+        })(input);
         if (requeued === 0) return result;
         // 回收条数放在 data 里，不塞 meta——meta 由运行时统一生成，handler 不该改它
         return { ...result, data: { ...(result.data as Record<string, unknown>), requeued } };
@@ -1212,6 +1297,8 @@ export function domainRoutes(): RouteSpec[] {
         // 任务在库里既要 id 也要 data.taskId：A2A 建的任务两个都有，
         // 面板与 GetTask 都按 taskId 认，缺了就会看到"空 id 的卡片"。
         const id = newId(tasks.prefix);
+        const parentTaskId = typeof body.parentTaskId === 'string' ? body.parentTaskId.trim() : '';
+        if (parentTaskId.length > 0) await assertParentAcceptable(input, parentTaskId, id);
         const doc = await input.deps.store.put({
           id,
           tenantId: input.ctx.tenantId,
@@ -1229,6 +1316,10 @@ export function domainRoutes(): RouteSpec[] {
                 ? body.contextId
                 : `ctx_${newId('board')}`,
             createdBy: input.ctx.principalId,
+            // 归属人：同一 principal 的多台设备算同一个人，设备只记录"在哪台机器上发生"
+            owner: input.ctx.principalId,
+            approval: 'none',
+            ...(parentTaskId.length > 0 ? { parentTaskId } : {}),
             ...(input.ctx.deviceId ? { deviceId: input.ctx.deviceId } : {}),
           },
         });
@@ -1245,6 +1336,77 @@ export function domainRoutes(): RouteSpec[] {
         const doc = await load(input, tasks.collection, taskId);
         return { data: present(await claimOne(input, doc)) };
       }),
+    /**
+     * 跨用户交接的审批。
+     *
+     * decision=request：非所有者发起"我想接这个任务"，写入 approval=pending。
+     * decision=approve|reject：只有所有者能决定，写 approval=approved|rejected。
+     * 认领时只认 approval=approved，所以"谁手快谁拿走"这条路被堵住了。
+     */
+    r('decideTaskApproval', 'POST', '/tasks/{taskId}/approval', 'API-TS-BOARD', scope('task', 'write'),
+      async (input) => {
+        const taskId = param(input, 'taskId');
+        const body = cleanBody(input.body);
+        const decision = String(body.decision ?? '').trim();
+        const doc = await load(input, tasks.collection, taskId);
+        const me = input.ctx.principalId;
+        const owner = ownerOf(doc);
+        const note = typeof body.note === 'string' ? body.note.slice(0, 500) : undefined;
+        const now = nowIso(input.deps);
+
+        if (decision === 'request') {
+          if (owner.length > 0 && me === owner) {
+            throw new RoamError('INVALID_ARGUMENT', '任务本来就是你的，不需要申请');
+          }
+          if (String(doc.data.state) !== 'QUEUED') {
+            throw new RoamError('STATE_CONFLICT', `只有 QUEUED 的任务可以申请接手，当前 ${String(doc.data.state)}`);
+          }
+          if (approvalOf(doc) === 'approved') {
+            throw new RoamError('STATE_CONFLICT', '已经批准过了，直接认领即可');
+          }
+          const updated = await input.deps.store.put({
+            id: doc.id,
+            tenantId: input.ctx.tenantId,
+            collection: tasks.collection,
+            expectedVersion: doc.version,
+            data: {
+              ...doc.data,
+              approval: 'pending',
+              requestedBy: me,
+              requestedTo: owner,
+              requestedAt: now,
+              ...(input.ctx.deviceId ? { requestedDeviceId: input.ctx.deviceId } : {}),
+              ...(note ? { requestNote: note } : {}),
+            },
+          });
+          return { data: present(updated) };
+        }
+
+        if (decision === 'approve' || decision === 'reject') {
+          if (owner.length > 0 && me !== owner) {
+            throw new RoamError('PERMISSION_DENIED', `只有任务所有者 ${owner} 可以审批`);
+          }
+          if (approvalOf(doc) !== 'pending') {
+            throw new RoamError('STATE_CONFLICT', `当前没有待审批的申请（approval=${approvalOf(doc)}）`);
+          }
+          const updated = await input.deps.store.put({
+            id: doc.id,
+            tenantId: input.ctx.tenantId,
+            collection: tasks.collection,
+            expectedVersion: doc.version,
+            data: {
+              ...doc.data,
+              approval: decision === 'approve' ? 'approved' : 'rejected',
+              approvedBy: me,
+              approvedAt: now,
+              ...(note ? { approvalNote: note } : {}),
+            },
+          });
+          return { data: present(updated) };
+        }
+
+        throw new RoamError('INVALID_ARGUMENT', 'decision 必须是 request / approve / reject');
+      }),
     r('claimNextTask', 'POST', '/tasks/claim-next', 'API-TS-BOARD', scope('task', 'write'),
       async (input) => {
         // 先回收过期租约：不然"崩掉的那次认领"会把任务永久占住，后来者永远认领不到
@@ -1259,11 +1421,16 @@ export function domainRoutes(): RouteSpec[] {
         );
         for (const candidate of candidates) {
           if (typeof candidate.data.assignee === 'string' && candidate.data.assignee.length > 0) continue;
+          // 别人名下且未获批的任务不自动摊派，避免"抢活"
+          const candidateOwner = ownerOf(candidate);
+          if (candidateOwner.length > 0 && candidateOwner !== input.ctx.principalId) {
+            if (approvalOf(candidate) !== 'approved') continue;
+          }
           try {
             return { data: { ...present(await claimOne(input, candidate)), requeued } };
           } catch (error) {
             // 被别人抢先：继续找下一个
-            if (error instanceof RoamError && error.code === 'STATE_CONFLICT') continue;
+            if (error instanceof RoamError && (error.code === 'STATE_CONFLICT' || error.code === 'POLICY_DENIED')) continue;
             throw error;
           }
         }

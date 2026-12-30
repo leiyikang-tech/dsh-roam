@@ -70,6 +70,20 @@ test('租约过期后，下一个人能认领（先被懒回收成 QUEUED）', a
     assert.equal(recovered.state, 'QUEUED', '过期后应退回待办');
     assert.equal(recovered.requeueReason, 'lease_expired');
 
+    // 过期只是把任务退回待办；跨用户接手仍然要所有者批准（0.1.28 的归属规则）
+    await server.inject({
+      method: 'POST',
+      url: `/api/roam/v1/tasks/${task.taskId}/approval`,
+      headers: headers('bob'),
+      payload: { decision: 'request' },
+    });
+    await server.inject({
+      method: 'POST',
+      url: `/api/roam/v1/tasks/${task.taskId}/approval`,
+      headers: headers('alice'),
+      payload: { decision: 'approve' },
+    });
+
     const claimed = await server.inject({
       method: 'POST',
       url: `/api/roam/v1/tasks/${task.taskId}/claim`,
@@ -111,9 +125,24 @@ test('claim-next 在回收后能拿到任务，并把回收条数带回去', asy
 
   T0.set('2026-12-29T00:10:00.000Z');
   try {
+    // 先读一次板子把过期租约回收成 QUEUED，审批只能在 QUEUED 上发起
+    const recovered = await server.inject({ method: 'GET', url: '/api/roam/v1/tasks?limit=10', headers: headers('bob') });
+    assert.equal(recovered.json().data.requeued, 1, '读板子应回收 1 条过期租约');
+
+    await server.inject({
+      method: 'POST',
+      url: `/api/roam/v1/tasks/${first.taskId}/approval`,
+      headers: headers('bob'),
+      payload: { decision: 'request' },
+    });
+    await server.inject({
+      method: 'POST',
+      url: `/api/roam/v1/tasks/${first.taskId}/approval`,
+      headers: headers('alice'),
+      payload: { decision: 'approve' },
+    });
     const next = await server.inject({ method: 'POST', url: '/api/roam/v1/tasks/claim-next', headers: headers('bob') });
     assert.equal(next.statusCode, 200, next.body);
-    assert.equal(next.json().data.requeued, 1);
     assert.equal(next.json().data.taskId, first.taskId, '应拿到刚被回收的那条');
   } finally {
     T0.set('2026-12-29T00:00:00.000Z');
