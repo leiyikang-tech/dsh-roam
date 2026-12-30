@@ -14,6 +14,7 @@ export const BOARD_HTML = String.raw`<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%232b5cff'/%3E%3C/svg%3E" />
 <title>DSH Roam 任务板</title>
 <style>
   :root {
@@ -32,7 +33,8 @@ export const BOARD_HTML = String.raw`<!doctype html>
   button.primary { background: #2b5cff; border-color: #2b5cff; }
   button.ghost { background: transparent; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  main { display: grid; grid-template-columns: repeat(7, minmax(180px, 1fr)); gap: 12px; padding: 14px; align-items: start; overflow-x: auto; }
+  main { display: grid; grid-template-columns: repeat(7, minmax(180px, 1fr)); gap: 12px; padding: 14px; align-items: start; overflow-x: auto; transition: margin-right .18s ease; }
+  body.drawer-open main, body.drawer-open footer { margin-right: 460px; }
   .col { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-height: 160px; }
   .col > h2 { font-size: 13px; margin: 0; padding: 10px 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); font-weight: 600; }
   .dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
@@ -54,6 +56,22 @@ export const BOARD_HTML = String.raw`<!doctype html>
   .toast { position: fixed; right: 18px; bottom: 18px; background: #22303f; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; opacity: 0; transition: opacity .2s; }
   .toast.show { opacity: 1; }
   .toast.err { border-color: #7f2b2b; background: #2a1a1a; }
+  .card .row .talk { margin-left: auto; }
+  #drawer { position: fixed; top: 0; right: 0; height: 100vh; width: 460px; max-width: 96vw; background: #12151c;
+    border-left: 1px solid var(--line); transform: translateX(102%); transition: transform .18s ease; display: flex; flex-direction: column; z-index: 20; }
+  #drawer.open { transform: translateX(0); }
+  #drawer header { position: static; border-bottom: 1px solid var(--line); padding: 12px 14px; }
+  #drawer h2 { font-size: 14px; margin: 0; font-weight: 600; }
+  #drawer .sub { color: var(--muted); font-size: 12px; }
+  #thread { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .entry { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #1a1f29; }
+  .entry .meta { font-size: 11px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+  .entry .body { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+  .entry.retract { border-color: #7f2b2b; }
+  .entry.decision { border-color: #2b5cff; }
+  #composer { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+  #composer textarea { min-height: 64px; resize: vertical; }
+  #composer .row { display: flex; gap: 8px; align-items: center; }
 </style>
 </head>
 <body>
@@ -89,6 +107,28 @@ export const BOARD_HTML = String.raw`<!doctype html>
   </form>
 </dialog>
 
+<aside id="drawer" aria-hidden="true">
+  <header>
+    <h2 id="thread-title">任务讨论</h2>
+    <div class="sub" id="thread-sub">只追加：谁、哪台设备、哪个渠道、什么时候</div>
+  </header>
+  <div id="thread"></div>
+  <div id="composer">
+    <textarea id="entry-body" maxlength="4000" placeholder="写点什么（Ctrl+Enter 提交）"></textarea>
+    <div class="row">
+      <select id="entry-kind">
+        <option value="comment">评论</option>
+        <option value="update">进展</option>
+        <option value="feedback">反馈</option>
+        <option value="decision">结论</option>
+        <option value="retract">更正</option>
+      </select>
+      <button id="entry-send" class="primary">追加</button>
+      <button id="drawer-close" class="ghost">关闭</button>
+    </div>
+  </div>
+</aside>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -118,13 +158,32 @@ const tokenOf = () => {
   return hash.get('token') || localStorage.getItem('roam-token') || '';
 };
 
+const deviceOf = () => {
+  let id = localStorage.getItem('roam-device');
+  if (!id) {
+    id = 'web-' + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem('roam-device', id);
+  }
+  return id;
+};
+
+const newKey = () =>
+  (globalThis.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : 'web-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+
 const api = async (path, init = {}) => {
   const token = tokenOf();
   if (token) localStorage.setItem('roam-token', token);
+  const method = (init.method || 'GET').toUpperCase();
   const response = await fetch(BASE + path, {
     ...init,
     headers: {
       'content-type': 'application/json',
+      'x-channel': 'web',
+      'x-device-id': deviceOf(),
+      // 写操作服务端强制要求幂等键；页面以前没带，浏览器里所有写都会 400
+      ...(method === 'GET' ? {} : { 'idempotency-key': newKey() }),
       ...(token ? { authorization: 'Bearer ' + token } : {}),
       ...(init.headers || {}),
     },
@@ -152,6 +211,7 @@ let tasks = [];
 function card(task) {
   const el = document.createElement('div');
   el.className = 'card';
+  el.dataset.taskId = task.taskId || task.id || '';
 
   const title = document.createElement('h3');
   title.textContent = task.title || '(无标题)';
@@ -169,6 +229,17 @@ function card(task) {
   el.appendChild(id);
 
   const actions = ACTIONS[task.state] || [];
+  {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const talk = document.createElement('button');
+    talk.className = 'ghost talk';
+    talk.id = 'talk-' + (task.taskId || task.id);
+    talk.textContent = '讨论';
+    talk.onclick = () => openThread(task);
+    row.appendChild(talk);
+    el.appendChild(row);
+  }
   if (actions.length > 0) {
     const row = document.createElement('div');
     row.className = 'row';
@@ -232,6 +303,93 @@ function render() {
   }
 }
 
+let currentTaskId = null;
+
+const KIND_LABEL = { comment: '评论', update: '进展', feedback: '反馈', decision: '结论', retract: '更正' };
+
+async function openThread(task) {
+  currentTaskId = task.taskId || task.id;
+  document.getElementById('thread-title').textContent = '讨论 · ' + (task.title || currentTaskId);
+  document.getElementById('thread-sub').textContent = '任务 ' + currentTaskId;
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawer').setAttribute('aria-hidden', 'false');
+  document.body.classList.add('drawer-open');
+  await loadThread();
+  document.getElementById('entry-body').focus();
+}
+
+function closeThread() {
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('drawer').setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('drawer-open');
+  currentTaskId = null;
+}
+
+async function loadThread() {
+  const box = document.getElementById('thread');
+  if (!currentTaskId) return;
+  try {
+    const body = await api('/tasks/' + encodeURIComponent(currentTaskId) + '/discussion?limit=200');
+    const items = body?.data?.items ?? [];
+    box.textContent = '';
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '还没有人说过话。';
+      box.appendChild(empty);
+      return;
+    }
+    for (const item of items) {
+      const el = document.createElement('div');
+      el.className = 'entry ' + (item.kind === 'retract' ? 'retract' : item.kind === 'decision' ? 'decision' : '');
+      el.dataset.seq = String(item.seq);
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const who = item.deviceId ? item.author + '@' + item.deviceId : item.author;
+      meta.textContent = '#' + item.seq + ' · ' + (KIND_LABEL[item.kind] || item.kind) + ' · ' + who +
+        ' · ' + (item.source || 'api') + ' · ' + (item.createdAt || '') +
+        (item.replyTo ? ' · 回应 ' + item.replyTo : '');
+      const body2 = document.createElement('div');
+      body2.className = 'body';
+      body2.textContent = item.body || '';
+      el.appendChild(meta);
+      el.appendChild(body2);
+      box.appendChild(el);
+    }
+    box.scrollTop = box.scrollHeight;
+  } catch (error) {
+    box.textContent = '读取讨论失败：' + error.message;
+  }
+}
+
+async function sendEntry() {
+  if (!currentTaskId) return;
+  const textarea = document.getElementById('entry-body');
+  const body = textarea.value.trim();
+  if (!body) { toast('内容不能为空', true); return; }
+  const button = document.getElementById('entry-send');
+  button.disabled = true;
+  try {
+    await api('/tasks/' + encodeURIComponent(currentTaskId) + '/discussion', {
+      method: 'POST',
+      body: JSON.stringify({ body, kind: document.getElementById('entry-kind').value, source: 'web' }),
+    });
+    textarea.value = '';
+    toast('已追加');
+    await loadThread();
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.getElementById('drawer-close').onclick = closeThread;
+document.getElementById('entry-send').onclick = sendEntry;
+document.getElementById('entry-body').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); sendEntry(); }
+});
+
 async function load() {
   const status = document.getElementById('status');
   try {
@@ -239,6 +397,7 @@ async function load() {
     tasks = body?.data?.items ?? [];
     const counts = {};
     for (const task of tasks) counts[task.state] = (counts[task.state] || 0) + 1;
+    if (currentTaskId) loadThread();
     status.textContent = '共 ' + tasks.length + ' 个任务 · ' +
       Object.entries(counts).map(([k, v]) => (STATES.find(([s]) => s === k)?.[1] || k) + ' ' + v).join(' / ');
     render();

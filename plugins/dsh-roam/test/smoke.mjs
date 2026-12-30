@@ -10,6 +10,10 @@ import { join } from 'node:path';
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-roam-test-'));
 process.env.DSH_HOME = home;
+// 这条用例只测本地账本：宿主环境里的共享板配置必须清掉，否则工具会去打真控制面，
+// 断言就变成在测远端（曾导致整套跑时这两条偶发失败）。
+delete process.env.ROAM_API_URL;
+delete process.env.ROAM_API_TOKEN;
 
 const mod = await import('../index.js');
 

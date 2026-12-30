@@ -104,3 +104,25 @@ test('建任务必须带令牌：不带 Bearer 一律 401', async () => {
   });
   assert.equal(response.statusCode, 401);
 });
+
+test('看板页面自带讨论抽屉与写操作的幂等键（回归：曾经所有写都 400）', async () => {
+  const server = app();
+  const res = await server.inject({ method: 'GET', url: '/board' });
+  const html = res.body;
+  assert.ok(html.includes('id="drawer"'), '缺少讨论抽屉');
+  assert.ok(html.includes('/discussion'), '抽屉没有调用讨论接口');
+  assert.ok(html.includes("idempotency-key"), '写请求没带幂等键');
+  assert.ok(html.includes("x-channel': 'web'"), '没标出 web 渠道');
+  assert.ok(html.includes('roam-device'), '没生成网页设备标识');
+});
+
+test('没有幂等键的写请求被拒绝，说明这不是可选项', async () => {
+  const server = app();
+  const res = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/tasks',
+    headers: { authorization: 'Bearer board-test', 'x-tenant-id': 'tenant-board', 'x-principal-id': 'alice', 'x-scopes': 'task.write' },
+    payload: { title: '无键' },
+  });
+  assert.equal(res.json().error.code, 'INVALID_ARGUMENT', res.body);
+});
