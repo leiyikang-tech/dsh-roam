@@ -461,3 +461,52 @@ test('A2A 状态级审计：能回答"谁把任务从哪推到哪"', async () =>
   assert.equal(transition.source, 'a2a');
   assert.equal(data.verified, true);
 });
+
+test('归档轮转：超过大小上限就切新文件，分段校验仍然通过', async () => {
+  const { mkdtempSync, readdirSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'roam-audit-rotate-'));
+  const before = {
+    limit: process.env.ROAM_AUDIT_MAX_EVENTS,
+    dir: process.env.ROAM_AUDIT_ARCHIVE_DIR,
+    bytes: process.env.ROAM_AUDIT_ROTATE_BYTES,
+  };
+  process.env.ROAM_AUDIT_MAX_EVENTS = '20';
+  process.env.ROAM_AUDIT_ARCHIVE_DIR = dir;
+  process.env.ROAM_AUDIT_ROTATE_BYTES = '2048'; // 2 KB 就切，逼出多分段
+  try {
+    const server = app();
+    for (let i = 0; i < 120; i += 1) {
+      await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: `轮转 ${i}` } });
+      if (i % 20 === 0) {
+        // 每次触发一次读，让裁剪有机会运行
+        await audit(server, '?limit=1000');
+      }
+    }
+    const data = (await audit(server, '?limit=1000&verifyArchive=1')).json().data;
+    assert.equal(data.verified, true, `链校验失败，断点 ${data.brokenAt}`);
+
+    const files = readdirSync(dir).filter((name: string) => name.endsWith('.jsonl'));
+    assert.ok(files.length >= 2, `应切成至少 2 个归档文件，实际 ${files.length}：${files.join(', ')}`);
+    assert.ok(data.archiveIntegrity.segments.length >= 2, '分段清单里应有多段');
+    assert.equal(data.archiveIntegrity.hashMatches, true, '分段哈希应全部一致');
+    assert.equal(data.archiveIntegrity.chainVerified, true, '跨分段也应接得上');
+    for (const segment of data.archiveIntegrity.segments) {
+      assert.equal(segment.chainVerified, true, `分段 ${segment.file} 校验失败`);
+      assert.ok(segment.entries > 0, '分段不该是空的');
+    }
+    // 分段之间 seq 连续：后一段的 fromSeq = 前一段的 toSeq + 1
+    const sorted = [...data.archiveIntegrity.segments].sort((a: any, b: any) => a.fromSeq - b.fromSeq);
+    for (let i = 1; i < sorted.length; i += 1) {
+      assert.equal(sorted[i].fromSeq, sorted[i - 1].toSeq + 1, `分段 seq 不连续：${sorted[i - 1].toSeq} → ${sorted[i].fromSeq}`);
+    }
+  } finally {
+    if (before.limit === undefined) delete process.env.ROAM_AUDIT_MAX_EVENTS;
+    else process.env.ROAM_AUDIT_MAX_EVENTS = before.limit;
+    if (before.dir === undefined) delete process.env.ROAM_AUDIT_ARCHIVE_DIR;
+    else process.env.ROAM_AUDIT_ARCHIVE_DIR = before.dir;
+    if (before.bytes === undefined) delete process.env.ROAM_AUDIT_ROTATE_BYTES;
+    else process.env.ROAM_AUDIT_ROTATE_BYTES = before.bytes;
+  }
+});

@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
@@ -591,6 +591,18 @@ function archiveDir(): string {
   return process.env.ROAM_AUDIT_ARCHIVE_DIR ?? join(process.cwd(), '.roam-audit-archive');
 }
 
+/** 单个归档文件的大小上限；超过就切新文件（默认 8 MB） */
+function rotateBytes(): number {
+  const raw = Number(process.env.ROAM_AUDIT_ROTATE_BYTES ?? '');
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 8 * 1024 * 1024;
+}
+
+function segmentName(tenantId: string, at: string, index: number): string {
+  // 带序号：同一秒内连切两个文件时，光靠时间戳会撞名，撞名就等于没切
+  const stamp = at.replace(/[-:]/g, '').replace(/\..*$/, '');
+  return `audit-${tenantId}-${stamp}-${String(index).padStart(3, '0')}.jsonl`;
+}
+
 
 /**
  * 校验归档文件。
@@ -609,67 +621,143 @@ async function verifyArchive(input: HandlerInput): Promise<{
   hashMatches: boolean;
   chainVerified: boolean;
   brokenAtSeq: number | null;
+  segments: Array<{
+    file: string;
+    entries: number;
+    fromSeq: number;
+    toSeq: number;
+    hashMatches: boolean;
+    chainVerified: boolean;
+    brokenAtSeq: number | null;
+  }>;
 }> {
   const doc = await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id);
-  if (!doc) {
-    return {
-      file: null,
-      exists: false,
-      entries: 0,
-      expectedSha256: null,
-      actualSha256: null,
-      hashMatches: false,
-      chainVerified: false,
-      brokenAtSeq: null,
-    };
-  }
-  const file = String(doc.data.archiveFile ?? '');
-  const expectedSha256 = String(doc.data.archiveSha256 ?? '');
-  const { existsSync } = await import('node:fs');
-  if (!file || !existsSync(file)) {
-    return { file: file || null, exists: false, entries: 0, expectedSha256, actualSha256: null, hashMatches: false, chainVerified: false, brokenAtSeq: null };
-  }
-  const content = readFileSync(file);
-  const actualSha256 = createHash('sha256').update(content).digest('hex');
-  const lines = content.toString('utf8').split('\n').filter((line) => line.trim().length > 0);
-
-  let chainVerified = true;
-  let brokenAtSeq: number | null = null;
-  let prevHash: string | null = null;
-  for (const line of lines) {
-    let entry: Record<string, unknown>;
-    try {
-      entry = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      chainVerified = false;
-      brokenAtSeq = -1;
-      break;
-    }
-    const { hash, eventId, ...rest } = entry as { hash?: string; eventId?: string } & Record<string, unknown>;
-    const recomputed = auditHash(rest as Record<string, unknown>);
-    if (recomputed !== hash) {
-      chainVerified = false;
-      brokenAtSeq = Number(entry.seq ?? -1);
-      break;
-    }
-    if (prevHash !== null && String(entry.prevHash) !== prevHash) {
-      chainVerified = false;
-      brokenAtSeq = Number(entry.seq ?? -1);
-      break;
-    }
-    prevHash = String(hash);
-  }
-
-  return {
-    file,
-    exists: true,
-    entries: lines.length,
-    expectedSha256,
-    actualSha256,
-    hashMatches: expectedSha256 === actualSha256,
-    chainVerified,
-    brokenAtSeq,
+  const empty = {
+    file: null as string | null,
+    exists: false,
+    entries: 0,
+    expectedSha256: null as string | null,
+    actualSha256: null as string | null,
+    hashMatches: false,
+    chainVerified: false,
+    brokenAtSeq: null as number | null,
+    segments: [] as Array<{
+      file: string;
+      entries: number;
+      fromSeq: number;
+      toSeq: number;
+      hashMatches: boolean;
+      chainVerified: boolean;
+      brokenAtSeq: number | null;
+    }>,
   };
+  if (!doc) return empty;
+
+  const segments = segmentsOf(doc.data as Record<string, unknown>).sort((a, b) => a.fromSeq - b.fromSeq);
+  if (segments.length === 0) return { ...empty, expectedSha256: String(doc.data.archiveSha256 ?? '') || null };
+
+  const results = [] as typeof empty.segments;
+  let expectedPrev: string | null = null;
+  let allMatch = true;
+  let allVerified = true;
+  let firstBroken: number | null = null;
+  let totalEntries = 0;
+
+  for (const segment of segments) {
+    totalEntries += segment.entries;
+    if (!existsSync(segment.file)) {
+      allMatch = false;
+      allVerified = false;
+      results.push({ file: segment.file, entries: segment.entries, fromSeq: segment.fromSeq, toSeq: segment.toSeq, hashMatches: false, chainVerified: false, brokenAtSeq: null });
+      continue;
+    }
+    const content = readFileSync(segment.file);
+    const actual = createHash('sha256').update(content).digest('hex');
+    const hashMatches = actual === segment.sha256;
+    if (!hashMatches) allMatch = false;
+
+    const lines = content.toString('utf8').split('\n').filter((line) => line.trim().length > 0);
+    let chainVerified = true;
+    let brokenAtSeq: number | null = null;
+    for (const line of lines) {
+      let entry: Record<string, unknown>;
+      try {
+        entry = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        chainVerified = false;
+        brokenAtSeq = -1;
+        break;
+      }
+      const { hash, eventId, ...rest } = entry as { hash?: string; eventId?: string } & Record<string, unknown>;
+      if (auditHash(rest as Record<string, unknown>) !== hash) {
+        chainVerified = false;
+        brokenAtSeq = Number(entry.seq ?? -1);
+        break;
+      }
+      // 跨分段也要接得上：上一分段的最后一条 hash，必须是这一分段第一条的 prevHash
+      if (expectedPrev !== null && String(entry.prevHash) !== expectedPrev) {
+        chainVerified = false;
+        brokenAtSeq = Number(entry.seq ?? -1);
+        break;
+      }
+      expectedPrev = String(hash);
+    }
+    if (!chainVerified) {
+      allVerified = false;
+      if (firstBroken === null) firstBroken = brokenAtSeq;
+    }
+    results.push({
+      file: segment.file,
+      entries: lines.length,
+      fromSeq: segment.fromSeq,
+      toSeq: segment.toSeq,
+      hashMatches,
+      chainVerified,
+      brokenAtSeq,
+    });
+  }
+
+  const latest = segments[segments.length - 1];
+  return {
+    file: latest.file,
+    exists: existsSync(latest.file),
+    entries: totalEntries,
+    expectedSha256: latest.sha256,
+    actualSha256: existsSync(latest.file)
+      ? createHash('sha256').update(readFileSync(latest.file)).digest('hex')
+      : null,
+    hashMatches: allMatch,
+    chainVerified: allVerified,
+    brokenAtSeq: firstBroken,
+    segments: results,
+  };
+}
+
+interface AuditSegment {
+  file: string;
+  entries: number;
+  fromSeq: number;
+  toSeq: number;
+  sha256: string;
+  updatedAt: string;
+}
+
+/** 读出检查点里的分段清单（兼容只有单文件的旧检查点） */
+function segmentsOf(data: Record<string, unknown>): AuditSegment[] {
+  if (Array.isArray(data.segments)) return data.segments as AuditSegment[];
+  if (typeof data.archiveFile === 'string' && data.archiveFile.length > 0) {
+    return [
+      {
+        file: data.archiveFile,
+        entries: Number(data.archivedCount ?? 0),
+        fromSeq: 1,
+        toSeq: Number(data.seq ?? 0),
+        sha256: String(data.archiveSha256 ?? ''),
+        updatedAt: String(data.updatedAt ?? ''),
+      },
+    ];
+  }
+  return [];
 }
 
 async function trimAndArchive(input: HandlerInput, events: Document[]): Promise<{ trimmed: number; checkpointSeq: number | null }> {
@@ -681,12 +769,39 @@ async function trimAndArchive(input: HandlerInput, events: Document[]): Promise<
   const last = toArchive[toArchive.length - 1];
   const dir = archiveDir();
   await mkdir(dir, { recursive: true });
-  const file = join(dir, `audit-${input.ctx.tenantId}.jsonl`);
-  const lines = toArchive.map((doc) => JSON.stringify(doc.data)).join('\n') + '\n';
-  await appendFile(file, lines, 'utf8');
-  const digest = createHash('sha256').update(readFileSync(file)).digest('hex');
 
   const previous = await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id);
+  const segments = segmentsOf((previous?.data ?? {}) as Record<string, unknown>);
+  const now = nowIso(input.deps);
+
+  // 当前写哪个文件：没有、或者已经超过大小上限，就切一个新的
+  let current = segments[segments.length - 1];
+  const currentSize = current ? (existsSync(current.file) ? statSync(current.file).size : 0) : 0;
+  if (!current || currentSize >= rotateBytes()) {
+    let index = segments.length + 1;
+    let candidate = join(dir, segmentName(input.ctx.tenantId, now, index));
+    while (existsSync(candidate)) {
+      index += 1;
+      candidate = join(dir, segmentName(input.ctx.tenantId, now, index));
+    }
+    current = {
+      file: candidate,
+      entries: 0,
+      fromSeq: Number(toArchive[0].data.seq),
+      toSeq: Number(last.data.seq),
+      sha256: '',
+      updatedAt: now,
+    };
+    segments.push(current);
+  }
+
+  const lines = toArchive.map((doc) => JSON.stringify(doc.data)).join('\n') + '\n';
+  await appendFile(current.file, lines, 'utf8');
+  current.entries += toArchive.length;
+  current.toSeq = Number(last.data.seq);
+  current.sha256 = createHash('sha256').update(readFileSync(current.file)).digest('hex');
+  current.updatedAt = now;
+
   await input.deps.store.put({
     id: auditCheckpoint.id,
     tenantId: input.ctx.tenantId,
@@ -695,9 +810,11 @@ async function trimAndArchive(input: HandlerInput, events: Document[]): Promise<
       seq: Number(last.data.seq),
       hash: String(last.data.hash),
       archivedCount: (Number(previous?.data.archivedCount ?? 0) || 0) + toArchive.length,
-      archiveFile: file,
-      archiveSha256: digest,
-      updatedAt: nowIso(input.deps),
+      // 新字段：分段清单；旧字段保留，方便老读者/老文档对照
+      segments,
+      archiveFile: current.file,
+      archiveSha256: current.sha256,
+      updatedAt: now,
     },
     ...(previous ? { expectedVersion: previous.version } : {}),
   });

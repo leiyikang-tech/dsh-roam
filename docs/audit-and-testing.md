@@ -138,7 +138,14 @@ CAS 的固有代价：抢到 seq 之后、写 `audit_event` 之前进程崩了�
 再读一次：361 条 verified=true（不重复补）
 ```
 
-## 三之四、A2A 这条路以前完全不留痕（0.1.36 补上）
+## 三之四、A2A 这条路以前完全不留痕（0.1.36 补路由层，0.1.39 补到状态级）
+
+**0.1.39 起是状态级**：`auditedTaskPort` 装饰 `TaskPort`，逐条记
+`a2a-created`（标题/初始状态/contextId）、`a2a-transition`（requested / from / to / evidence）、
+`a2a-message`（messageId / 字数）。身份通过 `AsyncLocalStorage` 从路由带下来——
+TaskPort 是进程内共享对象，用模块级变量会串号。读操作不记（审计是"谁改了什么"，不是访问日志）。
+
+下面是 0.1.36 的第一版（只记路由层一条）：
 
 A2A 的 `SendMessage` 走的是 `DocumentTaskPort`，直接写库、不经过领域路由，
 所以以前"对端通过 A2A 建任务/改状态"在审计里**一条都没有**。
@@ -184,7 +191,21 @@ A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
 **归档后仍能抓篡改**：裁掉一段后修改保留下来的条目，校验照样报出 `brokenAt`
 （有用例覆盖）。归档不是"删了就查不到"，改动仍然落在可校验区间里。
 
-## 三之六、归档校验：把"有指纹"变成"能验证"（0.1.38）
+## 三之六、归档轮转（0.1.39）
+
+单个文件一直追加会撑大：读一次就要把整个文件重算哈希。现在按大小切段：
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `ROAM_AUDIT_ROTATE_BYTES` | 8 MB | 当前分段超过它就切新文件 |
+
+分段名带序号（`audit-<tenant>-<时间戳>-<序号>.jsonl`）——只靠时间戳，同一秒连切两个会撞名，等于没切。
+检查点里存 `segments[]`：每段的 `file / entries / fromSeq / toSeq / sha256`。
+
+校验跨段也接得上：后一段第一条的 `prevHash` 必须等于前一段最后一条的 `hash`。
+实测（上限 20 条、2 KB 就切）：分段 ≥ 2、哈希全一致、`chainVerified=true`、分段 seq 连续。
+
+## 三之七、归档校验：把"有指纹"变成"能验证"（0.1.38）
 
 指纹本身不会自己证伪，得有人重算。两个入口：
 
@@ -203,7 +224,8 @@ A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
 }
 ```
 
-`chainVerified` 不只看文件里写的 hash 字段——它会**从内容重算**每条 hash，并检查 `prevHash` 是否首尾相接。
+`chainVerified` 不只看文件里写的 hash 字段——它会**从内容重算**每条 hash，并检查 `prevHash` 是否首尾相接
+（有多段时还会跨段比对）。`segments[]` 给出每一段的独立结论。
 所以"改一条内容再顺手改掉它的 hash"也糊不过去（prevHash 会接不上）。
 
 **离线工具**（不连服务，给合规/审计用）：
