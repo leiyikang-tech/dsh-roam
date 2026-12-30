@@ -184,6 +184,39 @@ A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
 **归档后仍能抓篡改**：裁掉一段后修改保留下来的条目，校验照样报出 `brokenAt`
 （有用例覆盖）。归档不是"删了就查不到"，改动仍然落在可校验区间里。
 
+## 三之六、归档校验：把"有指纹"变成"能验证"（0.1.38）
+
+指纹本身不会自己证伪，得有人重算。两个入口：
+
+**接口**：`GET /audit?verifyArchive=1` 返回 `archiveIntegrity`：
+
+```json
+{
+  "file": "dist/audit-archive/audit-tenant-default.jsonl",
+  "exists": true,
+  "entries": 252,
+  "expectedSha256": "3b42e456…",
+  "actualSha256": "3b42e456…",
+  "hashMatches": true,
+  "chainVerified": true,
+  "brokenAtSeq": null
+}
+```
+
+`chainVerified` 不只看文件里写的 hash 字段——它会**从内容重算**每条 hash，并检查 `prevHash` 是否首尾相接。
+所以"改一条内容再顺手改掉它的 hash"也糊不过去（prevHash 会接不上）。
+
+**离线工具**（不连服务，给合规/审计用）：
+
+```bash
+npm run audit:verify -- dist/audit-archive/audit-tenant-default.jsonl --sha256 <期望值>
+# 文件      dist/audit-archive/audit-tenant-default.jsonl（112.9 KB）
+# 条目      252 条（#1 → #252）
+# 整文件哈希 3b42e456…
+# 哈希比对   一致
+# 链内校验   通过（每条 hash 与 prevHash 都能对上）
+```
+
 ## 四、怎么测（分四层，都能自动化）
 
 | 层 | 测什么 | 现有用例 |
@@ -202,6 +235,38 @@ A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
   （205 条里丢了几条最早的，第一条 prevHash 不是 genesis）。已修，并加了 250 条事件的回归用例。
 - **保留期**没做：审计只增不删，表会一直长；需要按租户配置保留窗口（例如 2 年）+ 归档到对象存储。
 - **A2A 直连路径**（对端直接用 task-port 写库、不经过我的 REST）是否留痕，取决于该路径是否复用领域层；目前 `packages/a2a` 的 `DocumentTaskPort` 直接写 store，**这条路径没有审计**，需要补。
+
+## 四之二、真库进 CI（0.1.38）
+
+以前"多进程并发、造洞自愈、归档裁剪"只能在本机手动跑，回归了没人知道。
+现在 `tools/e2e-pg.mjs` 是跨平台的，CI 里起一个 PostgreSQL service 就能跑：
+
+```yaml
+e2e-pg:
+  services:
+    postgres: { image: postgres:16-alpine, ports: ['55432:5432'], env: {...} }
+  steps:
+    - run: npm ci
+    - run: node db/migrate.mjs
+    - run: npm run e2e:pg     # E2E_PG_URL=postgres://roam:roam@127.0.0.1:55432/roam
+```
+
+7 项检查（空白库跑出来的）：
+
+```
+✔ 两个进程都真的连到了 PG（不是内存库） — store=pg ×2
+✔ 建 → 认领 → 完成 全链路
+✔ 一进程建的任务，另一进程读得到（共享存储）
+✔ 两进程并发写：全成功、审计无重复 seq、链可校验 — 20 写 / 审计 25 条
+✔ 造一个空洞，读一次就自愈 — 补 2 条 recovered
+✔ 超保留期自动归档，且归档文件可校验 — 库内 40 条 ｜ 归档 17 条 ｜ verifiedFrom=18
+✔ 改动归档文件会被发现 — 哈希不一致被报出
+```
+
+**踩的两个坑**（都写进脚本注释了）：
+1. 状态推进的请求体是 `{ to: 'COMPLETED' }`，不是 `{ action }`——第一次写错，报 400
+2. psql 兜底分支把库名写死成 `roam`，对着另一个库改数据，害得"造洞自愈"检查假失败；
+   现在库名/用户都从 `E2E_PG_URL` 解析
 
 ## 五、落地清单
 

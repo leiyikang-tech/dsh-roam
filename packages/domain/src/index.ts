@@ -591,6 +591,87 @@ function archiveDir(): string {
   return process.env.ROAM_AUDIT_ARCHIVE_DIR ?? join(process.cwd(), '.roam-audit-archive');
 }
 
+
+/**
+ * 校验归档文件。
+ *
+ * 归档时有 sha256 指纹，但如果没人重算，它只是一行字。这里做两件事：
+ *   1) 重算文件 sha256，和检查点里记的比对（防"文件被改/被换"）；
+ *   2) 逐条重算链（prevHash 是否串得上），确认归档段自身没被动过手脚。
+ * 第 2 步不能只信文件里的 hash 字段，必须从内容重算。
+ */
+async function verifyArchive(input: HandlerInput): Promise<{
+  file: string | null;
+  exists: boolean;
+  entries: number;
+  expectedSha256: string | null;
+  actualSha256: string | null;
+  hashMatches: boolean;
+  chainVerified: boolean;
+  brokenAtSeq: number | null;
+}> {
+  const doc = await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id);
+  if (!doc) {
+    return {
+      file: null,
+      exists: false,
+      entries: 0,
+      expectedSha256: null,
+      actualSha256: null,
+      hashMatches: false,
+      chainVerified: false,
+      brokenAtSeq: null,
+    };
+  }
+  const file = String(doc.data.archiveFile ?? '');
+  const expectedSha256 = String(doc.data.archiveSha256 ?? '');
+  const { existsSync } = await import('node:fs');
+  if (!file || !existsSync(file)) {
+    return { file: file || null, exists: false, entries: 0, expectedSha256, actualSha256: null, hashMatches: false, chainVerified: false, brokenAtSeq: null };
+  }
+  const content = readFileSync(file);
+  const actualSha256 = createHash('sha256').update(content).digest('hex');
+  const lines = content.toString('utf8').split('\n').filter((line) => line.trim().length > 0);
+
+  let chainVerified = true;
+  let brokenAtSeq: number | null = null;
+  let prevHash: string | null = null;
+  for (const line of lines) {
+    let entry: Record<string, unknown>;
+    try {
+      entry = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      chainVerified = false;
+      brokenAtSeq = -1;
+      break;
+    }
+    const { hash, eventId, ...rest } = entry as { hash?: string; eventId?: string } & Record<string, unknown>;
+    const recomputed = auditHash(rest as Record<string, unknown>);
+    if (recomputed !== hash) {
+      chainVerified = false;
+      brokenAtSeq = Number(entry.seq ?? -1);
+      break;
+    }
+    if (prevHash !== null && String(entry.prevHash) !== prevHash) {
+      chainVerified = false;
+      brokenAtSeq = Number(entry.seq ?? -1);
+      break;
+    }
+    prevHash = String(hash);
+  }
+
+  return {
+    file,
+    exists: true,
+    entries: lines.length,
+    expectedSha256,
+    actualSha256,
+    hashMatches: expectedSha256 === actualSha256,
+    chainVerified,
+    brokenAtSeq,
+  };
+}
+
 async function trimAndArchive(input: HandlerInput, events: Document[]): Promise<{ trimmed: number; checkpointSeq: number | null }> {
   const max = auditRetentionLimit();
   const overflow = events.length - max;
@@ -1989,6 +2070,8 @@ export function domainRoutes(): RouteSpec[] {
         const trim = await trimAndArchive(input, all);
         if (trim.trimmed > 0) all = await listAudit(input);
         const checkpoint = await readAuditCheckpoint(input);
+        const wantArchiveCheck = ['true', '1', 'yes'].includes(String(input.query.verifyArchive ?? '').toLowerCase());
+        const archiveIntegrity = wantArchiveCheck ? await verifyArchive(input) : undefined;
         const check = verifyAuditChain(all, checkpoint ? checkpoint.hash : 'genesis');
         const items = (taskId ? all.filter((doc) => String(doc.data.taskId ?? '') === taskId) : all).slice(-limit);
         return {
@@ -2010,6 +2093,7 @@ export function domainRoutes(): RouteSpec[] {
                 }
               : {}),
             ...(trim.trimmed > 0 ? { retention: { trimmed: trim.trimmed, limit: auditRetentionLimit() } } : {}),
+            ...(archiveIntegrity ? { archiveIntegrity } : {}),
             ...(repair.repaired > 0 || repair.action !== 'aligned'
               ? { reconciliation: { action: repair.action, repaired: repair.repaired } }
               : {}),

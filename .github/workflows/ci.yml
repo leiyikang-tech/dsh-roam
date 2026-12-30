@@ -43,3 +43,41 @@ jobs:
           path: |
             artifacts/
             docs/dsh-verification.md
+
+  # 真库端到端：多进程、并发审计、造洞自愈、归档校验
+  # 这些以前只能在本机手动跑，回归了没人知道
+  e2e-pg:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: roam
+          POSTGRES_PASSWORD: roam
+          POSTGRES_DB: roam
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U roam -d roam"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: 建表（迁移）
+        env:
+          DATABASE_URL: postgres://roam:roam@127.0.0.1:55432/roam
+        run: node db/migrate.mjs
+
+      - name: 真库端到端（两进程 + 并发审计 + 造洞自愈 + 归档校验）
+        env:
+          E2E_PG_URL: postgres://roam:roam@127.0.0.1:55432/roam
+        run: npm run e2e:pg

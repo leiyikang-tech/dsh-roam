@@ -344,3 +344,70 @@ test('归档后篡改保留下来的条目，校验依然报得出来', async ()
     else process.env.ROAM_AUDIT_ARCHIVE_DIR = previousDir;
   }
 });
+
+test('归档校验：正常文件 hashMatches 且链内自洽', async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'roam-audit-verify-'));
+  const before = { limit: process.env.ROAM_AUDIT_MAX_EVENTS, dir: process.env.ROAM_AUDIT_ARCHIVE_DIR };
+  process.env.ROAM_AUDIT_MAX_EVENTS = '20';
+  process.env.ROAM_AUDIT_ARCHIVE_DIR = dir;
+  try {
+    const server = app();
+    for (let i = 0; i < 30; i += 1) {
+      await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: `校验 ${i}` } });
+    }
+    const data = (await audit(server, '?limit=1000&verifyArchive=1')).json().data;
+    assert.ok(data.archiveIntegrity, '缺少 archiveIntegrity');
+    assert.equal(data.archiveIntegrity.exists, true);
+    assert.equal(data.archiveIntegrity.entries, data.archived.upToSeq);
+    assert.equal(data.archiveIntegrity.hashMatches, true, '刚归档的文件哈希应该一致');
+    assert.equal(data.archiveIntegrity.chainVerified, true, '归档段自身链应自洽');
+    assert.equal(data.archiveIntegrity.expectedSha256, data.archiveIntegrity.actualSha256);
+  } finally {
+    if (before.limit === undefined) delete process.env.ROAM_AUDIT_MAX_EVENTS;
+    else process.env.ROAM_AUDIT_MAX_EVENTS = before.limit;
+    if (before.dir === undefined) delete process.env.ROAM_AUDIT_ARCHIVE_DIR;
+    else process.env.ROAM_AUDIT_ARCHIVE_DIR = before.dir;
+  }
+});
+
+test('归档校验：文件被改一个字就报不一致，改内容也报链断', async () => {
+  const { mkdtempSync, readFileSync: readFs, writeFileSync: writeFs } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'roam-audit-verify2-'));
+  const before = { limit: process.env.ROAM_AUDIT_MAX_EVENTS, dir: process.env.ROAM_AUDIT_ARCHIVE_DIR };
+  process.env.ROAM_AUDIT_MAX_EVENTS = '20';
+  process.env.ROAM_AUDIT_ARCHIVE_DIR = dir;
+  try {
+    const server = app();
+    for (let i = 0; i < 30; i += 1) {
+      await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: `改档 ${i}` } });
+    }
+    const first = (await audit(server, '?limit=1000&verifyArchive=1')).json().data;
+    assert.equal(first.archiveIntegrity.hashMatches, true);
+
+    // 1) 只改空白：整文件哈希就不一致了
+    const file = first.archiveIntegrity.file;
+    writeFs(file, readFs(file, 'utf8') + '\n', 'utf8');
+    const afterWhitespace = (await audit(server, '?limit=1000&verifyArchive=1')).json().data;
+    assert.equal(afterWhitespace.archiveIntegrity.hashMatches, false, '文件被改动却报一致');
+
+    // 2) 改内容：hash 对不上，链内校验也要报出来
+    const lines = readFs(file, 'utf8').split('\n').filter((line: string) => line.trim().length > 0);
+    const target = JSON.parse(lines[0]);
+    target.action = 'tampered';
+    lines[0] = JSON.stringify(target);
+    writeFs(file, lines.join('\n') + '\n', 'utf8');
+    const afterTamper = (await audit(server, '?limit=1000&verifyArchive=1')).json().data;
+    assert.equal(afterTamper.archiveIntegrity.chainVerified, false, '内容被改却报链自洽');
+    assert.equal(afterTamper.archiveIntegrity.brokenAtSeq, Number(target.seq));
+  } finally {
+    if (before.limit === undefined) delete process.env.ROAM_AUDIT_MAX_EVENTS;
+    else process.env.ROAM_AUDIT_MAX_EVENTS = before.limit;
+    if (before.dir === undefined) delete process.env.ROAM_AUDIT_ARCHIVE_DIR;
+    else process.env.ROAM_AUDIT_ARCHIVE_DIR = before.dir;
+  }
+});
