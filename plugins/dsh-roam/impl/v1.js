@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.25';
+export const IMPL_VERSION = '0.1.27';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -28,6 +28,7 @@ const SCHEMA_VERSION = 1;
 const MAX_HISTORY = 50;
 // 认领租约：与服务端默认一致（5 分钟）。过期后服务端会把它退回待办，别人能接手。
 const CLAIM_LEASE_SECONDS = 300;
+const BOARD_COUNT_LIMIT = 200;
 const DEFAULT_LIST_LIMIT = 20;
 const MAX_LIST_LIMIT = 50;
 
@@ -207,7 +208,7 @@ const renderList = (value) => {
   if (board) {
     lines.push(
       board.mode === 'shared'
-        ? `任务板来源：共享（本机 ${board.localCount ?? 0} 个 + 对端 ${board.remoteCount ?? 0} 个，对端 ${board.peer ?? '未知'}，用时 ${board.elapsedMs ?? '?'} 毫秒）`
+        ? `任务板来源：共享（本机 ${board.localCount ?? 0} 个 + 对端 ${board.remoteCount ?? 0} 个，对端 ${board.peer ?? '未知'}，用时 ${board.elapsedMs ?? 0} 毫秒）`
         : `任务板来源：仅本机${board.degraded ? `（未连上控制面：${board.degraded}）` : '（未配置 ROAM_API_URL）'}`,
     );
   }
@@ -499,7 +500,8 @@ async function listTasks(args) {
   // 工具也要看共享板：否则"工具说只有 3 条、面板显示 12 条"，用户会以为是两个系统。
   // 对端不可达不影响本地结果，只把 board 标成 degraded。
   let board = {};
-  const remote = await fetchRemoteBoard({ limit });
+  const localOnlyCount = filtered.length;
+  const remote = await fetchRemoteBoard({ limit: BOARD_COUNT_LIMIT });
   if (remote.configured) {
     if (remote.ok) {
       const seen = new Set(filtered.map((task) => task.taskId));
@@ -509,7 +511,15 @@ async function listTasks(args) {
         .map((task) => task);
       filtered.push(...extra);
       filtered.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
-      board = { board: { mode: 'shared', peer: remote.baseUrl, remoteCount: remote.items.length } };
+      board = {
+        board: {
+          mode: 'shared',
+          peer: remote.baseUrl,
+          remoteCount: remote.items.length,
+          localCount: localOnlyCount,
+          elapsedMs: remote.elapsedMs,
+        },
+      };
     } else {
       board = { board: { mode: 'local', degraded: true, error: remote.error, peer: remote.baseUrl } };
     }
@@ -517,10 +527,13 @@ async function listTasks(args) {
     board = { board: { mode: 'local' } };
   }
 
+  const mergedCounts = {};
+  for (const task of filtered) mergedCounts[task.state] = (mergedCounts[task.state] ?? 0) + 1;
+
   return {
     items: filtered.slice(0, limit).map(modelTask),
     total: filtered.length,
-    counts,
+    counts: mergedCounts,
     ...(sync.pending > 0 ? { pendingSync: sync.pending } : {}),
     ...board,
   };
@@ -794,7 +807,7 @@ async function fetchRemoteBoard({ limit }) {
 /** 合并本地账本与对端任务（按 taskId 去重，远端优先展示来源标记） */
 async function listBoard(args) {
   const local = await listTasks(args);
-  const remote = await fetchRemoteBoard({ limit: args.limit ?? DEFAULT_LIST_LIMIT });
+  const remote = await fetchRemoteBoard({ limit: BOARD_COUNT_LIMIT });
   if (!remote.configured) return { ...local, board: { mode: 'local' } };
   if (!remote.ok) {
     return { ...local, board: { mode: 'local', degraded: true, error: remote.error, peer: remote.baseUrl } };
@@ -810,10 +823,13 @@ async function listBoard(args) {
   }
   merged.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
 
+  const mergedCounts = {};
+  for (const task of merged) mergedCounts[task.state] = (mergedCounts[task.state] ?? 0) + 1;
+
   return {
     items: merged.slice(0, args.limit ?? DEFAULT_LIST_LIMIT),
     total: merged.length,
-    counts: local.counts,
+    counts: mergedCounts,
     board: {
       mode: 'shared',
       peer: remote.baseUrl,
@@ -1690,7 +1706,7 @@ export function apply(ctx) {
         const tasks = Object.values(ledger.tasks);
         const states = {};
         for (const task of tasks) states[task.state] = (states[task.state] ?? 0) + 1;
-        const board = await fetchRemoteBoard({ limit: 1 });
+        const board = await fetchRemoteBoard({ limit: BOARD_COUNT_LIMIT });
         // 版本漂移检测：磁盘上装的是什么 vs 这个进程里跑的是什么。
         // 别人装完新版没重启时，这里必须自己说出来，而不是让人对着英文输出猜。
         const stub = globalThis.__dshRoamStub;

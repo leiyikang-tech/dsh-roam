@@ -131,6 +131,7 @@ const scripts = [
   { file: 'plugins/dsh-roam/test/desktop-generations.test.mjs', label: 'Desktop 生成目录布局（profile junction 重指）' },
   { file: 'plugins/dsh-roam/test/kernel-watch.test.mjs', label: '事件优先（软链切换/reload.request 触发重挂）' },
   { file: 'plugins/dsh-roam/test/kernel-upgrade.test.mjs', label: '内核识别包升级（软链切换 + 版本漂移）' },
+  { file: 'plugins/dsh-roam/test/board-count.test.mjs', label: '共享看板计数自洽（总数=分状态之和，远端计数不受 limit 影响）' },
   { file: 'plugins/dsh-roam/test/boot-self-dir.test.mjs', label: '引导层按自己所在包找实现（不是 stub 的旧包）' },
   { file: 'plugins/dsh-roam/test/output-json.test.mjs', label: '工具输出必须是 lossless JSON（无 undefined）' },
   { file: 'plugins/dsh-roam/test/chinese-output.test.mjs', label: '输出必须中文（9 工具成功/失败分支）' },

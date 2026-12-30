@@ -50,7 +50,7 @@ function Get-ListenAddresses {
 function Invoke-Json($uri, $headers, $method = 'GET', $body = $null) {
   $args = @{ Uri = $uri; Method = $method; UseBasicParsing = $true; TimeoutSec = 8 }
   if ($headers) { $args['Headers'] = $headers }
-  if ($body) { $args['Body'] = $body; $args['ContentType'] = 'application/json' }
+  if ($body) { $args['Body'] = [System.Text.Encoding]::UTF8.GetBytes($body); $args['ContentType'] = 'application/json; charset=utf-8' }
   return Invoke-WebRequest @args
 }
 
@@ -136,7 +136,7 @@ function Invoke-SelfTest {
       'idempotency-key' = "selftest-$([guid]::NewGuid().ToString('N').Substring(0,8))"
     }
     try {
-      $created = Invoke-Json "http://$LanIp`:7788/api/roam/v1/tasks" $headers 'POST' ('{"title":"控制面自检 ' + (Get-Date -Format 'HH:mm:ss') + '"}')
+      $created = Invoke-Json "http://$LanIp`:7788/api/roam/v1/tasks" $headers 'POST' ('{"title":"控制面自检 ' + (Get-Date -Format 'HH:mm:ss') + '","goal":"验证中文标题写入后能原样读回"}')
       $taskId = ($created.Content | ConvertFrom-Json).data.taskId
       $claimed = Invoke-Json "http://$LanIp`:7788/api/roam/v1/tasks/$taskId/claim" $headers 'POST' '{"leaseSeconds":60}'
       $claimBody = $claimed.Content | ConvertFrom-Json
