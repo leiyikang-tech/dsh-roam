@@ -33,6 +33,8 @@ npm test              # 全量单测（含 DDL 与状态机一致性，内存库
 npm run test:pg       # 真库单测（要 ROAM_PG_TEST_URL；不设就跳过）
 npm run e2e:pg        # 真库端到端（两进程 + 并发审计 + 造洞自愈 + 归档校验）
 npm run audit:verify  # 离线校验审计归档文件
+npm run purge:test-data -- --tenant tenant-default            # 演练：只打印要删哪些
+npm run purge:test-data -- --tenant tenant-default --apply    # 真删（建议带 --receipt）
 npm run typecheck     # tsc --noEmit，strict
 npm run dev           # 起本地 API：http://127.0.0.1:7788
 npm run verify:dsh    # G2 门禁：未核验时退出码 1（--allow-pending 可放行）

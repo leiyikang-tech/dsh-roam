@@ -86,3 +86,28 @@ CHROMIUM_PATH=<chrome.exe> node tools/board-ui-check.mjs [baseUrl]
 4. ~~讨论抽屉不支持回复/更正~~ → 0.1.33 已补（回复条、自动切 retract、原条目标记）
 5. 浏览器层不进 `npm test`（要装 Chromium，跑一次十几秒），需要手动或单独 CI job。
 6. 并发只测了"同一页面连点两下更正"，没测"两个浏览器同时操作同一条"。
+
+## 五、清理测试痕迹（0.1.42）
+
+反复跑验收会在共享板上攒任务。删数据不能靠"当场敲一段 SQL"，所以做成带规则的工具：
+
+```powershell
+# 1) 演练：只打印计划，不动数据
+npm run purge:test-data -- --tenant tenant-default
+
+# 2) 真删，写回执
+npm run purge:test-data -- --tenant tenant-default --apply --receipt dist/purge-receipt.json
+```
+
+四条硬规则（规则在 `apps/roam-api/src/purge-plan.ts`，9 条用例钉着）：
+
+1. 只删终态（COMPLETED / CANCELLED / FAILED）；要连"待办"一起清，必须显式 `--state QUEUED`
+2. 标题必须命中"测试痕迹"特征（UI 验收 / 控制面自检 / 探针 / 真库…，可 `--pattern` 追加）
+3. 有子任务要保留时，父任务不删（不留孤儿）
+4. `--protect <taskId>` 点名保护优先级最高；`--max` 默认 200 防手抖
+
+删任务不删审计：审计事件全部保留，谁什么时候建过、推进过仍可查；回执里记了删了哪些、为什么删、留了哪些、为什么留。
+真库端到端（`npm run e2e:pg`）会现场造一条测试任务 + 一条真实任务，验证"只删前者、审计链仍 `verified=true`"。
+
+首轮实跑（2026-12-30）：`136 → 48` 条，删 88 条测试任务 + 226 条讨论，审计 168 条仍可校验。
+

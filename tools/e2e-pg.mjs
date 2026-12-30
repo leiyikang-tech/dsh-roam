@@ -189,6 +189,40 @@ const main = async () => {
       return `库内 ${audit.total} 条 ｜ 归档 ${integrity.entries} 条 ｜ verifiedFrom=${audit.verifiedFrom}`;
     });
 
+    await check('清理测试痕迹：只删测试任务，真实任务与审计都不受影响', async () => {
+      const stamp = Date.now();
+      const testTask = await call(PORT_A, 'POST', '/tasks', { title: `UI 验收 ${stamp}：清理用例` });
+      const testTaskId = testTask.body.data.taskId;
+      await call(PORT_A, 'POST', `/tasks/${testTaskId}/transition`, { to: 'CANCELLED' });
+      const realTask = await call(PORT_A, 'POST', '/tasks', { title: `真实任务 ${stamp}` });
+      const realTaskId = realTask.body.data.taskId;
+
+      const { execFileSync } = await import('node:child_process');
+      const run = (extra) =>
+        execFileSync(
+          'node',
+          ['--experimental-strip-types', 'tools/purge-test-data.mjs', '--tenant', TENANT, '--json', ...extra],
+          { cwd: repo, encoding: 'utf8', env: { ...env, DATABASE_URL: PG_URL } },
+        );
+      const dry = JSON.parse(run([]));
+      assert(dry.mode === 'dry-run', `演练模式不对：${dry.mode}`);
+      assert(dry.plan.remove.some((item) => item.taskId === testTaskId), '演练应包含测试任务');
+      assert(!dry.plan.remove.some((item) => item.taskId === realTaskId), '演练不应包含真实任务');
+      const before = dry.total;
+
+      run(['--apply']);
+      const gone = await call(PORT_A, 'GET', `/tasks/${testTaskId}`);
+      assert(gone.status === 404, `测试任务应被删掉，实际 ${gone.status}`);
+      const alive = await call(PORT_A, 'GET', `/tasks/${realTaskId}`);
+      assert(alive.status === 200, `真实任务不该被动，实际 ${alive.status}`);
+
+      const audit = (await call(PORT_A, 'GET', '/audit?limit=500')).body.data;
+      assert(audit.verified === true, `清理后审计链应仍可校验，断点 ${audit.brokenAt}`);
+      const listed = (await call(PORT_A, 'GET', '/tasks?limit=500')).body.data.items.length;
+      assert(listed < before, `任务数应该变少：${before} → ${listed}`);
+      return `${before} → ${listed} 条 ｜ 审计 ${audit.total} 条 verified=true`;
+    });
+
     await check('改动归档文件会被发现', async () => {
       const audit = (await call(PORT_A, 'GET', '/audit?limit=500&verifyArchive=1')).body.data;
       const file = audit.archiveIntegrity.file;
