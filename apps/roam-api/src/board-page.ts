@@ -67,6 +67,16 @@ export const BOARD_HTML = String.raw`<!doctype html>
   .entry { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #1a1f29; }
   .entry .meta { font-size: 11px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
   .entry .body { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+  .entry .acts { display: flex; gap: 6px; margin-top: 6px; }
+  .entry .acts button { padding: 2px 8px; font-size: 11px; border-radius: 6px; opacity: .75; }
+  .entry .acts button:hover { opacity: 1; }
+  .entry.corrected { opacity: .75; }
+  .entry .fixed { color: #f59e0b; font-size: 11px; }
+  #reply-chip { display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--muted);
+    border: 1px dashed var(--line); border-radius: 8px; padding: 6px 8px; }
+  #reply-chip.show { display: flex; }
+  #reply-chip b { color: var(--text); font-weight: 600; }
+  #reply-chip button { margin-left: auto; padding: 2px 8px; font-size: 11px; }
   .entry.retract { border-color: #7f2b2b; }
   .entry.decision { border-color: #2b5cff; }
   #composer { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -114,6 +124,7 @@ export const BOARD_HTML = String.raw`<!doctype html>
   </header>
   <div id="thread"></div>
   <div id="composer">
+    <div id="reply-chip"><span id="reply-text"></span><button id="reply-cancel" class="ghost">取消</button></div>
     <textarea id="entry-body" maxlength="4000" placeholder="写点什么（Ctrl+Enter 提交）"></textarea>
     <div class="row">
       <select id="entry-kind">
@@ -304,11 +315,43 @@ function render() {
 }
 
 let currentTaskId = null;
+/** 正在回复/更正哪一条；null 表示发新条目 */
+let replyTarget = null;
+
+function setReplyTarget(target) {
+  replyTarget = target;
+  const chip = document.getElementById('reply-chip');
+  const text = document.getElementById('reply-text');
+  const kindSelect = document.getElementById('entry-kind');
+  if (!target) {
+    chip.classList.remove('show');
+    text.textContent = '';
+    document.getElementById('entry-body').placeholder = '写点什么（Ctrl+Enter 提交）';
+    return;
+  }
+  const verb = target.mode === 'correct' ? '更正' : '回复';
+  text.innerHTML = '';
+  const strong = document.createElement('b');
+  strong.textContent = '#' + target.seq;
+  text.appendChild(document.createTextNode(verb + ' '));
+  text.appendChild(strong);
+  if (target.mode === 'correct') text.appendChild(document.createTextNode('（会标记为"更正"，原条目保留）'));
+  chip.classList.add('show');
+  if (target.mode === 'correct') {
+    kindSelect.value = 'retract';
+  } else if (kindSelect.value === 'retract') {
+    kindSelect.value = 'comment';
+  }
+  document.getElementById('entry-body').placeholder =
+    verb + ' #' + target.seq + '：' + (target.preview || '').slice(0, 40);
+  document.getElementById('entry-body').focus();
+}
 
 const KIND_LABEL = { comment: '评论', update: '进展', feedback: '反馈', decision: '结论', retract: '更正' };
 
 async function openThread(task) {
   currentTaskId = task.taskId || task.id;
+  setReplyTarget(null);
   document.getElementById('thread-title').textContent = '讨论 · ' + (task.title || currentTaskId);
   document.getElementById('thread-sub').textContent = '任务 ' + currentTaskId;
   document.getElementById('drawer').classList.add('open');
@@ -331,6 +374,7 @@ async function loadThread() {
   try {
     const body = await api('/tasks/' + encodeURIComponent(currentTaskId) + '/discussion?limit=200');
     const items = body?.data?.items ?? [];
+    const seqById = new Map(items.map((item) => [item.entryId, item.seq]));
     box.textContent = '';
     if (items.length === 0) {
       const empty = document.createElement('div');
@@ -348,13 +392,53 @@ async function loadThread() {
       const who = item.deviceId ? item.author + '@' + item.deviceId : item.author;
       meta.textContent = '#' + item.seq + ' · ' + (KIND_LABEL[item.kind] || item.kind) + ' · ' + who +
         ' · ' + (item.source || 'api') + ' · ' + (item.createdAt || '') +
-        (item.replyTo ? ' · 回应 ' + item.replyTo : '');
+        (item.replyTo ? ' · 回应 #' + (seqById.get(item.replyTo) ?? item.replyTo) : '');
       const body2 = document.createElement('div');
       body2.className = 'body';
       body2.textContent = item.body || '';
       el.appendChild(meta);
       el.appendChild(body2);
+
+      const acts = document.createElement('div');
+      acts.className = 'acts';
+      for (const [mode, label] of [['reply', '回复'], ['correct', '更正']]) {
+        const button = document.createElement('button');
+        button.className = 'ghost';
+        button.dataset.act = mode;
+        button.dataset.seq = String(item.seq);
+        button.textContent = label;
+        button.onclick = () => setReplyTarget({ entryId: item.entryId, seq: item.seq, mode, preview: item.body || '' });
+        acts.appendChild(button);
+      }
+      el.appendChild(acts);
       box.appendChild(el);
+    }
+    // 被更正过的条目：标一下，别让人以为它还是最新结论
+    const corrected = new Map();
+    for (const item of items) {
+      if (item.replyTo && item.kind === 'retract') corrected.set(item.replyTo, item.seq);
+    }
+    for (const el of box.querySelectorAll('.entry')) {
+      const seq = Number(el.dataset.seq);
+      const by = [...corrected.entries()].find(([, fixerSeq]) => fixerSeq === seq);
+      if (by) {
+        const note = document.createElement('div');
+        note.className = 'fixed';
+        note.textContent = '这条是对 #' + (seqById.get(by[0]) ?? by[0]) + ' 的更正';
+        el.appendChild(note);
+      }
+    }
+    for (const item of items) {
+      const fixerSeq = corrected.get(item.entryId);
+      if (fixerSeq === undefined) continue;
+      const el = box.querySelector('.entry[data-seq="' + item.seq + '"]');
+      if (el) {
+        el.classList.add('corrected');
+        const note = document.createElement('div');
+        note.className = 'fixed';
+        note.textContent = '已被 #' + fixerSeq + ' 更正';
+        el.appendChild(note);
+      }
     }
     box.scrollTop = box.scrollHeight;
   } catch (error) {
@@ -370,12 +454,16 @@ async function sendEntry() {
   const button = document.getElementById('entry-send');
   button.disabled = true;
   try {
+    const kind = document.getElementById('entry-kind').value;
+    const payload = { body, kind, source: 'web' };
+    if (replyTarget) payload.replyTo = replyTarget.entryId;
     await api('/tasks/' + encodeURIComponent(currentTaskId) + '/discussion', {
       method: 'POST',
-      body: JSON.stringify({ body, kind: document.getElementById('entry-kind').value, source: 'web' }),
+      body: JSON.stringify(payload),
     });
     textarea.value = '';
-    toast('已追加');
+    toast(replyTarget ? (kind === 'retract' ? '已更正' : '已回复') : '已追加');
+    setReplyTarget(null);
     await loadThread();
   } catch (error) {
     toast(error.message, true);
@@ -385,6 +473,7 @@ async function sendEntry() {
 }
 
 document.getElementById('drawer-close').onclick = closeThread;
+document.getElementById('reply-cancel').onclick = () => setReplyTarget(null);
 document.getElementById('entry-send').onclick = sendEntry;
 document.getElementById('entry-body').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); sendEntry(); }

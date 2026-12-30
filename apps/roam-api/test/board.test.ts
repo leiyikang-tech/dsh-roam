@@ -114,6 +114,9 @@ test('看板页面自带讨论抽屉与写操作的幂等键（回归：曾经�
   assert.ok(html.includes("idempotency-key"), '写请求没带幂等键');
   assert.ok(html.includes("x-channel': 'web'"), '没标出 web 渠道');
   assert.ok(html.includes('roam-device'), '没生成网页设备标识');
+  assert.ok(html.includes('reply-chip'), '缺少回复条');
+  assert.ok(html.includes("'reply'") && html.includes("'correct'"), '缺少回复/更正入口');
+  assert.ok(html.includes('replyTo'), '发送时没带 replyTo');
 });
 
 test('没有幂等键的写请求被拒绝，说明这不是可选项', async () => {

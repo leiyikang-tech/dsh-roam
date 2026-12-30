@@ -117,25 +117,32 @@ const main = async () => {
 
   await step('界面新建任务：对话框提交后出现在"待办"列', async () => {
     const before = await page.locator('#board .card').count();
+    await page.evaluate(() => localStorage.setItem('roam-ui-run', String(Date.now())));
     await page.click('#new');
-    await page.fill('input[name="title"]', 'UI 新建：点出来的一条');
+    await page.fill('input[name="title"]', runTag + '：对话框中新建');
     await page.fill('textarea[name="goal"]', '从看板对话框创建');
     await page.click('#form button[value="ok"]');
     await page.waitForFunction((n) => document.querySelectorAll('#board .card').length > n, before, { timeout: 8000 });
     const titles = await page.locator('#board .card h3').allInnerTexts();
-    assert.ok(titles.includes('UI 新建：点出来的一条'), '新任务没出现在看板');
-    return `卡片 ${before} → ${await page.locator('#board .card').count()}`;
+    assert.ok(titles.some((text) => text.startsWith(runTag + '：对话框中新建')), '新任务没出现在看板');
+    const all = await api('/tasks?limit=200');
+    const created = all.items.find((item) => item.title === runTag + '：对话框中新建');
+    assert.ok(created, '接口里找不到刚建的任务');
+    return `卡片 ${before} → ${await page.locator('#board .card').count()}（${created.taskId}）`;``.length ? `卡片 ${before} → ${await page.locator('#board .card').count()}（${created.taskId}）` : '';
   });
 
   await step('点卡片按钮推进状态：待办 → 进行中，列随之变化', async () => {
-    const card = page.locator('#board .card', { hasText: 'UI 新建：点出来的一条' });
-    await card.getByRole('button', { name: '开始' }).click();
-    await page.waitForFunction(() => {
-      const cols = [...document.querySelectorAll('#board .col')];
-      const running = cols[1];
-      return running && running.innerText.includes('UI 新建：点出来的一条');
-    }, { timeout: 8000 });
-    return '已从待办移到进行中';
+    const all = await api('/tasks?limit=200');
+    const created = all.items.find((item) => item.title === runTag + '：对话框中新建');
+    assert.ok(created, '找不到刚建的任务');
+    await page.click(`#board .card[data-task-id="${created.taskId}"] button:has-text("开始")`);
+    await page.waitForFunction((taskId) => {
+      const card = document.querySelector(`#board .card[data-task-id="${taskId}"]`);
+      if (!card) return false;
+      const col = card.closest('.col');
+      return col && col.innerText.includes('进行中');
+    }, created.taskId, { timeout: 8000 });
+    return '已从待办移到进行中（' + created.taskId + '）';
   });
 
   await step('打开讨论抽屉：读到已有那条讨论（含作者/设备/渠道）', async () => {
@@ -168,13 +175,64 @@ const main = async () => {
     return `#${before + 1} · ${meta.replace(/\s+/g, ' ')}`;
   });
 
-  await step('服务端也看得到这条（不是只在页面上画了画）', async () => {
+  await step('回复上一条：带上 replyTo，时间线里显示"回应"', async () => {
+    const first = page.locator('#thread .entry').first();
+    const firstSeq = await first.getAttribute('data-seq');
+    await first.locator('button[data-act="reply"]').click();
+    await page.waitForSelector('#reply-chip.show', { timeout: 3000 });
+    const chip = await page.locator('#reply-text').innerText();
+    assert.ok(chip.includes('#' + firstSeq), `回复条没标出目标：#${firstSeq} → ${chip}`);
+    await page.fill('#entry-body', '回复：这条我有补充');
+    await page.click('#entry-send');
+    await page.waitForFunction((n) => document.querySelectorAll('#thread .entry').length > n,
+      Number(await page.locator('#thread .entry').count()), { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const last = page.locator('#thread .entry').last();
+    const meta = await last.locator('.meta').innerText();
+    const body = await last.locator('.body').innerText();
+    assert.equal(body, '回复：这条我有补充');
+    assert.ok(meta.includes('回应'), `没显示回应关系：${meta}`);
+    const chipGone = await page.locator('#reply-chip.show').count();
+    assert.equal(chipGone, 0, '发送后回复条没有清掉');
+    return `回应 #${firstSeq} ｜ ${meta.replace(/\s+/g, ' ').trim()}`;
+  });
+
+  await step('更正：自动切成"更正"类型，原条目被标为"已被 #N 更正"', async () => {
+    const target = page.locator('#thread .entry').first();
+    const targetSeq = await target.getAttribute('data-seq');
+    await target.locator('button[data-act="correct"]').click();
+    await page.waitForSelector('#reply-chip.show', { timeout: 3000 });
+    assert.equal(await page.locator('#entry-kind').inputValue(), 'retract', '更正应自动选中"更正"类型');
+    await page.fill('#entry-body', '更正：上面那条结论作废，以这条为准');
+    await page.click('#entry-send');
+    await page.waitForTimeout(900);
+    const last = page.locator('#thread .entry').last();
+    const lastMeta = await last.locator('.meta').innerText();
+    assert.ok(lastMeta.includes('更正'), `类型应为更正：${lastMeta}`);
+    assert.ok(lastMeta.includes('回应'), `没记下回应关系：${lastMeta}`);
+    const corrected = page.locator(`#thread .entry[data-seq="${targetSeq}"]`);
+    const note = await corrected.locator('.fixed').innerText();
+    assert.match(note, new RegExp('已被 #\\d+ 更正'), `原条目没被标记：${note}`);
+    return `#${targetSeq} → ${note}`;
+  });
+
+  await step('服务端也看得到这三条，且更正指回了被更正的那条', async () => {
     const thread = await api(`/tasks/${task.taskId}/discussion?limit=50`);
-    const last = thread.items[thread.items.length - 1];
-    assert.equal(last.body, '看板里补一句：这条是从网页写的');
-    assert.equal(last.source, 'web');
-    assert.equal(last.kind, 'decision');
-    return `服务端 ${thread.items.length} 条，末条 source=${last.source}`;
+    const written = thread.items.find((item) => item.body === '看板里补一句：这条是从网页写的');
+    assert.ok(written, '网页写的那条没落库');
+    assert.equal(written.source, 'web');
+    assert.equal(written.kind, 'decision');
+
+    const reply = thread.items.find((item) => item.body === '回复：这条我有补充');
+    assert.ok(reply, '回复没落库');
+    assert.ok(reply.replyTo, '回复没带 replyTo');
+
+    const fix = thread.items.find((item) => item.body === '更正：上面那条结论作废，以这条为准');
+    assert.ok(fix, '更正没落库');
+    assert.equal(fix.kind, 'retract');
+    const fixTarget = thread.items.find((item) => item.entryId === fix.replyTo);
+    assert.equal(fixTarget?.seq, 1, `更正应指向 #1，实际指向 #${fixTarget?.seq}`);
+    return `${thread.items.length} 条；回复→#${thread.items.find((i) => i.entryId === reply.replyTo)?.seq}，更正→#${fixTarget?.seq}`;
   });
 
   await step('审计链记录到网页渠道的写入', async () => {
@@ -195,6 +253,14 @@ const main = async () => {
   await page.evaluate(() => document.getElementById('drawer')?.classList.remove('open'));
   await page.click('#talk-' + task.taskId);
   await page.waitForSelector('#drawer.open');
+  await page.waitForTimeout(300);
+  // 再截一张"回复态"：点某条的回复，让回复条和原条目标记同时可见
+  await page.locator('#thread .entry').first().locator('button[data-act="reply"]').click();
+  await page.waitForSelector('#reply-chip.show');
+  await page.fill('#entry-body', '回复 #1：补充一条，这条还没提交');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: outDir + '/board-reply.png' });
+  await page.click('#reply-cancel');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${outDir}/board-discussion.png` });
 
