@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.40';
+export const IMPL_VERSION = '0.1.41';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -81,6 +81,11 @@ const ERROR_CODES = [
   'guard_rejected',
   'version_conflict',
   'internal_error',
+  // 下面三个以前只出现在代码里、不在枚举里：一旦走进这些分支，
+  // 输出校验会因为"码不在枚举内"整条失败，报成看不懂的 oneOf 错误（对方实测就是这么撞上的）。
+  'peer_error',
+  'remote_error',
+  'not_configured',
 ];
 
 const TASK_SCHEMA = {
@@ -640,6 +645,13 @@ function taskFromRemote(remote, fallback = {}) {
     updatedAt: remote.updatedAt ?? now,
     ...(remote.assignee === undefined ? {} : { assignee: remote.assignee }),
     ...(remote.lastNote === undefined ? {} : { lastNote: remote.lastNote }),
+    // 0.1.18 只补了本地认领的时间字段，远程→镜像这条路一直漏着：
+    // 控制面上有 claimedAt / leaseExpiresAt / claimedDeviceId，镜像里却是空的。
+    ...(remote.claimedAt === undefined ? {} : { claimedAt: remote.claimedAt }),
+    ...(remote.leaseExpiresAt === undefined ? {} : { leaseExpiresAt: remote.leaseExpiresAt }),
+    ...(remote.claimedDeviceId === undefined ? {} : { claimedDeviceId: remote.claimedDeviceId }),
+    ...(remote.waitingOn === undefined ? {} : { waitingOn: remote.waitingOn }),
+    ...(remote.dueAt === undefined ? {} : { dueAt: remote.dueAt }),
     remote: true,
   };
 }
@@ -1036,7 +1048,16 @@ async function updateTask(args) {
         config,
         'POST',
         `/tasks/${encodeURIComponent(taskId)}/transition`,
-        { to: transition.to, expectedVersion: task.version },
+        {
+          to: transition.to,
+          expectedVersion: task.version,
+          // 控制面的状态机认 satisfiedGuards（守卫名数组），插件此前只发 to/expectedVersion，
+          // 于是共享模式下所有带守卫的转换（wait/pause/fail/retry/resume）一律 422。
+          // 本地已经用真实证据过了同一个守卫，这里如实声明"这个守卫由本次调用满足"。
+          ...(transition.guard === undefined ? {} : { satisfiedGuards: [transition.guard] }),
+          ...(nonEmpty(args.waitingOn) ? { waitingOn: args.waitingOn.trim() } : {}),
+          ...(nonEmpty(args.note) ? { note: args.note.trim() } : {}),
+        },
         `plugin-move:${taskId}:${task.version}:${transition.to}`,
       );
       if (remote.ok && remote.payload?.data) {
@@ -1063,6 +1084,18 @@ async function updateTask(args) {
           message: `控制面拒绝该转换：${serverMessage}`,
           from: task.state,
           to: transition.to,
+        };
+      }
+      // 422 = 控制面守卫不满足（POLICY_DENIED）。这不是"对端坏了"，是"证据不够"，要单独说清楚。
+      if (remote.status === 422) {
+        const error = remote.payload?.error ?? {};
+        return {
+          code: 'guard_rejected',
+          message: `控制面守卫未满足：${error.message ?? '未提供原因'}`,
+          from: task.state,
+          to: transition.to,
+          ...(transition.guard === undefined ? {} : { guard: transition.guard }),
+          ...(error.details === undefined ? {} : { controlPlaneFailure: error.details }),
         };
       }
       if (remote.status >= 400) {
@@ -1453,11 +1486,25 @@ async function discussTask(args) {
     ...(typeof args.replyTo === 'string' && args.replyTo.length > 0 ? { replyTo: args.replyTo } : {}),
     source: 'dsh',
   };
-  const result = await remoteRequest(config, 'POST', `/tasks/${taskId}/discussion`, payload);
+  // 写接口要 Idempotency-Key（不带就 400）；以前没带，失败又被当成成功，
+  // 于是渲染出一行 "#undefined ｜ comment ｜ undefined"，实际一个字都没写进去。
+  const result = await remoteRequest(
+    config,
+    'POST',
+    `/tasks/${taskId}/discussion`,
+    payload,
+    `plugin-discuss:${taskId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+  );
   if (!result.ok) {
-    return { code: result.code ?? 'remote_error', message: result.message ?? `写入讨论失败（HTTP ${result.status}）` };
+    const error = result.payload?.error ?? {};
+    const code =
+      result.status === 404 ? 'not_found' : result.status === 400 || result.status === 422 ? 'invalid_input' : 'peer_error';
+    return { code, message: `写入讨论失败：${error.message ?? `HTTP ${result.status}`}` };
   }
-  const entry = result.data ?? {};
+  const entry = result.payload?.data ?? {};
+  if (typeof entry.entryId !== 'string' || entry.entryId.length === 0) {
+    return { code: 'peer_error', message: '控制面返回里没有 entryId，不能当成写成功。' };
+  }
   return {
     entryId: String(entry.entryId ?? ''),
     taskId,
@@ -1480,7 +1527,7 @@ async function readThread(args) {
   if (!result.ok) {
     return { code: result.code ?? 'remote_error', message: result.message ?? `读取讨论失败（HTTP ${result.status}）` };
   }
-  const items = Array.isArray(result.data?.items) ? result.data.items : [];
+  const items = Array.isArray(result.payload?.data?.items) ? result.payload.data.items : [];
   return {
     taskId,
     count: items.length,
@@ -1500,9 +1547,12 @@ async function readThread(args) {
 
 function renderThread(value) {
   if (value?.code) return [{ type: 'text', text: `没法读取讨论：${value.message}` }];
-  const lines = [`任务 ${value.taskId} 的讨论（${value.count} 条）`];
-  if (value.count === 0) lines.push('还没有人说过话。');
-  for (const item of value.items) {
+  // 渲染器拿到的值可能被裁剪过（schema 之外的东西会被丢掉），不能假定 items 一定是数组，
+  // 否则输出阶段直接崩成 "value.items is not iterable"。
+  const items = Array.isArray(value?.items) ? value.items : [];
+  const lines = [`任务 ${value?.taskId ?? '?'} 的讨论（${items.length} 条）`];
+  if (items.length === 0) lines.push('还没有人说过话。');
+  for (const item of items) {
     const who = item.deviceId ? `${item.author}@${item.deviceId}` : item.author;
     const reply = item.replyTo ? `（回应 ${item.replyTo}）` : '';
     lines.push(`#${item.seq} ｜ ${item.kind} ｜ ${who} ｜ ${item.source} ｜ ${item.createdAt}${reply}`);
@@ -1516,7 +1566,7 @@ function renderDiscussion(value) {
   return [
     {
       type: 'text',
-      text: `已追加到 ${value.taskId} 的讨论 ｜ #${value.seq} ｜ ${value.kind} ｜ ${value.author} ｜ ${value.createdAt}`,
+      text: `已追加到 ${value?.taskId ?? '?'} 的讨论 ｜ #${value?.seq ?? '?'} ｜ ${value?.kind ?? 'comment'} ｜ ${value?.author ?? '?'} ｜ ${value?.createdAt ?? '?'}`,
     },
   ];
 }

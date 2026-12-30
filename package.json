@@ -1,6 +1,6 @@
 {
   "name": "dsh-roam",
-  "version": "0.1.40",
+  "version": "0.1.41",
   "private": true,
   "type": "module",
   "description": "DSH Roam control plane - Sprint 0 skeleton (contract gate, kernel, state machines, DDL, DSH verification)",
@@ -37,7 +37,8 @@
     "plugin:prod": "node tools/plugin-dev.mjs --off",
     "e2e:pg": "node tools/e2e-pg.mjs",
     "audit:verify": "node tools/audit-archive-verify.mjs",
-    "test:pg": "node --experimental-strip-types --test apps/roam-api/test/pg-store.test.ts"
+    "test:pg": "node --experimental-strip-types --test apps/roam-api/test/pg-store.test.ts",
+    "check:shared": "node tools/plugin-shared-check.mjs"
   },
   "dependencies": {
     "fastify": "^5.2.1",
