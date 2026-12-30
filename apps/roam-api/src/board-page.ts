@@ -166,6 +166,7 @@ export const BOARD_HTML = String.raw`<!doctype html>
   <div id="thread"></div>
   <div id="composer">
     <div id="reply-chip"><span id="reply-text"></span><button id="reply-cancel" class="ghost">取消</button></div>
+    <p id="readonly-hint" class="muted" hidden>只读身份：追加讨论需要在地址栏加 #token=&lt;有写权限的令牌&gt;（本机可用 roam-local）</p>
     <textarea id="entry-body" maxlength="4000" placeholder="写点什么（Ctrl+Enter 提交）"></textarea>
     <div class="row">
       <select id="entry-kind">
@@ -209,6 +210,8 @@ const BASE = location.origin + '/api/roam/v1';
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 // 服务端渲染页面时会把这个占位符换成只读令牌：没带 #token 时也能看到清单
 const BOARD_TOKEN = '__ROAM_BOARD_TOKEN__';
+// 服务端告诉我们这个令牌能不能写：readonly / write
+const BOARD_MODE = '__ROAM_BOARD_MODE__';
 const tokenOf = () => {
   const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
   return hash.get('token') || localStorage.getItem('roam-token') || BOARD_TOKEN;
@@ -549,7 +552,12 @@ async function sendEntry() {
     setReplyTarget(null);
     await loadThread();
   } catch (error) {
-    toast(error.message, true);
+    // 只读身份最容易踩：内容还留在框里，但要说清怎么才能发出去
+    if (/403|PERMISSION_DENIED|task\.write/i.test(String(error.message))) {
+      toast('当前身份只能读：在地址栏加 #token=<有写权限的令牌> 再发', true);
+    } else {
+      toast(error.message, true);
+    }
   } finally {
     button.disabled = false;
   }
@@ -788,7 +796,14 @@ document.getElementById('seed').onclick = async () => {
 };
 
 // 身份：从算子板里的 token 反推不出来，所以只显示"有/无令牌"
-document.getElementById('identity').textContent = tokenOf() ? '身份：凭令牌（见服务端台账）' : '身份：未带令牌';
+const usingBoardToken = !new URLSearchParams(location.hash.replace(/^#/, '')).get('token') && !localStorage.getItem('roam-token');
+if (BOARD_MODE === 'readonly') {
+  document.getElementById('identity').textContent = '身份：只读（要写就加 #token=…）';
+  document.getElementById('readonly-hint').hidden = false;
+  document.getElementById('entry-send').title = '当前只读，需要写令牌';
+} else {
+  document.getElementById('identity').textContent = usingBoardToken ? '身份：看板共享身份（可读可写）' : '身份：凭令牌（见服务端台账）';
+}
 
 load();
 switchView(viewOf());

@@ -212,7 +212,9 @@ if ($api) {
   $env:PORT = '7788'
   $env:DATABASE_URL = 'postgres://roam:roam@127.0.0.1:55432/roam'
   $env:ROAM_PUBLIC_BASE_URL = "http://$LanIp`:7788"
-  $env:ROAM_TOKENS = 'roam-local=dsh:desktop:JA093188|tenant-default|task.read,task.write;roam-peer=peer:agent:B|tenant-default|task.read,task.write;roam-board=board:viewer|tenant-default|task.read'
+  # 看板令牌：默认可写（共享板上要能追加讨论、能推进）；ROAM_BOARD_READONLY=1 时只读
+$boardScopes = if ($env:ROAM_BOARD_READONLY -eq '1') { 'task.read' } else { 'task.read,task.write' }
+$env:ROAM_TOKENS = "roam-local=dsh:desktop:JA093188|tenant-default|task.read,task.write;roam-peer=peer:agent:B|tenant-default|task.read,task.write;roam-board=board:guest|tenant-default|$boardScopes;roam-board-ro=board:viewer|tenant-default|task.read"
   Start-Process -FilePath 'node' -ArgumentList '--experimental-strip-types', 'apps/roam-api/src/index.ts' `
     -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $apiLog -RedirectStandardError $apiErr | Out-Null
   foreach ($i in 1..20) { Start-Sleep -Seconds 1; if (Get-ApiPid) { break } }

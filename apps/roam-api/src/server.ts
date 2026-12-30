@@ -22,7 +22,7 @@ const PREFIX = '/api/roam/v1';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.48';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.49';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -376,10 +376,14 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   );
 
   app.get('/board', async (_req, reply) => {
-    // 发给别人看的页面必须先能看到东西：注入一个**只读**令牌，
-    // 打开 URL 就有任务清单；要改状态再在地址栏加 #token=<有写权限的令牌>。
-    const boardToken = (process.env.ROAM_BOARD_TOKEN ?? 'roam-board').trim();
-    const html = BOARD_HTML.replace('__ROAM_BOARD_TOKEN__', boardToken);
+    // 看板是共享的：打开 URL 就要能看、能讨论、能推进，否则"共享板"名不副实。
+    // 默认注入的是**可写**的看板令牌（board:guest）；网络不可信时设
+    // ROAM_BOARD_READONLY=1，页面就只带 task.read，写操作会明确提示去加令牌。
+    const readOnly = process.env.ROAM_BOARD_READONLY === '1';
+    const boardToken = (process.env.ROAM_BOARD_TOKEN ?? (readOnly ? 'roam-board-ro' : 'roam-board')).trim();
+    const html = BOARD_HTML
+      .replace('__ROAM_BOARD_TOKEN__', boardToken)
+      .replace('__ROAM_BOARD_MODE__', readOnly ? 'readonly' : 'write');
     return reply.code(200).type('text/html; charset=utf-8').send(html);
   });
 
