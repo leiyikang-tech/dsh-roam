@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.35';
+export const IMPL_VERSION = '0.1.36';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 

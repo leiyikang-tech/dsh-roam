@@ -179,3 +179,87 @@ test('链头 CAS：两个写入者抢同一个 seq 时只有一个成功', async
   });
   assert.equal(Number(next.data.seq), 8);
 });
+
+test('对账自愈：head 超前（抢了 seq 没写成）时补 recovered，链恢复可校验', async () => {
+  const store = new MemoryDocumentStore();
+  const server = app(store);
+  await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: '将出现空洞' } });
+
+  const head = await store.get(TENANT, 'audit_head', 'head');
+  assert.ok(head, '缺少链头');
+  // 模拟"抢到 #N 之后进程崩了"：把 head 推到 +2，事件却没写
+  await store.put({
+    id: 'head',
+    tenantId: TENANT,
+    collection: 'audit_head',
+    data: { seq: Number(head!.data.seq) + 2, hash: 'deadbeef' + 'x'.repeat(56), updatedAt: head!.data.updatedAt },
+    expectedVersion: head!.version,
+  });
+
+  const before = (await audit(server, '?limit=1000')).json().data;
+  assert.equal(before.verified, true, `对账后链应可校验，断点 ${before.brokenAt}`);
+  assert.equal(before.reconciliation?.action, 'gap-repaired', JSON.stringify(before.reconciliation));
+  assert.equal(before.reconciliation?.repaired, 2, '应补 2 条 recovered');
+
+  const recovered = before.items.filter((item: any) => item.action === 'recovered');
+  assert.equal(recovered.length, 2);
+  assert.equal(recovered[0].actor, 'system:reconcile');
+  assert.equal(recovered[0].source, 'system');
+
+  // 再读一次：已对齐，不该重复补
+  const again = (await audit(server, '?limit=1000')).json().data;
+  assert.equal(again.verified, true);
+  assert.equal(again.items.filter((item: any) => item.action === 'recovered').length, 2, '不能重复补');
+});
+
+test('对账：head 落后于事件时自动前移（旧版本升级场景）', async () => {
+  const store = new MemoryDocumentStore();
+  const server = app(store);
+  await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: '播种' } });
+  const head = await store.get(TENANT, 'audit_head', 'head');
+  await store.put({
+    id: 'head',
+    tenantId: TENANT,
+    collection: 'audit_head',
+    data: { seq: 0, hash: 'genesis' },
+    expectedVersion: head!.version,
+  });
+  const data = (await audit(server, '?limit=1000')).json().data;
+  assert.equal(data.verified, true);
+  const after = await store.get(TENANT, 'audit_head', 'head');
+  const events = await store.list(TENANT, 'audit_event', { limit: 100 });
+  const last = events.items.sort((a, b) => Number(a.data.seq) - Number(b.data.seq)).at(-1);
+  assert.equal(Number(after!.data.seq), Number(last!.data.seq), 'head 应被推进到最新');
+});
+
+test('A2A 调用也留痕（走 task-port 的路径不能被审计漏掉）', async () => {
+  const server = app();
+  const rpc = await server.inject({
+    method: 'POST',
+    url: '/a2a',
+    headers: {
+      authorization: 'Bearer audit-test',
+      'x-tenant-id': TENANT,
+      'x-principal-id': 'peer:bob',
+      'x-device-id': 'DEV-PEER',
+      'x-scopes': 'task.read,task.write',
+      'idempotency-key': 'a2a-audit-key-1',
+    },
+    payload: {
+      jsonrpc: '2.0',
+      id: '1',
+      method: 'SendMessage',
+      params: { message: { role: 'user', messageId: 'm-1', parts: [{ kind: 'text', text: 'A2A 建任务' }] } },
+    },
+  });
+  assert.equal(rpc.statusCode, 200, rpc.body);
+  const taskId = rpc.json().result.id;
+
+  const data = (await audit(server, `?taskId=${taskId}`)).json().data;
+  const a2aEntry = data.items.find((item: any) => item.action === 'a2a-rpc');
+  assert.ok(a2aEntry, `审计里没有 A2A 调用：${JSON.stringify(data.items.map((i: any) => i.action))}`);
+  assert.equal(a2aEntry.source, 'a2a', '渠道应记为 a2a');
+  assert.equal(a2aEntry.actor, 'peer:bob');
+  assert.equal(a2aEntry.deviceId, 'DEV-PEER');
+  assert.equal(data.verified, true);
+});

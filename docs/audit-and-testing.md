@@ -115,6 +115,42 @@ GET /api/roam/v1/audit?taskId=task_xxx&limit=100
 那次结论（"多进程没问题"）是错的，现在是先校验两边 `healthz.store.kind === 'pg'` 才继续。
 脚本见 `tools/multi-process-audit.cjs`。
 
+## 三之三、崩溃空洞：对账自愈（0.1.36）
+
+CAS 的固有代价：抢到 seq 之后、写 `audit_event` 之前进程崩了，head 就指向一个不存在的 hash。
+每次读 `/audit` 之前先对账（`reconcileAudit`），按三种情况处理：
+
+| 情况 | 处理 | 返回 |
+|---|---|---|
+| head 超前（有空洞） | 逐条补 `action=recovered`、`actor=system:reconcile`，把链接回去 | `gap-repaired` |
+| head 落后（旧版本升级/外部写入） | 把 head 推到最新事件 | `head-advanced` |
+| 有事件无 head | 用链尾巴播种 head | `head-seeded` |
+
+补的是**显式证据**（"这一段是补的"），不是假装没发生。
+
+真库实测：把 head 从 359 推到 361（事件不写），再读 `/audit`：
+
+```
+造洞前：359 条 verified=true
+已把 head 从 359 推到 361
+对账后：361 条 verified=true brokenAt=null 动作={"action":"gap-repaired","repaired":2}
+补记条目：#360:recovered(system:reconcile), #361:recovered(system:reconcile)
+再读一次：361 条 verified=true（不重复补）
+```
+
+## 三之四、A2A 这条路以前完全不留痕（0.1.36 补上）
+
+A2A 的 `SendMessage` 走的是 `DocumentTaskPort`，直接写库、不经过领域路由，
+所以以前"对端通过 A2A 建任务/改状态"在审计里**一条都没有**。
+
+现在在 `/a2a` 路由层补一条 `type=task, action=a2a-rpc` 的审计，身份按**令牌表**解析
+（不轻信请求头），实测：
+
+```
+A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
+        ｜ detail={"method":"SendMessage","authenticated":true} ｜ verified=true
+```
+
 ## 四、怎么测（分四层，都能自动化）
 
 | 层 | 测什么 | 现有用例 |
@@ -128,8 +164,7 @@ GET /api/roam/v1/audit?taskId=task_xxx&limit=100
 
 - 篡改检测的**真库**用例只在演示脚本里，没有进 `npm test`（因为要 docker + PG，会拖慢回归）。建议后续加成一个 `--e2e` 标签的可选用例。
 - ~~多进程并发会撞 seq~~ → 0.1.35 已用 `audit_head` + 乐观并发解决，两进程 60 并发实测通过。
-- **仍存在**：抢到 seq 之后、写 `audit_event` 之前如果进程崩了，链上会留下一个空洞
-  （head 指向的 hash 找不到对应条目），下次校验会报 brokenAt。当前只在日志里警告，没有补偿。
+- ~~崩溃空洞~~ → 0.1.36 已做对账自愈（见下节）。
 - **分页**：`/audit` 校验前会翻页读全量链。曾经只读一页，导致"完好的链被误报为被篡改"
   （205 条里丢了几条最早的，第一条 prevHash 不是 genesis）。已修，并加了 250 条事件的回归用例。
 - **保留期**没做：审计只增不删，表会一直长；需要按租户配置保留窗口（例如 2 年）+ 归档到对象存储。
@@ -141,8 +176,7 @@ GET /api/roam/v1/audit?taskId=task_xxx&limit=100
 2. ✅ 渠道贯穿（`x-channel` → `RequestContext.channel` → 审计 `source`）
 3. ✅ 篡改/删除可定位（`brokenAt`）
 4. ⬜ 并发安全 seq（换 PG 序列或行锁）
-5. ⬜ 崩溃留下的空洞（见上）
 6. ⬜ 保留期与归档
-7. ⬜ A2A task-port 路径补审计
+7. ⬜ A2A 的**状态变更细节**仍没有逐条审计（现在是"收到一次 RPC"级别）
 8. ⬜ 真库测试进 CI（`--e2e` 标签）
 9. ⬜ 审计导出（按时间窗导出 CSV/JSONL 给合规）

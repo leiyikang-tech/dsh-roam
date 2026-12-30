@@ -557,6 +557,106 @@ async function reserveAuditSeq(
   throw new RoamError('STATE_CONFLICT', '审计链头竞争过于激烈，本次审计未写入');
 }
 
+
+/**
+ * 审计链对账（自愈）。
+ *
+ * 已知空洞来源：CAS 抢到 seq 之后、写 audit_event 之前进程崩了 —— head 指向一个不存在的 hash，
+ * 之后每次校验都会报 brokenAt。办法不是"忽略"，而是补一条 recovered 事件把链接回去，
+ * 并把它标成"这一段是补的"，而不是假装没发生。
+ */
+async function reconcileAudit(input: HandlerInput): Promise<{ repaired: number; action: string }> {
+  const events = await listAudit(input);
+  const lastEvent = events[events.length - 1];
+  const head = await input.deps.store.get(input.ctx.tenantId, auditHead.collection, auditHead.id);
+
+  if (!lastEvent && !head) return { repaired: 0, action: 'empty' };
+
+  if (!lastEvent && head) {
+    // 事件全没了（例如清库）但 head 还在：把 head 归零，别让链从半空开始
+    await input.deps.store.put({
+      id: auditHead.id,
+      tenantId: input.ctx.tenantId,
+      collection: auditHead.collection,
+      data: { seq: 0, hash: 'genesis', updatedAt: nowIso(input.deps) },
+      expectedVersion: head.version,
+    });
+    return { repaired: 0, action: 'head-reset' };
+  }
+
+  if (lastEvent && !head) {
+    // 从旧版本升级：用现有链尾巴播种 head
+    await input.deps.store.put({
+      id: auditHead.id,
+      tenantId: input.ctx.tenantId,
+      collection: auditHead.collection,
+      data: { seq: Number(lastEvent.data.seq ?? 0), hash: String(lastEvent.data.hash ?? ''), updatedAt: nowIso(input.deps) },
+    });
+    return { repaired: 0, action: 'head-seeded' };
+  }
+
+  const headSeq = Number(head!.data.seq ?? 0);
+  const lastSeq = Number(lastEvent!.data.seq ?? 0);
+  if (headSeq === lastSeq) return { repaired: 0, action: 'aligned' };
+  if (headSeq < lastSeq) {
+    // head 落后（旧版本升级或外部写入）：推到最新，否则下次分配会复用已用过的 seq
+    await input.deps.store.put({
+      id: auditHead.id,
+      tenantId: input.ctx.tenantId,
+      collection: auditHead.collection,
+      data: { seq: lastSeq, hash: String(lastEvent!.data.hash ?? ''), updatedAt: nowIso(input.deps) },
+      expectedVersion: head!.version,
+    });
+    return { repaired: 0, action: 'head-advanced' };
+  }
+
+  // head 超前：中间这些 seq 是"抢了没写成"的空洞，逐条补 recovered，保持链连续
+  let prevHash = String(lastEvent!.data.hash ?? '');
+  let repaired = 0;
+  for (let seq = lastSeq + 1; seq <= headSeq; seq += 1) {
+    const at = nowIso(input.deps);
+    const payload = {
+      seq,
+      type: 'audit',
+      action: 'recovered',
+      actor: 'system:reconcile',
+      deviceId: null,
+      source: 'system',
+      taskId: null,
+      detail: { reason: 'reserved_but_not_written', note: '这个序号被占用但事件没写成功，由对账补记' },
+      at,
+      prevHash,
+    };
+    const hash = auditHash(payload);
+    const id = newId(auditEvents.prefix);
+    await input.deps.store.put({
+      id,
+      tenantId: input.ctx.tenantId,
+      collection: auditEvents.collection,
+      data: { eventId: id, ...payload, hash },
+    });
+    prevHash = hash;
+    repaired += 1;
+  }
+  await input.deps.store.put({
+    id: auditHead.id,
+    tenantId: input.ctx.tenantId,
+    collection: auditHead.collection,
+    data: { seq: headSeq, hash: prevHash, updatedAt: nowIso(input.deps) },
+    expectedVersion: head!.version,
+  });
+  return { repaired, action: 'gap-repaired' };
+}
+
+/** 给路由层用的审计入口（例如 A2A 走 task-port，不经过领域路由，但仍要留痕） */
+export async function recordAudit(
+  deps: { store: any; clock: any },
+  ctx: { tenantId: string; principalId: string; deviceId?: string; channel?: string },
+  entry: { type: string; action: string; taskId?: string; detail?: Record<string, unknown> },
+): Promise<void> {
+  await appendAudit({ deps, ctx } as unknown as HandlerInput, entry);
+}
+
 async function appendAuditUnsafe(
   input: HandlerInput,
   entry: { type: string; action: string; taskId?: string; detail?: Record<string, unknown> },
@@ -1811,6 +1911,8 @@ export function domainRoutes(): RouteSpec[] {
       async (input) => {
         const limit = Number(input.query.limit ?? undefined) || 200;
         const taskId = typeof input.query.taskId === 'string' && input.query.taskId.length > 0 ? input.query.taskId : undefined;
+        // 先自愈（补齐"抢了 seq 没写成"的空洞），再校验，避免把可修的洞报成篡改
+        const repair = await reconcileAudit(input);
         const all = await listAudit(input);
         const check = verifyAuditChain(all);
         const items = (taskId ? all.filter((doc) => String(doc.data.taskId ?? '') === taskId) : all).slice(-limit);
@@ -1821,6 +1923,9 @@ export function domainRoutes(): RouteSpec[] {
             total: all.length,
             verified: check.verified,
             brokenAt: check.brokenAt,
+            ...(repair.repaired > 0 || repair.action !== 'aligned'
+              ? { reconciliation: { action: repair.action, repaired: repair.repaired } }
+              : {}),
           },
         };
       }),

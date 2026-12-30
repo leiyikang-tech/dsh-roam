@@ -11,6 +11,8 @@ import { DocumentTaskPort } from '../../../packages/a2a/src/task-port.ts';
 import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
 import { verifyBpmSignature } from '../../../packages/security/src/index.ts';
 import { BOARD_HTML } from './board-page.ts';
+import { recordAudit } from '../../../packages/domain/src/index.ts';
+import { contextOf } from '../../../packages/api-runtime/src/index.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
 import { PeerClient, PeerDispatcher } from '../../../packages/comm/src/transport-mcp.ts';
 import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
@@ -19,7 +21,7 @@ const PREFIX = '/api/roam/v1';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.35';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.36';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -198,6 +200,32 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     }
 
     const result = await a2a.handleJsonRpc(req.body ?? {}, { tenantId, headers });
+    // A2A 直接走 task-port 写库，绕过了领域路由：这里补一条审计，避免"这条路完全不留痕"
+    try {
+      const rpc = result.body as { result?: { id?: string } };
+      const rpcTaskId = rpc?.result?.id;
+      const method = typeof (req.body as { method?: string })?.method === 'string' ? (req.body as { method?: string }).method : 'unknown';
+      if (typeof rpcTaskId === 'string' && rpcTaskId.length > 0) {
+        // 身份用与服务端鉴权同一套解析：令牌表里有就以令牌为准，不轻信请求头
+        const resolved = contextOf(
+          { method: 'POST', path: '/a2a', query: {}, headers, body: req.body } as any,
+          String(headers['x-request-id'] ?? 'a2a'),
+          String(headers['x-trace-id'] ?? 'a2a'),
+        );
+        await recordAudit(
+          { store: bundle.store, clock: bundle.deps.clock },
+          {
+            tenantId,
+            principalId: resolved.principalId || headers['x-principal-id'] || 'a2a:anonymous',
+            deviceId: headers['x-device-id'] ?? undefined,
+            channel: 'a2a',
+          },
+          { type: 'task', action: 'a2a-rpc', taskId: rpcTaskId, detail: { method, authenticated: resolved.authenticated } },
+        );
+      }
+    } catch (error) {
+      console.warn('[roam-api] A2A 审计写入失败：', (error as Error).message);
+    }
     // 对端发来的正文也进讨论时间线（多渠道反馈的一部分）
     const rpcBody = result.body as any;
     const discussedTaskId = rpcBody?.result?.id;
