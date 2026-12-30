@@ -19,7 +19,7 @@ const PREFIX = '/api/roam/v1';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.29';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.30';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -38,6 +38,54 @@ function toApiRequest(req: any): ApiRequest {
     headers,
     body: req.body ?? {},
   };
+}
+
+
+/**
+ * A2A 消息也是"渠道"之一：对端发来的正文要留进任务讨论，而不是只改任务状态。
+ * 与领域层的讨论文档保持同一形状（task_discussion / seq / author / source / taskVersion）。
+ */
+async function appendA2ADiscussion(
+  bundle: any,
+  tenantId: string,
+  headers: Record<string, string | undefined>,
+  taskId: string,
+  text: string,
+): Promise<void> {
+  const store = bundle.store as { list: Function; get: Function; put: Function };
+  const existing = await store.list(tenantId, 'task_discussion', { limit: 500, filter: { taskId } });
+  let seq = 0;
+  for (const doc of existing.items ?? []) {
+    const value = Number((doc as any).data?.seq);
+    if (Number.isFinite(value) && value > seq) seq = value;
+  }
+  const task: any = await store.get(tenantId, 'task', taskId);
+  const id = `tdis_${Math.random().toString(36).slice(2, 12)}`;
+  await store.put({
+    id,
+    tenantId,
+    collection: 'task_discussion',
+    data: {
+      entryId: id,
+      taskId,
+      seq: seq + 1,
+      kind: 'comment',
+      body: text.slice(0, 4000),
+      author: headers['x-principal-id'] ?? 'a2a:unknown',
+      tenantId,
+      source: 'a2a',
+      taskVersion: task?.version ?? 0,
+      taskState: String(task?.data?.state ?? ''),
+      createdAt: new Date().toISOString(),
+      ...(headers['x-device-id'] ? { deviceId: String(headers['x-device-id']) } : {}),
+    },
+  });
+}
+
+function a2aMessageText(message: any): string {
+  const parts = Array.isArray(message?.parts) ? message.parts : [];
+  const texts = parts.map((part: any) => (typeof part?.text === 'string' ? part.text : '')).filter((value: string) => value.length > 0);
+  return texts.join('\n').trim();
 }
 
 export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
@@ -150,6 +198,17 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     }
 
     const result = await a2a.handleJsonRpc(req.body ?? {}, { tenantId, headers });
+    // 对端发来的正文也进讨论时间线（多渠道反馈的一部分）
+    const rpcBody = result.body as any;
+    const discussedTaskId = rpcBody?.result?.id;
+    const messageText = a2aMessageText((req.body as any)?.params?.message);
+    if (typeof discussedTaskId === 'string' && discussedTaskId.length > 0 && messageText.length > 0) {
+      try {
+        await appendA2ADiscussion(bundle, tenantId, headers, discussedTaskId, messageText);
+      } catch (error) {
+        console.warn('[roam-api] A2A 消息写入讨论失败：', (error as Error).message);
+      }
+    }
     return reply.code(result.status).send(result.body);
   });
 

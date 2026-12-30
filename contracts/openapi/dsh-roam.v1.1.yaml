@@ -3039,6 +3039,134 @@ paths:
       x-contract-id: API-TS-RETRY
       x-related-requirements: TS-10
       x-implementation-type: ROAM_NEW
+  /tasks/{taskId}/discussion:
+    get:
+      operationId: listTaskDiscussion
+      summary: List a task discussion thread (append-only, ordered by seq)
+      description: 'Append-only discussion entries for one task, ordered by seq. Entries are never edited; corrections are new entries referencing replyTo. Contract: API-TS-BOARD. Requirements: TS-01.'
+      tags:
+      - TS
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TaskAttemptPage'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-BOARD
+      x-related-requirements: TS-10
+      x-implementation-type: ROAM_NEW
+
+    post:
+      operationId: appendTaskDiscussion
+      summary: Append one discussion entry to a task
+      description: 'Append a comment/update/feedback/decision entry; records author, deviceId, source channel and the task version it refers to. Contract: API-TS-BOARD. Requirements: TS-01.'
+      tags:
+      - TS
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                body:
+                  type: string
+                  maxLength: 4000
+                kind:
+                  type: string
+                  enum: [comment, update, feedback, decision, retract]
+                source:
+                  type: string
+                replyTo:
+                  type: string
+              required:
+              - body
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: true
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-BOARD
+      x-implementation-type: ROAM_NEW
   /tasks/{taskId}/side-effects:
     post:
       operationId: recordSideEffectIntent

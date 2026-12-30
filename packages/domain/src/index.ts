@@ -370,6 +370,72 @@ export interface DomainContext {
 
 // ---------------------------------------------------------------- 各契约包实现
 
+/**
+ * 任务讨论（BBS 式、只追加）。
+ *
+ * 为什么是"只追加"：一个任务会有多渠道反馈（DSH 里的会话、A2A 对端、看板网页、脚本），
+ * 如果允许改写，就没人知道"刚才那条结论是谁在什么时候改的"。所以：
+ *   - 每条是一个独立文档，永不覆盖；
+ *   - 更正靠新条目 + replyTo 指向被更正的那条；
+ *   - 同任务内 seq 递增，保证任何一端读到的顺序一致；
+ *   - 记录 author / deviceId / source（哪个渠道来的）/ 当时的任务版本。
+ */
+const DISCUSSION_KINDS = new Set(['comment', 'update', 'feedback', 'decision', 'retract']);
+const DISCUSSION_MAX_LENGTH = 4000;
+
+async function nextDiscussionSeq(input: HandlerInput, taskId: string): Promise<number> {
+  const existing = await input.deps.store.list(input.ctx.tenantId, discussions.collection, {
+    limit: 500,
+    filter: { taskId },
+  });
+  let max = 0;
+  for (const doc of existing.items) {
+    const value = Number(doc.data.seq);
+    if (Number.isFinite(value) && value > max) max = value;
+  }
+  return max + 1;
+}
+
+const appendTaskDiscussion: Handler = async (input) => {
+  const taskId = param(input, 'taskId');
+  const task = await load(input, tasks.collection, taskId);
+  const body = cleanBody(input.body);
+  const text = requireString(body, 'body');
+  if (text.length > DISCUSSION_MAX_LENGTH) {
+    throw new RoamError('INVALID_ARGUMENT', `body 最多 ${DISCUSSION_MAX_LENGTH} 字`);
+  }
+  const kind = typeof body.kind === 'string' && body.kind.length > 0 ? body.kind : 'comment';
+  if (!DISCUSSION_KINDS.has(kind)) {
+    throw new RoamError('INVALID_ARGUMENT', `kind 必须是 ${[...DISCUSSION_KINDS].join(' / ')} 之一`);
+  }
+  const source = typeof body.source === 'string' && body.source.length > 0 ? body.source.slice(0, 40) : 'api';
+  const replyTo = typeof body.replyTo === 'string' && body.replyTo.length > 0 ? body.replyTo : undefined;
+  const id = newId(discussions.prefix);
+  const seq = await nextDiscussionSeq(input, taskId);
+  const doc = await input.deps.store.put({
+    id,
+    tenantId: input.ctx.tenantId,
+    collection: discussions.collection,
+    data: {
+      entryId: id,
+      taskId,
+      seq,
+      kind,
+      body: text,
+      author: input.ctx.principalId,
+      tenantId: input.ctx.tenantId,
+      source,
+      // 当时的任务版本与状态：事后回看能知道"这条评论是对着哪个版本说的"
+      taskVersion: task.version,
+      taskState: String(task.data.state ?? ''),
+      createdAt: nowIso(input.deps),
+      ...(input.ctx.deviceId ? { deviceId: input.ctx.deviceId } : {}),
+      ...(replyTo ? { replyTo } : {}),
+    },
+  });
+  return { status: 201, data: present(doc) };
+};
+
 const workspaceId = 'workspaceId';
 
 const workspaceTemplates = { collection: 'workspace_template', prefix: 'tpl' };
@@ -390,6 +456,7 @@ const usages = { collection: 'resource_usage', prefix: 'use' };
 const telemetry = { collection: 'runtime_telemetry', prefix: 'tel' };
 const sideEffects = { collection: 'side_effect', prefix: 'sfx' };
 const attempts = { collection: 'task_attempt', prefix: 'att' };
+const discussions = { collection: 'task_discussion', prefix: 'tdis' };
 const fileTransfers = { collection: 'host_file_transfer', prefix: 'xfer' };
 const terminals = { collection: 'terminal', prefix: 'term' };
 const cloneJobs = { collection: 'workspace_clone_job', prefix: 'clone' };
@@ -1466,6 +1533,28 @@ export function domainRoutes(): RouteSpec[] {
           data: { ...doc.data, state: 'CANCELLED', cancelledAt: nowIso(input.deps) },
         });
         return { data: present(updated) };
+      }),
+
+    // 任务讨论：只追加，任何人都能补一条，但改不了别人的
+    r('appendTaskDiscussion', 'POST', '/tasks/{taskId}/discussion', 'API-TS-BOARD', scope('task', 'write'), appendTaskDiscussion),
+    r('listTaskDiscussion', 'GET', '/tasks/{taskId}/discussion', 'API-TS-BOARD', scope('task', 'read'),
+      async (input) => {
+        const taskId = param(input, 'taskId');
+        await load(input, tasks.collection, taskId);
+        const result = await input.deps.store.list(input.ctx.tenantId, discussions.collection, {
+          limit: Number(input.query.limit ?? undefined) || 200,
+          filter: { taskId },
+        });
+        const items = result.items
+          .slice()
+          .sort((a, b) => {
+            const left = Number(a.data.seq) || 0;
+            const right = Number(b.data.seq) || 0;
+            if (left !== right) return left - right;
+            return String(a.id) < String(b.id) ? -1 : 1;
+          })
+          .map(present);
+        return { data: { items, taskId, count: items.length } };
       }),
 
     // API-TS-RETRY

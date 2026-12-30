@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.29';
+export const IMPL_VERSION = '0.1.30';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -1392,12 +1392,130 @@ const TOOL_NAMES = [
   'roam_task_bind',
   'roam_task_current',
   'roam_task_claim',
+  'roam_task_discuss',
+  'roam_task_thread',
   'roam_a2a_delegate',
   'roam_diagnostics',
 ];
 
 /** 守卫安装结果，供 roam_diagnostics 回答"守卫生效了没有" */
 let lastGuard = { status: 'not-attempted' };
+
+/**
+ * 任务讨论：针对单个任务的多次追加（BBS 式时间线）。
+ *
+ * 为什么要它：一个任务的反馈来自多个渠道——DSH 会话、A2A 对端、看板网页、脚本，
+ * 以前只能塞进"最近说明"一个字段，后一条覆盖前一条，谁在什么时候说了什么全丢了。
+ * 这里改成只追加：每条都有作者、设备、渠道、序号，永远不改写历史。
+ */
+const DISCUSS_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string', description: '要追加讨论的任务 id' },
+    body: { type: 'string', description: '这条讨论的内容（最多 4000 字）' },
+    kind: {
+      type: 'string',
+      enum: ['comment', 'update', 'feedback', 'decision', 'retract'],
+      description: '条目类型：评论/进展更新/反馈/结论/撤回更正，默认 comment',
+    },
+    replyTo: { type: 'string', description: '要回应或更正的那条讨论的 entryId（可选）' },
+  },
+  required: ['taskId', 'body'],
+};
+
+const THREAD_PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string', description: '要查看讨论的任务 id' },
+    limit: { type: 'integer', description: '最多返回多少条，默认 50' },
+  },
+  required: ['taskId'],
+};
+
+async function discussTask(args) {
+  const config = remoteConfig();
+  if (config === null) {
+    return { code: 'not_configured', message: '任务讨论存在共享板上，需要先配置控制面（ROAM_API_URL）。' };
+  }
+  const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+  if (taskId.length === 0) return { code: 'invalid_input', message: 'taskId 必填。' };
+  const text = typeof args.body === 'string' ? args.body : '';
+  if (text.trim().length === 0) return { code: 'invalid_input', message: 'body 不能为空。' };
+  const payload = {
+    body: text,
+    ...(typeof args.kind === 'string' ? { kind: args.kind } : {}),
+    ...(typeof args.replyTo === 'string' && args.replyTo.length > 0 ? { replyTo: args.replyTo } : {}),
+    source: 'dsh',
+  };
+  const result = await remoteRequest(config, 'POST', `/tasks/${taskId}/discussion`, payload);
+  if (!result.ok) {
+    return { code: result.code ?? 'remote_error', message: result.message ?? `写入讨论失败（HTTP ${result.status}）` };
+  }
+  const entry = result.data ?? {};
+  return {
+    entryId: String(entry.entryId ?? ''),
+    taskId,
+    seq: Number(entry.seq ?? 0),
+    kind: String(entry.kind ?? 'comment'),
+    author: String(entry.author ?? ''),
+    createdAt: String(entry.createdAt ?? ''),
+  };
+}
+
+async function readThread(args) {
+  const config = remoteConfig();
+  if (config === null) {
+    return { code: 'not_configured', message: '任务讨论存在共享板上，需要先配置控制面（ROAM_API_URL）。' };
+  }
+  const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+  if (taskId.length === 0) return { code: 'invalid_input', message: 'taskId 必填。' };
+  const limit = Number.isFinite(Number(args.limit)) && Number(args.limit) > 0 ? Math.min(Number(args.limit), 200) : 50;
+  const result = await remoteRequest(config, 'GET', `/tasks/${taskId}/discussion?limit=${limit}`);
+  if (!result.ok) {
+    return { code: result.code ?? 'remote_error', message: result.message ?? `读取讨论失败（HTTP ${result.status}）` };
+  }
+  const items = Array.isArray(result.data?.items) ? result.data.items : [];
+  return {
+    taskId,
+    count: items.length,
+    items: items.map((item) => ({
+      entryId: String(item.entryId ?? ''),
+      seq: Number(item.seq ?? 0),
+      kind: String(item.kind ?? 'comment'),
+      author: String(item.author ?? ''),
+      source: String(item.source ?? 'api'),
+      deviceId: item.deviceId === undefined ? '' : String(item.deviceId),
+      body: String(item.body ?? ''),
+      createdAt: String(item.createdAt ?? ''),
+      ...(item.replyTo === undefined ? {} : { replyTo: String(item.replyTo) }),
+    })),
+  };
+}
+
+function renderThread(value) {
+  if (value?.code) return [{ type: 'text', text: `没法读取讨论：${value.message}` }];
+  const lines = [`任务 ${value.taskId} 的讨论（${value.count} 条）`];
+  if (value.count === 0) lines.push('还没有人说过话。');
+  for (const item of value.items) {
+    const who = item.deviceId ? `${item.author}@${item.deviceId}` : item.author;
+    const reply = item.replyTo ? `（回应 ${item.replyTo}）` : '';
+    lines.push(`#${item.seq} ｜ ${item.kind} ｜ ${who} ｜ ${item.source} ｜ ${item.createdAt}${reply}`);
+    lines.push(`   ${item.body}`);
+  }
+  return [{ type: 'text', text: lines.join('\n') }];
+}
+
+function renderDiscussion(value) {
+  if (value?.code) return [{ type: 'text', text: `没写成：${value.message}` }];
+  return [
+    {
+      type: 'text',
+      text: `已追加到 ${value.taskId} 的讨论 ｜ #${value.seq} ｜ ${value.kind} ｜ ${value.author} ｜ ${value.createdAt}`,
+    },
+  ];
+}
 
 /** A2A 委派参数 */
 const A2A_PARAMETERS = {
@@ -1605,6 +1723,35 @@ export function apply(ctx) {
       run: viewTask,
       isConcurrencySafe: () => true,
       presentCall: (args) => present('查看 Roam 任务', 'read', args.taskId),
+      }),
+    ),
+  );
+
+  disposers.push(
+    ctx.tools.register(
+      tool({
+      name: 'roam_task_discuss',
+      description:
+        '给某个任务追加一条讨论（只追加，不改历史）。渠道记为 dsh，作者与设备自动带上；更正旧结论时用 replyTo 指向被更正的那条。',
+      parameters: DISCUSS_PARAMETERS,
+      output: { schema: { type: 'object', additionalProperties: true }, render: renderDiscussion },
+      run: discussTask,
+      isConcurrencySafe: () => false,
+      presentCall: (args) => present('追加任务讨论', 'other', args.taskId),
+      }),
+    ),
+  );
+
+  disposers.push(
+    ctx.tools.register(
+      tool({
+      name: 'roam_task_thread',
+      description: '读取某个任务的讨论时间线（按 seq 升序），看到每个渠道、每个人、每台设备留下的反馈与更正。',
+      parameters: THREAD_PARAMETERS,
+      output: { schema: { type: 'object', additionalProperties: true }, render: renderThread },
+      run: readThread,
+      isConcurrencySafe: () => true,
+      presentCall: (args) => present('查看任务讨论', 'read', args.taskId),
       }),
     ),
   );

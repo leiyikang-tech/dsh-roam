@@ -124,6 +124,7 @@ const scripts = [
   { file: 'tools/version-gate.mjs', label: '版本门禁（0.x 阶段、各包一致）' },
   { file: 'db/test/integration.test.ts', label: 'PostgreSQL 集成（无库显式跳过）', args: ['--test'] },
   { file: 'db/test/transactions.test.ts', label: '事务与并发护栏（连接复用/回滚/租约/并发仲裁）', args: ['--test'] },
+  { file: 'apps/roam-api/test/discussion.test.ts', label: '任务讨论：只追加 / seq / 渠道 / A2A 正文入线（6 条）' },
   { file: 'apps/roam-api/test/agent-card.test.ts', label: 'Agent Card 说真话（默认 bearer / 声明的 URL 必须存活）' },
   { file: 'apps/roam-api/test/governance.test.ts', label: '任务归属 / 跨用户批准 / 上下级（7 条）' },
   { file: 'apps/roam-api/test/healthz.test.ts', label: '就绪探针（存储可用 200 / 不可用 503）' },
