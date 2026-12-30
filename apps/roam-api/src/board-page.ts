@@ -86,6 +86,8 @@ export const BOARD_HTML = String.raw`<!doctype html>
   /* 回复的层级：左侧竖线 + 缩进，像一个真正的子楼层 */
   .replies { margin: 8px 0 2px 14px; padding-left: 12px; border-left: 2px solid #232c3d; }
   .replies .entry { background: #0d1119; }
+  .ghost-floor { margin: 8px 0 2px 0; padding: 6px 10px; border: 1px dashed #2a3242; border-radius: 8px; font-size: 12px; color: var(--muted); }
+  .ghost-floor .replies { margin-left: 12px; }
   .foldbar { display: flex; align-items: center; gap: 8px; margin: 6px 0 0 14px; font-size: 12px; color: var(--muted); }
   .foldbar button { font-size: 12px; padding: 2px 8px; }
   .entry.retract { border-color: #7f2b2b; }
@@ -553,6 +555,19 @@ async function loadThread() {
 
     const renderTree = (host, key, depth) => {
       for (const node of childrenOf.get(key) ?? []) {
+        // 占位楼层（原楼层已删）：只画一行说明，下面的回复照常挂在它里面
+        if (node.placeholder) {
+          const ghost = document.createElement('div');
+          ghost.className = 'ghost-floor';
+          ghost.dataset.seq = String(node.entry.seq);
+          ghost.textContent = '#' + node.entry.seq + '（原楼层已删除，下面是对它的回复）';
+          host.appendChild(ghost);
+          const ghostKids = document.createElement('div');
+          ghostKids.className = 'replies';
+          ghost.appendChild(ghostKids);
+          renderTree(ghostKids, String(node.entry.seq), depth + 1);
+          continue;
+        }
         const el = renderInto(host, node.entry, depth, node.orphan);
         if (!el) continue;
         const kids = childrenOf.get(String(node.entry.seq)) ?? [];

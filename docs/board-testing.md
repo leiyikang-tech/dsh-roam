@@ -132,3 +132,10 @@ npm run purge:test-data -- --tenant tenant-default --apply --receipt dist/purge-
 - 收起状态记在 `localStorage`（键 `roam-collapsed-<taskId>`），刷新后保持
 - 收起的子树只是隐藏，DOM 还在，展开不重新请求
 - 规则实现在 `/board/model.js` 的 `descendantsOf` / `visibleThread`，服务端单测用的同一份
+
+### 回复关系落到数据里（0.1.52 起）
+
+- 追加回复时服务端把 `replyTo` 和 `replyToSeq`（回的是第几楼）一起存下来
+- 回复一条不存在的讨论 → 404，不会悄悄当成普通评论存下来
+- 父楼层被删/翻页看不到时，列表仍返回 `replyToSeq`，客户端在那一楼的位置画一行占位
+  「#N（原楼层已删除，下面是对它的回复）」，回复挂在占位下面，不会掉到列表末尾

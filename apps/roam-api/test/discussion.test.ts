@@ -186,3 +186,46 @@ test('普通回复不带更正标记，也不会把原条目标成被更正', as
   assert.equal(target.correctedBy, undefined, '普通回复不算更正');
   assert.equal(thread.correctionCount, 0);
 });
+
+test('回复关系要落到数据里：replyTo 与 replyToSeq 都存下来', async () => {
+  const server = app();
+  const t = await task(server, '楼层要对得上');
+
+  const first = await post(server, t.taskId, { body: '一楼' });
+  assert.equal(first.statusCode, 201, first.body);
+  const firstEntry = first.json().data;
+
+  const reply = await post(server, t.taskId, { body: '回一楼', replyTo: firstEntry.entryId });
+  assert.equal(reply.statusCode, 201, reply.body);
+  const replyEntry = reply.json().data;
+  assert.equal(replyEntry.replyTo, firstEntry.entryId);
+  assert.equal(replyEntry.replyToSeq, firstEntry.seq, '要记下"回的是第几楼"');
+
+  const listed = await list(server, t.taskId);
+  const stored = listed.json().data.items.find((item: any) => item.entryId === replyEntry.entryId);
+  assert.equal(stored.replyToSeq, firstEntry.seq);
+  assert.equal(stored.replyToMissing, false);
+});
+
+test('回复一条不存在的讨论：404，不许悄悄当普通评论存下来', async () => {
+  const server = app();
+  const t = await task(server, '回不存在的楼层');
+  const bad = await post(server, t.taskId, { body: '回一条没有的', replyTo: 'tdis_does_not_exist' });
+  assert.equal(bad.statusCode, 404, `应 404，实际 ${bad.statusCode}: ${bad.body}`);
+});
+
+test('父楼层被删之后：列表仍然说得清"回的是第几楼"', async () => {
+  const server = app();
+  const t = await task(server, '父楼层会消失');
+  const first = await post(server, t.taskId, { body: '一楼' });
+  const firstEntry = first.json().data;
+  const reply = await post(server, t.taskId, { body: '回一楼', replyTo: firstEntry.entryId });
+  const replyEntry = reply.json().data;
+
+  // 直接从存储里删掉父楼层，模拟"那条不在了"
+  await (server as any).deps?.store?.delete?.(TENANT, 'task_discussion', firstEntry.entryId);
+
+  const listed = await list(server, t.taskId);
+  const stored = listed.json().data.items.find((item: any) => item.entryId === replyEntry.entryId);
+  assert.equal(stored.replyToSeq, firstEntry.seq, '父楼层没了也要记得它是第几楼');
+});

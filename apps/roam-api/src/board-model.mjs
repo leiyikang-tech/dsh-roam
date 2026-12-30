@@ -152,19 +152,41 @@ export function buildGanttView(tasks, options = {}) {
 export function nestReplies(items, maxDepth = 6) {
   const list = [...(items ?? [])];
   const byId = new Map(list.map((item) => [item.entryId, item]));
+  const seqSet = new Set(list.map((item) => Number(item.seq)));
   const children = new Map();
   const roots = [];
+  // 父楼层不在本页/已被删，但知道它是第几楼 → 造一个占位楼层，把回复放到它下面
+  const placeholders = new Map();
+  const placeholderFor = (seq) => {
+    const key = 'missing:' + seq;
+    if (!placeholders.has(key)) {
+      placeholders.set(key, { entryId: key, seq, placeholder: true, body: '', kind: 'comment' });
+    }
+    return placeholders.get(key);
+  };
+
   for (const item of list) {
     const parentId = item.replyTo ?? null;
-    // 被回复的那条不在当前页（翻页/被删）：当根节点，但标记 orphan，界面上要说明
     if (parentId && byId.has(parentId) && parentId !== item.entryId) {
       const bucket = children.get(parentId) ?? [];
       bucket.push(item);
       children.set(parentId, bucket);
-    } else {
-      roots.push(item);
+      continue;
     }
+    const knownSeq = item.replyToSeq === null || item.replyToSeq === undefined ? null : Number(item.replyToSeq);
+    if (parentId && !byId.has(parentId) && knownSeq !== null && !seqSet.has(knownSeq)) {
+      // 父楼层确实不在了：给它一个占位，回复挂在占位下面，而不是被丢到末尾
+      const placeholder = placeholderFor(knownSeq);
+      const bucket = children.get(placeholder.entryId) ?? [];
+      bucket.push(item);
+      children.set(placeholder.entryId, bucket);
+      continue;
+    }
+    roots.push(item);
   }
+
+  for (const placeholder of placeholders.values()) roots.push(placeholder);
+
   const sortBySeq = (a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0);
   roots.sort(sortBySeq);
   for (const bucket of children.values()) bucket.sort(sortBySeq);
@@ -179,12 +201,13 @@ export function nestReplies(items, maxDepth = 6) {
       depth,
       parentSeq: parentSeq ?? null,
       orphan: depth === 0 && Boolean(entry.replyTo) && !byId.has(entry.replyTo),
+      placeholder: Boolean(entry.placeholder),
     });
     for (const child of children.get(entry.entryId) ?? []) walk(child, depth + 1, entry.seq);
   };
   for (const root of roots) walk(root, 0, null);
   // 成环导致没走到的，兜底追加，不能静默丢
-  for (const item of list) if (!seen.has(item.entryId)) out.push({ entry: item, depth: 0, parentSeq: null, orphan: true });
+  for (const item of list) if (!seen.has(item.entryId)) out.push({ entry: item, depth: 0, parentSeq: null, orphan: true, placeholder: false });
   return out;
 }
 

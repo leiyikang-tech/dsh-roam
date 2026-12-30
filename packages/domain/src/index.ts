@@ -430,8 +430,14 @@ function decorateCorrections(items: Array<Record<string, unknown>>): Array<Recor
     const correctedBy = (byTarget.get(entryId) ?? []).slice().sort((a, b) => a - b);
     const replyTo = typeof item.replyTo === 'string' ? item.replyTo : '';
     const isCorrection = item.kind === 'retract' && replyTo.length > 0;
+    // 回的是第几楼：父楼层被删/不在本页时，客户端要能把它放到那个位置，而不是丢到末尾
+    const storedSeq = item.replyToSeq === undefined || item.replyToSeq === null ? null : Number(item.replyToSeq);
+    const replyToSeq = replyTo.length > 0 ? (seqById.get(replyTo) ?? storedSeq) : null;
     return {
       ...item,
+      ...(replyTo.length > 0
+        ? { replyToSeq, replyToMissing: seqById.has(replyTo) ? false : true }
+        : {}),
       ...(isCorrection ? { correctsSeq: seqById.get(replyTo) ?? null } : {}),
       ...(correctedBy.length > 0
         ? { correctedBy, superseded: true, latestCorrectionSeq: correctedBy[correctedBy.length - 1] }
@@ -1046,6 +1052,14 @@ const appendTaskDiscussion: Handler = async (input) => {
   }
   const source = typeof body.source === 'string' && body.source.length > 0 ? body.source.slice(0, 40) : input.ctx.channel ?? 'api';
   const replyTo = typeof body.replyTo === 'string' && body.replyTo.length > 0 ? body.replyTo : undefined;
+  let targetSeq: number | undefined;
+  if (replyTo) {
+    const target = await input.deps.store.get(input.ctx.tenantId, discussions.collection, replyTo);
+    if (!target || String(target.data.taskId ?? '') !== taskId) {
+      throw new RoamError('RESOURCE_NOT_FOUND', '要回复的那条讨论不存在（或不在这个任务下）');
+    }
+    targetSeq = Number(target.data.seq) || undefined;
+  }
   const id = newId(discussions.prefix);
   const seq = await nextDiscussionSeq(input, taskId);
   const doc = await input.deps.store.put({
@@ -1067,6 +1081,8 @@ const appendTaskDiscussion: Handler = async (input) => {
       createdAt: nowIso(input.deps),
       ...(input.ctx.deviceId ? { deviceId: input.ctx.deviceId } : {}),
       ...(replyTo ? { replyTo } : {}),
+      // 父楼层可能以后被删/翻页看不到：把"回的是第几楼"一并存下来
+      ...(replyTo && typeof targetSeq === 'number' ? { replyToSeq: targetSeq } : {}),
     },
   });
   await appendAudit(input, {

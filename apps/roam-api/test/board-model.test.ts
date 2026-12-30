@@ -229,3 +229,21 @@ test('不收起时全都在', () => {
   const nodes = nestReplies([entry(1), entry(2, 'e1')]);
   assert.equal(visibleThread(nodes, new Set()).length, 2);
 });
+
+test('父楼层已被删：给一个占位楼层接住回复，而不是丢到末尾', () => {
+  const nodes = nestReplies([
+    { entryId: 'e4', seq: 4, replyTo: 'gone', replyToSeq: 2 },
+    { entryId: 'e5', seq: 5, replyTo: null },
+  ]);
+  // #2 的占位排在 #4 该在的位置（顺序是 2 然后 4），#5 是独立楼层
+  assert.deepEqual(nodes.map((node) => [node.entry.seq, node.depth, node.placeholder]), [[2, 0, true], [4, 1, false], [5, 0, false]]);
+});
+
+test('replyToSeq 指向本页已有的楼层时不造占位', () => {
+  const nodes = nestReplies([
+    { entryId: 'e1', seq: 1 },
+    { entryId: 'e3', seq: 3, replyTo: 'e1', replyToSeq: 1 },
+  ]);
+  assert.equal(nodes.filter((node) => node.placeholder).length, 0);
+  assert.deepEqual(nodes.map((node) => node.entry.seq), [1, 3]);
+});

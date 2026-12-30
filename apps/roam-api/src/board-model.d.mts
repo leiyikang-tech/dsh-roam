@@ -71,6 +71,10 @@ export interface ThreadNodeEntry {
   entryId: string;
   seq: number;
   replyTo?: string | null;
+  /** 接口回填的"回的是第几楼"，父楼层不在时用来放占位 */
+  replyToSeq?: number | null;
+  replyToMissing?: boolean;
+  placeholder?: boolean;
   [key: string]: unknown;
 }
 
@@ -79,6 +83,8 @@ export interface ThreadNode {
   depth: number;
   parentSeq: number | null;
   orphan: boolean;
+  /** 原楼层已删/不在本页时为 true：界面上画一行占位，回复仍挂在它下面 */
+  placeholder: boolean;
 }
 
 export function nestReplies(items: ThreadNodeEntry[], maxDepth?: number): ThreadNode[];
