@@ -145,3 +145,44 @@ test('A2A 发来的正文自动进入讨论时间线（source=a2a）', async () 
   assert.equal(items[0].deviceId, 'DEV-PEER');
   assert.match(items[0].body, /验收标准/);
 });
+
+test('并发更正：两个人同时更正同一条，两条都留下，且标出存在多个版本', async () => {
+  const server = app();
+  const t = await task(server);
+  const original = (await post(server, t.taskId, { body: '初始结论：先做 A', kind: 'decision' })).json().data;
+
+  const alice = await post(server, t.taskId, { body: '更正：应该先做 B', kind: 'retract', replyTo: original.entryId }, 'alice', 'DEV-A');
+  const bob = await post(server, t.taskId, { body: '更正：应该先做 C', kind: 'retract', replyTo: original.entryId }, 'bob', 'DEV-B');
+  assert.equal(alice.statusCode, 201, alice.body);
+  assert.equal(bob.statusCode, 201, bob.body);
+
+  // 第二条更正要明确告诉调用方"这条已经被别人更正过了"
+  const conflict = bob.json().data.concurrentCorrections;
+  assert.ok(conflict, '第二条更正没有提示并发更正');
+  assert.equal(conflict.targetSeq, 1);
+  assert.deepEqual(conflict.alsoCorrectedBy, [2]);
+  assert.equal(alice.json().data.concurrentCorrections, undefined, '第一条更正不该报并发');
+
+  const thread = (await list(server, t.taskId)).json().data;
+  assert.equal(thread.correctionCount, 2, '两条更正都应保留');
+  assert.equal(thread.contested, 1, '应统计出有 1 条被多个更正指着');
+
+  const target = thread.items.find((item: any) => item.seq === 1);
+  assert.deepEqual(target.correctedBy, [2, 3], '被更正条目应列出全部更正它的 seq');
+  assert.equal(target.superseded, true);
+  assert.equal(target.latestCorrectionSeq, 3, '最新的更正是 #3');
+
+  const second = thread.items.find((item: any) => item.seq === 3);
+  assert.equal(second.correctsSeq, 1, '更正条目要知道自己更正的是 #1');
+});
+
+test('普通回复不带更正标记，也不会把原条目标成被更正', async () => {
+  const server = app();
+  const t = await task(server);
+  const first = (await post(server, t.taskId, { body: '先做 A', kind: 'decision' })).json().data;
+  await post(server, t.taskId, { body: '补充一句', kind: 'comment', replyTo: first.entryId });
+  const thread = (await list(server, t.taskId)).json().data;
+  const target = thread.items.find((item: any) => item.seq === 1);
+  assert.equal(target.correctedBy, undefined, '普通回复不算更正');
+  assert.equal(thread.correctionCount, 0);
+});

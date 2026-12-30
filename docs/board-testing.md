@@ -27,7 +27,7 @@ CHROMIUM_PATH=<chrome.exe> node tools/board-ui-check.mjs [baseUrl]
 # playwright 不在仓库里时：PLAYWRIGHT_MODULE=<...>/playwright/index.mjs
 ```
 
-10 项检查：
+14 项检查：
 
 1. 7 个状态列都渲染出来（待办/进行中/等待/暂停/已完成/失败/已取消）
 2. 卡片数、列计数、页头「共 N 个任务」与接口数据一致
@@ -40,7 +40,11 @@ CHROMIUM_PATH=<chrome.exe> node tools/board-ui-check.mjs [baseUrl]
 7. 在抽屉里写一条并提交，立即出现在时间线，归属 `web` + `@web-xxxx`
 8. 服务端也确实存下了（不是只在页面上画了画）
 9. 审计链里有这条 `source=web` 的记录，且 `verified=true`
-10. 浏览器 console 无报错
+10. 并发更正：第二条更正提示"存在多个更正版本"
+11. 更正链折叠：展开/收起，且**扛得住 4 秒自动刷新**
+12. 服务端确认三条（追加/回复/更正）都落库，更正指回 #1
+13. 审计链有 source=web 且 verified=true
+14. 浏览器 console 无报错
 
 截图落在 `dist/ui/board-task.png`、`dist/ui/board-discussion.png`，报告在 `dist/ui/report.json`。
 
@@ -59,6 +63,21 @@ CHROMIUM_PATH=<chrome.exe> node tools/board-ui-check.mjs [baseUrl]
 - 网页写的内容原本没有设备标识（只知道"某个浏览器"），现在本地生成 `web-xxxxxxxx` 并写进 `x-device-id`；
 - 抽屉打开会压住右边两列，现在 `body.drawer-open` 把看板整体左移 460px。
 
+## 三之二、第二轮测试又抓到两个
+
+3. **审计链"被篡改"是假警报**（严重，方向反了）
+   `/audit` 只读一页（底层 list 有单次上限），校验时把那一页的第一条当成了链头，
+   于是 `prevHash !== genesis` → `verified=false`。链本身是完好的（205 条，0 重复、0 缺口）。
+   修复：校验前翻页读**全量**链；并加回归用例（250 条事件仍 `verified=true`）。
+   这个假阳性的危害比漏报大——它让"验证通过"失去意义。
+
+4. **看板只显示 100 条，新建的任务会被挤出去**
+   租户任务涨到 101 后，新建一张卡片，看板总数不变（老的被截断掉了），界面上看不到新任务。
+   修复：上限提到 200，并在被截断时明确写"（只显示最近 200 条，可能还有更早的）"。
+
+顺带把审计写入串行化了：`seq/prevHash` 是"读最后一条再 +1"，并发会撞。
+单进程内用 Promise 链排队；多进程部署仍需数据库序列/行锁（见 `audit-and-testing.md`）。
+
 ## 四、没测到的
 
 1. **只测了 Chromium**，没测 Firefox/WebKit；也没测移动端窄屏（抽屉宽 460 在手机上会占满）。
@@ -66,3 +85,4 @@ CHROMIUM_PATH=<chrome.exe> node tools/board-ui-check.mjs [baseUrl]
 3. **没有测 401 的界面表现**（只测了接口层 401）：页面应显示"需要令牌"，没有自动化断言。
 4. ~~讨论抽屉不支持回复/更正~~ → 0.1.33 已补（回复条、自动切 retract、原条目标记）
 5. 浏览器层不进 `npm test`（要装 Chromium，跑一次十几秒），需要手动或单独 CI job。
+6. 并发只测了"同一页面连点两下更正"，没测"两个浏览器同时操作同一条"。

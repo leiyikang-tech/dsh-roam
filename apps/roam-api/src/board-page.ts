@@ -72,6 +72,12 @@ export const BOARD_HTML = String.raw`<!doctype html>
   .entry .acts button:hover { opacity: 1; }
   .entry.corrected { opacity: .75; }
   .entry .fixed { color: #f59e0b; font-size: 11px; }
+  .corr-toggle { align-self: flex-start; margin-top: 6px; padding: 2px 8px; font-size: 11px; border-radius: 6px;
+    background: transparent; color: #f59e0b; border-color: #7f2b2b; }
+  .corrections { display: none; margin: 6px 0 0 8px; padding-left: 10px; border-left: 2px solid #7f2b2b; flex-direction: column; gap: 8px; }
+  .corrections.show { display: flex; }
+  .corrections .entry { background: #1a1a20; }
+  #toggle-corrections { font-size: 11px; padding: 2px 8px; }
   #reply-chip { display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--muted);
     border: 1px dashed var(--line); border-radius: 8px; padding: 6px 8px; }
   #reply-chip.show { display: flex; }
@@ -121,6 +127,7 @@ export const BOARD_HTML = String.raw`<!doctype html>
   <header>
     <h2 id="thread-title">任务讨论</h2>
     <div class="sub" id="thread-sub">只追加：谁、哪台设备、哪个渠道、什么时候</div>
+    <div class="row" style="margin-top:6px"><button id="toggle-corrections" class="ghost">展开全部更正</button></div>
   </header>
   <div id="thread"></div>
   <div id="composer">
@@ -317,6 +324,9 @@ function render() {
 let currentTaskId = null;
 /** 正在回复/更正哪一条；null 表示发新条目 */
 let replyTarget = null;
+/** 展开了哪些条目的更正（跨自动刷新保留）；null 表示没开"全部展开" */
+const expandedCorrections = new Set();
+let correctionsAllOpen = false;
 
 function setReplyTarget(target) {
   replyTarget = target;
@@ -383,21 +393,23 @@ async function loadThread() {
       box.appendChild(empty);
       return;
     }
-    for (const item of items) {
+
+    const makeEntry = (item, nested) => {
       const el = document.createElement('div');
-      el.className = 'entry ' + (item.kind === 'retract' ? 'retract' : item.kind === 'decision' ? 'decision' : '');
+      el.className = 'entry ' + (item.kind === 'retract' ? 'retract' : item.kind === 'decision' ? 'decision' : '') +
+        (nested ? ' nested' : '');
       el.dataset.seq = String(item.seq);
       const meta = document.createElement('div');
       meta.className = 'meta';
       const who = item.deviceId ? item.author + '@' + item.deviceId : item.author;
+      const replyLabel = item.replyTo ? ' · 回应 #' + (seqById.get(item.replyTo) ?? item.replyTo) : '';
       meta.textContent = '#' + item.seq + ' · ' + (KIND_LABEL[item.kind] || item.kind) + ' · ' + who +
-        ' · ' + (item.source || 'api') + ' · ' + (item.createdAt || '') +
-        (item.replyTo ? ' · 回应 #' + (seqById.get(item.replyTo) ?? item.replyTo) : '');
-      const body2 = document.createElement('div');
-      body2.className = 'body';
-      body2.textContent = item.body || '';
+        ' · ' + (item.source || 'api') + ' · ' + (item.createdAt || '') + replyLabel;
+      const body = document.createElement('div');
+      body.className = 'body';
+      body.textContent = item.body || '';
       el.appendChild(meta);
-      el.appendChild(body2);
+      el.appendChild(body);
 
       const acts = document.createElement('div');
       acts.className = 'acts';
@@ -411,34 +423,67 @@ async function loadThread() {
         acts.appendChild(button);
       }
       el.appendChild(acts);
+      return el;
+    };
+
+    // 更正是"挂在被更正条目下面"的，默认折叠，避免一屏全是更正把主线埋掉
+    const correctionsOf = new Map();
+    for (const item of items) {
+      if (item.correctsSeq === null || item.correctsSeq === undefined) continue;
+      const list = correctionsOf.get(item.correctsSeq) ?? [];
+      list.push(item);
+      correctionsOf.set(item.correctsSeq, list);
+    }
+    const correctionsSeen = new Set();
+
+    for (const item of items) {
+      const nestedList = correctionsOf.get(item.seq);
+      if (item.correctsSeq !== null && item.correctsSeq !== undefined) {
+        correctionsSeen.add(item.seq);
+        // 目标不在当前视图（例如只翻了后半段）的更正，单独兜底渲染
+        if (!items.some((other) => other.seq === item.correctsSeq)) {
+          box.appendChild(makeEntry(item, true));
+        }
+        continue;
+      }
+      const el = makeEntry(item, false);
+      if (nestedList && nestedList.length > 0) {
+        el.classList.add('corrected');
+        const latest = nestedList[nestedList.length - 1];
+        const toggle = document.createElement('button');
+        toggle.className = 'corr-toggle ghost';
+        toggle.dataset.corr = String(item.seq);
+        toggle.textContent = '已被 #' + latest.seq + ' 更正（共 ' + nestedList.length + ' 条）· 展开';
+        const list = document.createElement('div');
+        list.className = 'corrections';
+        list.dataset.corrFor = String(item.seq);
+        const wasOpen = correctionsAllOpen || expandedCorrections.has(String(item.seq));
+        if (wasOpen) list.classList.add('show');
+        toggle.textContent =
+          '已被 #' + latest.seq + ' 更正（共 ' + nestedList.length + ' 条）· ' + (wasOpen ? '收起' : '展开');
+        for (const correction of nestedList) list.appendChild(makeEntry(correction, true));
+        toggle.onclick = () => {
+          const open = list.classList.toggle('show');
+          if (open) expandedCorrections.add(String(item.seq));
+          else expandedCorrections.delete(String(item.seq));
+          toggle.textContent =
+            '已被 #' + latest.seq + ' 更正（共 ' + nestedList.length + ' 条）· ' + (open ? '收起' : '展开');
+        };
+        el.appendChild(toggle);
+        el.appendChild(list);
+        if (nestedList.length > 1) {
+          const warn = document.createElement('div');
+          warn.className = 'fixed';
+          warn.textContent = '这条存在多个更正版本，以序号最大的一条为准';
+          el.appendChild(warn);
+        }
+      }
       box.appendChild(el);
     }
-    // 被更正过的条目：标一下，别让人以为它还是最新结论
-    const corrected = new Map();
-    for (const item of items) {
-      if (item.replyTo && item.kind === 'retract') corrected.set(item.replyTo, item.seq);
-    }
-    for (const el of box.querySelectorAll('.entry')) {
-      const seq = Number(el.dataset.seq);
-      const by = [...corrected.entries()].find(([, fixerSeq]) => fixerSeq === seq);
-      if (by) {
-        const note = document.createElement('div');
-        note.className = 'fixed';
-        note.textContent = '这条是对 #' + (seqById.get(by[0]) ?? by[0]) + ' 的更正';
-        el.appendChild(note);
-      }
-    }
-    for (const item of items) {
-      const fixerSeq = corrected.get(item.entryId);
-      if (fixerSeq === undefined) continue;
-      const el = box.querySelector('.entry[data-seq="' + item.seq + '"]');
-      if (el) {
-        el.classList.add('corrected');
-        const note = document.createElement('div');
-        note.className = 'fixed';
-        note.textContent = '已被 #' + fixerSeq + ' 更正';
-        el.appendChild(note);
-      }
+    const globalButton = document.getElementById('toggle-corrections');
+    if (globalButton) {
+      const anyOpen = correctionsAllOpen || expandedCorrections.size > 0;
+      globalButton.textContent = anyOpen ? '收起全部更正' : '展开全部更正';
     }
     box.scrollTop = box.scrollHeight;
   } catch (error) {
@@ -473,6 +518,14 @@ async function sendEntry() {
 }
 
 document.getElementById('drawer-close').onclick = closeThread;
+document.getElementById('toggle-corrections').onclick = () => {
+  const button = document.getElementById('toggle-corrections');
+  const anyOpen = correctionsAllOpen || expandedCorrections.size > 0;
+  correctionsAllOpen = !anyOpen;
+  expandedCorrections.clear();
+  button.textContent = correctionsAllOpen ? '收起全部更正' : '展开全部更正';
+  loadThread();
+};
 document.getElementById('reply-cancel').onclick = () => setReplyTarget(null);
 document.getElementById('entry-send').onclick = sendEntry;
 document.getElementById('entry-body').addEventListener('keydown', (event) => {
@@ -482,12 +535,13 @@ document.getElementById('entry-body').addEventListener('keydown', (event) => {
 async function load() {
   const status = document.getElementById('status');
   try {
-    const body = await api('/tasks?limit=100');
+    const body = await api('/tasks?limit=200');
     tasks = body?.data?.items ?? [];
     const counts = {};
     for (const task of tasks) counts[task.state] = (counts[task.state] || 0) + 1;
     if (currentTaskId) loadThread();
-    status.textContent = '共 ' + tasks.length + ' 个任务 · ' +
+    const truncated = tasks.length >= 200 ? '（只显示最近 200 条，可能还有更早的）' : '';
+    status.textContent = '共 ' + tasks.length + ' 个任务' + truncated + ' · ' +
       Object.entries(counts).map(([k, v]) => (STATES.find(([s]) => s === k)?.[1] || k) + ' ' + v).join(' / ');
     render();
   } catch (error) {

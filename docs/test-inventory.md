@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-30T06:52:17.258Z
+> 生成时间：2026-12-30T07:05:44.264Z
 
-合计 **429** 项测试，失败 **0** 项；测试文件 46 个；自检脚本 43 个。
+合计 **433** 项测试，失败 **0** 项；测试文件 46 个；自检脚本 43 个。
 
 ## 关键模块覆盖
 
@@ -29,7 +29,7 @@
 | `apps/roam-api/test/a2a-http.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/a2a-stream.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/agent-card.test.ts` | 3 | 3 | 0 |
-| `apps/roam-api/test/audit.test.ts` | 4 | 4 | 0 |
+| `apps/roam-api/test/audit.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/behavior.test.ts` | 18 | 18 | 0 |
 | `apps/roam-api/test/board.test.ts` | 7 | 7 | 0 |
 | `apps/roam-api/test/claim.test.ts` | 6 | 6 | 0 |
@@ -37,7 +37,7 @@
 | `apps/roam-api/test/deep-branches-2.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/deep-branches-3.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/deep-branches.test.ts` | 8 | 8 | 0 |
-| `apps/roam-api/test/discussion.test.ts` | 6 | 6 | 0 |
+| `apps/roam-api/test/discussion.test.ts` | 8 | 8 | 0 |
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/errors.test.ts` | 10 | 10 | 0 |
 | `apps/roam-api/test/governance.test.ts` | 7 | 7 | 0 |

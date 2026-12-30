@@ -114,3 +114,29 @@ test('审批动作也进审计（申请 / 批准）', async () => {
   assert.deepEqual(approvals, ['requested', 'approved']);
   assert.equal(data.verified, true);
 });
+
+test('审计条数超过一页时，链校验仍然通过（回归：只读一页会误报被篡改）', async () => {
+  const server = app();
+  // 250 条事件 > 单次 list 上限，逼出"只读一页就把 #1 当 genesis 校验"的误报
+  for (let i = 0; i < 250; i += 1) {
+    await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: `批量 ${i}` } });
+  }
+  const data = (await audit(server, '?limit=1000')).json().data;
+  assert.ok(data.total >= 250, `应有至少 250 条事件，实际 ${data.total}`);
+  assert.equal(data.verified, true, `链被误报为不通过，断点 ${data.brokenAt}`);
+  assert.equal(data.brokenAt, null);
+});
+
+test('并发写入时 seq 不重复、链不断（单进程串行化）', async () => {
+  const server = app();
+  const task = (await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: '并发' } })).json().data;
+  await Promise.all(
+    Array.from({ length: 12 }, (_, index) =>
+      server.inject({ method: 'POST', url: `/api/roam/v1/tasks/${task.taskId}/discussion`, headers: headers(), payload: { body: `并发第 ${index} 条` } }),
+    ),
+  );
+  const data = (await audit(server, '?limit=1000')).json().data;
+  const seqs = data.items.map((item: any) => item.seq);
+  assert.equal(new Set(seqs).size, seqs.length, '出现重复 seq');
+  assert.equal(data.verified, true, `并发写入后链断了，断点 ${data.brokenAt}`);
+});

@@ -395,6 +395,43 @@ export interface DomainContext {
  *   - 同任务内 seq 递增，保证任何一端读到的顺序一致；
  *   - 记录 author / deviceId / source（哪个渠道来的）/ 当时的任务版本。
  */
+
+/**
+ * 更正关系：只追加的前提下，"哪条才是最新结论"不能靠客户端各自猜。
+ *
+ * 并发语义（定死，不靠约定）：
+ *   - 多条更正可以同时存在，一条都不丢——历史是用来回放的，不是用来"选一个赢家"；
+ *   - 每条被更正的条目带 correctedBy（全部更正它的 seq，升序），
+ *     最新一条就是"当前生效的结论"，superseded: true 表示它有更正；
+ *   - 同一条被两个人同时更正不算冲突：correctedBy 里会有两条，
+ *     谁先谁后看 seq，客户端要提示"这条存在多个更正版本"。
+ */
+function decorateCorrections(items: Array<Record<string, unknown>>): Array<Record<string, unknown> & { entryId?: string; seq?: number }> {
+  const byTarget = new Map<string, number[]>();
+  for (const item of items) {
+    const replyTo = typeof item.replyTo === 'string' ? item.replyTo : '';
+    if (item.kind !== 'retract' || replyTo.length === 0) continue;
+    const seq = Number(item.seq) || 0;
+    const list = byTarget.get(replyTo) ?? [];
+    list.push(seq);
+    byTarget.set(replyTo, list);
+  }
+  const seqById = new Map(items.map((item) => [String(item.entryId ?? ''), Number(item.seq) || 0]));
+  return items.map((item) => {
+    const entryId = String(item.entryId ?? '');
+    const correctedBy = (byTarget.get(entryId) ?? []).slice().sort((a, b) => a - b);
+    const replyTo = typeof item.replyTo === 'string' ? item.replyTo : '';
+    const isCorrection = item.kind === 'retract' && replyTo.length > 0;
+    return {
+      ...item,
+      ...(isCorrection ? { correctsSeq: seqById.get(replyTo) ?? null } : {}),
+      ...(correctedBy.length > 0
+        ? { correctedBy, superseded: true, latestCorrectionSeq: correctedBy[correctedBy.length - 1] }
+        : {}),
+    };
+  });
+}
+
 const DISCUSSION_KINDS = new Set(['comment', 'update', 'feedback', 'decision', 'retract']);
 const DISCUSSION_MAX_LENGTH = 4000;
 
@@ -423,13 +460,51 @@ function auditHash(payload: unknown): string {
   return createHash('sha256').update(canonicalize(payload)).digest('hex');
 }
 
+/**
+ * 读取整条审计链。
+ *
+ * 这里必须翻页：底层 list 有单次条数上限，只读一页会让"最早的几条"缺失，
+ * 于是第一条的 prevHash 不是 genesis —— 校验就会把一条完好的链误报成"被篡改"。
+ * 这个误报比漏报更糟：它会让"验证通过"变得不可信。
+ */
 async function listAudit(input: HandlerInput, limit = 1000): Promise<Document[]> {
-  const result = await input.deps.store.list(input.ctx.tenantId, auditEvents.collection, { limit });
-  return result.items.slice().sort((a, b) => Number(a.data.seq) - Number(b.data.seq));
+  const pageSize = Math.min(Math.max(limit, 1), 200);
+  const collected: Document[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 200; page += 1) {
+    const result = await input.deps.store.list(input.ctx.tenantId, auditEvents.collection, {
+      limit: pageSize,
+      ...(cursor ? { cursor } : {}),
+    });
+    collected.push(...result.items);
+    if (!result.nextCursor || result.items.length === 0) break;
+    cursor = result.nextCursor;
+  }
+  return collected.slice().sort((a, b) => Number(a.data.seq) - Number(b.data.seq));
 }
 
+/**
+ * 审计写入串行化。
+ *
+ * seq / prevHash 是"读最后一条再 +1"，并发时两个请求会读到同一个最后一条，
+ * 结果是两条同 seq 或 prevHash 对不上。单进程内用一条 Promise 链排好队即可；
+ * 多进程部署还需要换成数据库序列或行锁（见 docs/audit-and-testing.md 的未做项）。
+ */
+let auditChain: Promise<void> = Promise.resolve();
+
 /** 追加一条审计；失败不阻断业务（审计坏了要让业务继续，但必须吼一声） */
-async function appendAudit(
+function appendAudit(
+  input: HandlerInput,
+  entry: { type: string; action: string; taskId?: string; detail?: Record<string, unknown> },
+): Promise<void> {
+  const run = auditChain.then(() => appendAuditUnsafe(input, entry)).catch((error) => {
+    console.warn('[roam] 审计写入失败：', (error as Error).message);
+  });
+  auditChain = run;
+  return run;
+}
+
+async function appendAuditUnsafe(
   input: HandlerInput,
   entry: { type: string; action: string; taskId?: string; detail?: Record<string, unknown> },
 ): Promise<void> {
@@ -545,7 +620,26 @@ const appendTaskDiscussion: Handler = async (input) => {
     taskId,
     detail: { entryId: id, seq, source, replyTo: replyTo ?? null },
   });
-  return { status: 201, data: present(doc) };
+  // 返回这条的更正关系：如果它是对某条的更正，而那条此前已被别条更正过，要明说
+  const siblings = (await input.deps.store.list(input.ctx.tenantId, discussions.collection, {
+    limit: 500,
+    filter: { taskId },
+  })).items.map(present) as Array<Record<string, unknown>>;
+  const decorated = decorateCorrections(siblings);
+  const mine = decorated.find((item) => item.entryId === id) ?? {};
+  const target = replyTo ? decorated.find((item) => item.entryId === replyTo) : undefined;
+  const alreadyCorrectedBy = Array.isArray(target?.correctedBy)
+    ? (target.correctedBy as number[]).filter((value) => value !== seq)
+    : [];
+  return {
+    status: 201,
+    data: {
+      ...mine,
+      ...(alreadyCorrectedBy.length > 0
+        ? { concurrentCorrections: { targetSeq: target?.seq ?? null, alsoCorrectedBy: alreadyCorrectedBy } }
+        : {}),
+    },
+  };
 };
 
 const workspaceId = 'workspaceId';
@@ -1704,7 +1798,19 @@ export function domainRoutes(): RouteSpec[] {
             return String(a.id) < String(b.id) ? -1 : 1;
           })
           .map(present);
-        return { data: { items, taskId, count: items.length } };
+        const decorated = decorateCorrections(items as Array<Record<string, unknown>>);
+        const correctionCount = decorated.filter((item) => item.correctsSeq !== undefined).length;
+        const contested = decorated.filter((item) => Array.isArray(item.correctedBy) && item.correctedBy.length > 1).length;
+        return {
+          data: {
+            items: decorated,
+            taskId,
+            count: decorated.length,
+            correctionCount,
+            // 被多个更正同时指着的条目数：客户端据此提示"存在多个更正版本"
+            contested,
+          },
+        };
       }),
 
     // API-TS-RETRY

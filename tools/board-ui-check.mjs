@@ -94,7 +94,7 @@ const main = async () => {
   });
 
   await step('页面上的任务数、列计数与接口一致', async () => {
-    const fromApi = await api('/tasks?limit=100');
+    const fromApi = await api('/tasks?limit=200');
     const apiTotal = fromApi.items.length;
     const cards = await page.locator('#board .card').count();
     assert.equal(cards, apiTotal, `卡片 ${cards} ≠ 接口 ${apiTotal}`);
@@ -122,7 +122,11 @@ const main = async () => {
     await page.fill('input[name="title"]', runTag + '：对话框中新建');
     await page.fill('textarea[name="goal"]', '从看板对话框创建');
     await page.click('#form button[value="ok"]');
-    await page.waitForFunction((n) => document.querySelectorAll('#board .card').length > n, before, { timeout: 8000 });
+    await page.waitForFunction(
+      (title) => [...document.querySelectorAll('#board .card h3')].some((el) => el.textContent.startsWith(title)),
+      runTag + '：对话框中新建',
+      { timeout: 10000 },
+    );
     const titles = await page.locator('#board .card h3').allInnerTexts();
     assert.ok(titles.some((text) => text.startsWith(runTag + '：对话框中新建')), '新任务没出现在看板');
     const all = await api('/tasks?limit=200');
@@ -148,24 +152,24 @@ const main = async () => {
   await step('打开讨论抽屉：读到已有那条讨论（含作者/设备/渠道）', async () => {
     await page.click('#talk-' + task.taskId);
     await page.waitForSelector('#drawer.open', { timeout: 5000 });
-    await page.waitForSelector('#thread .entry', { timeout: 8000 });
-    const entries = await page.locator('#thread .entry').count();
+    await page.waitForSelector('#thread > .entry', { timeout: 8000 });
+    const entries = await page.locator('#thread > .entry').count();
     assert.ok(entries >= 1, '抽屉里没有历史讨论');
-    const firstMeta = await page.locator('#thread .entry .meta').first().innerText();
+    const firstMeta = await page.locator('#thread > .entry .meta').first().innerText();
     assert.match(firstMeta, /#1/);
     assert.ok(firstMeta.includes('api'), `没标出渠道：${firstMeta}`);
-    const body = await page.locator('#thread .entry .body').first().innerText();
+    const body = await page.locator('#thread > .entry .body').first().innerText();
     assert.equal(body, '准备工作：这条讨论在看板里应能读到');
     return `${entries} 条，首条="${firstMeta.replace(/\s+/g, ' ')}"`;
   });
 
   await step('在抽屉里追加一条：立即出现，归属为 web 渠道', async () => {
-    const before = await page.locator('#thread .entry').count();
+    const before = await page.locator('#thread > .entry').count();
     await page.fill('#entry-body', '看板里补一句：这条是从网页写的');
     await page.selectOption('#entry-kind', 'decision');
     await page.click('#entry-send');
-    await page.waitForFunction((n) => document.querySelectorAll('#thread .entry').length > n, before, { timeout: 8000 });
-    const last = page.locator('#thread .entry').last();
+    await page.waitForFunction((n) => document.querySelectorAll('#thread > .entry').length > n, before, { timeout: 8000 });
+    const last = page.locator('#thread > .entry').last();
     const meta = await last.locator('.meta').innerText();
     const body = await last.locator('.body').innerText();
     assert.equal(body, '看板里补一句：这条是从网页写的');
@@ -176,18 +180,18 @@ const main = async () => {
   });
 
   await step('回复上一条：带上 replyTo，时间线里显示"回应"', async () => {
-    const first = page.locator('#thread .entry').first();
+    const first = page.locator('#thread > .entry').first();
     const firstSeq = await first.getAttribute('data-seq');
-    await first.locator('button[data-act="reply"]').click();
+    await first.locator('.acts button[data-act="reply"]').first().click();
     await page.waitForSelector('#reply-chip.show', { timeout: 3000 });
     const chip = await page.locator('#reply-text').innerText();
     assert.ok(chip.includes('#' + firstSeq), `回复条没标出目标：#${firstSeq} → ${chip}`);
     await page.fill('#entry-body', '回复：这条我有补充');
     await page.click('#entry-send');
-    await page.waitForFunction((n) => document.querySelectorAll('#thread .entry').length > n,
-      Number(await page.locator('#thread .entry').count()), { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction((n) => document.querySelectorAll('#thread > .entry').length > n,
+      Number(await page.locator('#thread > .entry').count()), { timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(600);
-    const last = page.locator('#thread .entry').last();
+    const last = page.locator('#thread > .entry').last();
     const meta = await last.locator('.meta').innerText();
     const body = await last.locator('.body').innerText();
     assert.equal(body, '回复：这条我有补充');
@@ -197,23 +201,65 @@ const main = async () => {
     return `回应 #${firstSeq} ｜ ${meta.replace(/\s+/g, ' ').trim()}`;
   });
 
-  await step('更正：自动切成"更正"类型，原条目被标为"已被 #N 更正"', async () => {
-    const target = page.locator('#thread .entry').first();
-    const targetSeq = await target.getAttribute('data-seq');
-    await target.locator('button[data-act="correct"]').click();
+  await step('更正：自动切成"更正"类型，并挂到原条目下面', async () => {
+    const first = page.locator('#thread > .entry').first();
+    const targetSeq = await first.getAttribute('data-seq');
+    await first.locator('.acts button[data-act="correct"]').first().click();
     await page.waitForSelector('#reply-chip.show', { timeout: 3000 });
     assert.equal(await page.locator('#entry-kind').inputValue(), 'retract', '更正应自动选中"更正"类型');
     await page.fill('#entry-body', '更正：上面那条结论作废，以这条为准');
     await page.click('#entry-send');
     await page.waitForTimeout(900);
-    const last = page.locator('#thread .entry').last();
-    const lastMeta = await last.locator('.meta').innerText();
-    assert.ok(lastMeta.includes('更正'), `类型应为更正：${lastMeta}`);
-    assert.ok(lastMeta.includes('回应'), `没记下回应关系：${lastMeta}`);
-    const corrected = page.locator(`#thread .entry[data-seq="${targetSeq}"]`);
-    const note = await corrected.locator('.fixed').innerText();
-    assert.match(note, new RegExp('已被 #\\d+ 更正'), `原条目没被标记：${note}`);
-    return `#${targetSeq} → ${note}`;
+
+    const toggle = first.locator('.corr-toggle');
+    await toggle.waitFor({ timeout: 5000 });
+    const toggleText = (await toggle.innerText()).replace(/\s+/g, ' ');
+    assert.match(toggleText, /已被 #\d+ 更正/, `没有折叠提示：${toggleText}`);
+
+    const nested = first.locator('.corrections');
+    assert.equal(await nested.isVisible(), false, '更正默认应收起');
+    await toggle.click();
+    await page.waitForTimeout(250);
+    const bodies = await nested.locator('.body').allInnerTexts();
+    assert.ok(bodies.some((text) => text.includes('以这条为准')), `展开后看不到更正内容：${bodies.join(' | ')}`);
+    const chipGone = await page.locator('#reply-chip.show').count();
+    assert.equal(chipGone, 0, '发送后回复条没有清掉');
+    return `#${targetSeq} → ${toggleText}`;
+  });
+
+  await step('并发更正：第二条更正提示"存在多个更正版本"', async () => {
+    const first = page.locator('#thread > .entry').first();
+    await first.locator('.acts button[data-act="correct"]').first().click();
+    await page.waitForSelector('#reply-chip.show', { timeout: 3000 });
+    await page.fill('#entry-body', '更正（另一个人）：以我这条为准');
+    await page.click('#entry-send');
+    await page.waitForTimeout(900);
+    const warn = await first.locator('.fixed').allInnerTexts();
+    assert.ok(warn.some((text) => text.includes('多个更正版本')), `没提示多个更正版本：${warn.join(' | ')}`);
+    const chip = (await first.locator('.corr-toggle').innerText()).replace(/\s+/g, ' ');
+    assert.match(chip, /共 2 条/, `折叠提示应显示 2 条更正：${chip}`);
+    return chip;
+  });
+
+  await step('更正链折叠：展开状态不被 4 秒自动刷新打回折叠', async () => {
+    const first = () => page.locator('#thread > .entry').first();
+    const nested = () => first().locator('.corrections');
+    const inside = await nested().locator('.entry').count();
+    assert.equal(inside, 2, `折叠区应有 2 条更正，实际 ${inside}`);
+
+    // 上一步点过"更正"，此时应已是展开态
+    await page.waitForTimeout(200);
+    assert.equal(await nested().isVisible(), true, '点过展开后应收起前保持展开');
+    await page.waitForTimeout(4600); // 等一次自动刷新
+    assert.equal(await nested().isVisible(), true, '自动刷新把展开状态打回了折叠');
+
+    await page.click('#toggle-corrections');
+    await page.waitForTimeout(400);
+    assert.equal(await nested().isVisible(), false, '一键收起后应隐藏');
+    await page.waitForTimeout(4600);
+    assert.equal(await nested().isVisible(), false, '自动刷新又把收起的更正展开了');
+    assert.equal(await page.locator('#toggle-corrections').innerText(), '展开全部更正');
+    return `折叠区 ${inside} 条更正，展开/收起都扛住自动刷新`;
   });
 
   await step('服务端也看得到这三条，且更正指回了被更正的那条', async () => {
@@ -255,11 +301,12 @@ const main = async () => {
   await page.waitForSelector('#drawer.open');
   await page.waitForTimeout(300);
   // 再截一张"回复态"：点某条的回复，让回复条和原条目标记同时可见
-  await page.locator('#thread .entry').first().locator('button[data-act="reply"]').click();
+  await page.locator('#thread > .entry').first().locator('.acts button[data-act="reply"]').first().click();
   await page.waitForSelector('#reply-chip.show');
   await page.fill('#entry-body', '回复 #1：补充一条，这条还没提交');
   await page.waitForTimeout(300);
   await page.screenshot({ path: outDir + '/board-reply.png' });
+  await page.screenshot({ path: outDir + '/board-corrections.png' });
   await page.click('#reply-cancel');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${outDir}/board-discussion.png` });
