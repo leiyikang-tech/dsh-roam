@@ -1,14 +1,15 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-30T06:02:46.356Z",
-  "total": 105,
+  "generatedAt": "2026-12-30T09:47:17.328Z",
+  "total": 111,
   "transport": {
-    "rest": 95,
+    "rest": 101,
     "internal": 7,
     "sse": 2,
     "ws": 1
   },
   "contracts": {
+    "API-DURABLE": 6,
     "API-TS-BOARD": 8,
     "API-WS-TEMPLATE": 4,
     "API-SS-SESSION": 4,
@@ -42,6 +43,41 @@
     "API-SS-003": 1
   },
   "operations": [
+    {
+      "operationId": "abortWorkflow",
+      "method": "POST",
+      "path": "/workflows/{workflowId}/abort",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-DURABLE",
+      "summary": "Abort a workflow and its open step tasks",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workflowId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
     {
       "operationId": "appendTaskDiscussion",
       "method": "POST",
@@ -949,6 +985,29 @@
       ]
     },
     {
+      "operationId": "createWorkflow",
+      "method": "POST",
+      "path": "/workflows",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-DURABLE",
+      "summary": "Create a durable workflow (one big task, many steps)",
+      "successStatus": 201,
+      "errorStatuses": [],
+      "parameters": [],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/WorkflowCreate",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "createWorkspaceExport",
       "method": "POST",
       "path": "/workspaces/{workspaceId}/exports",
@@ -1101,6 +1160,41 @@
       ],
       "requestBodyRequired": false,
       "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "decideWorkflowStep",
+      "method": "POST",
+      "path": "/workflows/{workflowId}/approve",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-DURABLE",
+      "summary": "Approve or reject a principal for a workflow",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workflowId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": "#/components/schemas/WorkflowApproval",
       "responseSchema": null,
       "security": [
         {
@@ -1698,6 +1792,41 @@
       "parameters": [
         {
           "name": "schemaId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getWorkflow",
+      "method": "GET",
+      "path": "/workflows/{workflowId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-DURABLE",
+      "summary": "Read one durable workflow with its checkpoints",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workflowId",
           "in": "path",
           "required": true
         }
@@ -2502,6 +2631,46 @@
         },
         {
           "name": "cursor",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listWorkflows",
+      "method": "GET",
+      "path": "/workflows",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-DURABLE",
+      "summary": "List durable workflows",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "state",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
           "in": "query",
           "required": false
         }
@@ -4103,6 +4272,41 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/SessionInputRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "tickWorkflow",
+      "method": "POST",
+      "path": "/workflows/{workflowId}/tick",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-DURABLE",
+      "summary": "Advance one durable workflow (idempotent)",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "workflowId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

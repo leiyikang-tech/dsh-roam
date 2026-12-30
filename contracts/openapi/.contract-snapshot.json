@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-28T05:51:34.020Z",
+  "generatedAt": "2026-12-30T09:47:54.054Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -1123,6 +1123,151 @@
       ],
       "enums": {}
     },
+    "listWorkflows": {
+      "method": "GET",
+      "path": "/workflows",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "500"
+      ],
+      "params": [
+        "limit:query:optional",
+        "state:query:optional"
+      ],
+      "enums": {}
+    },
+    "createWorkflow": {
+      "method": "POST",
+      "path": "/workflows",
+      "source": "paths",
+      "requestProps": [
+        "authorization",
+        "goal",
+        "policy",
+        "priority",
+        "restartLimit",
+        "steps",
+        "title"
+      ],
+      "requestRequired": [
+        "steps",
+        "title"
+      ],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {
+        "policy": [
+          "allSettled",
+          "failFast",
+          "any"
+        ]
+      }
+    },
+    "getWorkflow": {
+      "method": "GET",
+      "path": "/workflows/{workflowId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "500"
+      ],
+      "params": [
+        "workflowId:path:required"
+      ],
+      "enums": {}
+    },
+    "tickWorkflow": {
+      "method": "POST",
+      "path": "/workflows/{workflowId}/tick",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "workflowId:path:required"
+      ],
+      "enums": {}
+    },
+    "decideWorkflowStep": {
+      "method": "POST",
+      "path": "/workflows/{workflowId}/approve",
+      "source": "paths",
+      "requestProps": [
+        "decision",
+        "note",
+        "principal"
+      ],
+      "requestRequired": [
+        "principal"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "workflowId:path:required"
+      ],
+      "enums": {
+        "decision": [
+          "approved",
+          "rejected"
+        ]
+      }
+    },
+    "abortWorkflow": {
+      "method": "POST",
+      "path": "/workflows/{workflowId}/abort",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "workflowId:path:required"
+      ],
+      "enums": {}
+    },
     "listTasks": {
       "method": "GET",
       "path": "/tasks",
@@ -1143,6 +1288,36 @@
       ],
       "enums": {}
     },
+    "createTask": {
+      "method": "POST",
+      "path": "/tasks",
+      "source": "paths",
+      "requestProps": [
+        "goal",
+        "priority",
+        "title"
+      ],
+      "requestRequired": [
+        "title"
+      ],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:optional"
+      ],
+      "enums": {
+        "priority": [
+          "low",
+          "normal",
+          "high"
+        ]
+      }
+    },
     "getTask": {
       "method": "GET",
       "path": "/tasks/{taskId}",
@@ -1159,6 +1334,116 @@
       ],
       "params": [
         "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "transitionTask": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/transition",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "satisfiedGuards",
+        "to"
+      ],
+      "requestRequired": [
+        "to"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:optional",
+        "taskId:path:required"
+      ],
+      "enums": {
+        "to": [
+          "QUEUED",
+          "RUNNING",
+          "WAITING",
+          "PAUSED",
+          "COMPLETED",
+          "FAILED",
+          "CANCELLED"
+        ]
+      }
+    },
+    "claimTask": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/claim",
+      "source": "paths",
+      "requestProps": [
+        "leaseSeconds"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:optional",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "decideTaskApproval": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/approval",
+      "source": "paths",
+      "requestProps": [
+        "decision",
+        "note"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:optional",
+        "taskId:path:required"
+      ],
+      "enums": {
+        "decision": [
+          "request",
+          "approve",
+          "reject"
+        ]
+      }
+    },
+    "claimNextTask": {
+      "method": "POST",
+      "path": "/tasks/claim-next",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:optional"
       ],
       "enums": {}
     },
@@ -1294,6 +1579,84 @@
         "taskId:path:required"
       ],
       "enums": {}
+    },
+    "listAuditEvents": {
+      "method": "GET",
+      "path": "/audit",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "500"
+      ],
+      "params": [
+        "limit:query:optional",
+        "taskId:query:optional"
+      ],
+      "enums": {}
+    },
+    "listTaskDiscussion": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/discussion",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422",
+        "429",
+        "500"
+      ],
+      "params": [
+        "cursor:query:optional",
+        "limit:query:optional",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "appendTaskDiscussion": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/discussion",
+      "source": "paths",
+      "requestProps": [
+        "body",
+        "kind",
+        "replyTo",
+        "source"
+      ],
+      "requestRequired": [
+        "body"
+      ],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "500"
+      ],
+      "params": [
+        "Idempotency-Key:header:optional",
+        "taskId:path:required"
+      ],
+      "enums": {
+        "kind": [
+          "comment",
+          "update",
+          "feedback",
+          "decision",
+          "retract"
+        ]
+      }
     },
     "recordSideEffectIntent": {
       "method": "POST",

@@ -4,7 +4,7 @@
  * 这里编码的不是通用 OpenAPI lint，而是《DSH Roam 系统设计说明书》里对本项目有约束力的规则：
  *  - 6.1 通用协议：前缀、包络、错误结构、幂等键、并发版本、分页上限
  *  - 2.5 硬约束：C-04 写操作幂等、C-05 高风险判权、C-06 事件脱敏（由 kernel 保证，不在契约层）
- *  - 附录 B：29 契约 / 95 操作 / 传输分布
+ *  - 附录 B：30 契约 / 101 操作 / 传输分布
  * 任何规则失败都给出可定位的 operationId 与修复指引。
  */
 import type { OpenAPI } from './types.ts';
@@ -526,11 +526,11 @@ export const rules: Rule[] = [
           });
         }
       };
-      expect('REST 操作', rest, 95);
+      expect('REST 操作', rest, 101);
       expect('内部契约操作', internal, 7);
       expect('SSE 操作', sse, 2);
       expect('WS 操作', ws, 1);
-      expect('总操作', rest + internal + sse + ws, 105);
+      expect('总操作', rest + internal + sse + ws, 111);
       expect('契约包', contracts.size, EXPECTED_CONTRACTS.length);
 
       const missing = EXPECTED_CONTRACTS.filter((c) => !contracts.has(c));
@@ -575,6 +575,7 @@ export const rules: Rule[] = [
 
 /** 冻结的 29 个契约包（附录 B / 契约矩阵 V1.1） */
 export const EXPECTED_CONTRACTS: readonly string[] = [
+  'API-DURABLE',
   'API-SS-001',
   'API-SS-003',
   'API-MB-003',

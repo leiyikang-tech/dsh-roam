@@ -2325,6 +2325,306 @@ paths:
       x-contract-id: API-RM-TELEMETRY
       x-related-requirements: RM-10
       x-implementation-type: ROAM_NEW
+  /workflows:
+    get:
+      operationId: listWorkflows
+      summary: List durable workflows
+      description: 'List durable workflows of one tenant. A durable workflow is one
+        big task split into steps that run as ordinary tasks; the checkpoint lives
+        on the workflow so a restart resumes instead of losing progress. Contract:
+        API-DURABLE.'
+      tags:
+      - TS
+      parameters:
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+          '200':
+            description: ????
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/WorkflowPage'
+                    meta:
+                      $ref: '#/components/schemas/ResponseMeta'
+                  required:
+                  - data
+                  - meta
+                  additionalProperties: false
+          '400':
+            $ref: '#/components/responses/BadRequest'
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          '403':
+            $ref: '#/components/responses/Forbidden'
+          '404':
+            $ref: '#/components/responses/NotFound'
+          '500':
+            $ref: '#/components/responses/InternalError'
+      x-contract-id: API-DURABLE
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
+    post:
+      operationId: createWorkflow
+      summary: Create a durable workflow (one big task, many steps)
+      description: 'Create one durable workflow. Each step becomes a real task (so
+        claim, lease, audit and the board all keep working); steps carry dependsOn
+        and are advanced only when their dependencies are DONE. Cross-principal
+        steps need authorization: the principal must be allowlisted, and when
+        requireApproval is set the owner must approve first. Contract: API-DURABLE.'
+      tags:
+      - TS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowCreate'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+      responses:
+        '201':
+          description: ????
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Workflow'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-DURABLE
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
+  /workflows/{workflowId}:
+    get:
+      operationId: getWorkflow
+      summary: Read one durable workflow with its checkpoints
+      description: 'Read one workflow: step states, blockers (authorization), restart
+        counters. Contract: API-DURABLE.'
+      tags:
+      - TS
+      parameters:
+      - name: workflowId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+          '200':
+            description: ????
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Workflow'
+                    meta:
+                      $ref: '#/components/schemas/ResponseMeta'
+                  required:
+                  - data
+                  - meta
+                  additionalProperties: false
+          '400':
+            $ref: '#/components/responses/BadRequest'
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          '403':
+            $ref: '#/components/responses/Forbidden'
+          '404':
+            $ref: '#/components/responses/NotFound'
+          '500':
+            $ref: '#/components/responses/InternalError'
+      x-contract-id: API-DURABLE
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
+  /workflows/{workflowId}/tick:
+    post:
+      operationId: tickWorkflow
+      summary: Advance one durable workflow (idempotent)
+      description: 'Advance the workflow from its checkpoint: create tasks for ready
+        steps, settle finished ones, requeue steps interrupted by a crash. Idempotent:
+        calling it twice never creates a step task twice. Contract: API-DURABLE.'
+      tags:
+      - TS
+      parameters:
+      - name: workflowId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+      responses:
+          '200':
+            description: ????
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Workflow'
+                    meta:
+                      $ref: '#/components/schemas/ResponseMeta'
+                  required:
+                  - data
+                  - meta
+                  additionalProperties: false
+          '400':
+            $ref: '#/components/responses/BadRequest'
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          '403':
+            $ref: '#/components/responses/Forbidden'
+          '404':
+            $ref: '#/components/responses/NotFound'
+          '500':
+            $ref: '#/components/responses/InternalError'
+      x-contract-id: API-DURABLE
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
+  /workflows/{workflowId}/approve:
+    post:
+      operationId: decideWorkflowStep
+      summary: Approve or reject a principal for a workflow
+      description: 'Record the owner decision that lets a cross-principal step run.
+        Only the workflow owner may decide. Contract: API-DURABLE.'
+      tags:
+      - TS
+      parameters:
+      - name: workflowId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowApproval'
+      responses:
+          '200':
+            description: ????
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Workflow'
+                    meta:
+                      $ref: '#/components/schemas/ResponseMeta'
+                  required:
+                  - data
+                  - meta
+                  additionalProperties: false
+          '400':
+            $ref: '#/components/responses/BadRequest'
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          '403':
+            $ref: '#/components/responses/Forbidden'
+          '404':
+            $ref: '#/components/responses/NotFound'
+          '500':
+            $ref: '#/components/responses/InternalError'
+      x-contract-id: API-DURABLE
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
+  /workflows/{workflowId}/abort:
+    post:
+      operationId: abortWorkflow
+      summary: Abort a workflow and its open step tasks
+      description: 'Abort the workflow: the parent task and every non-terminal step
+        task are cancelled, so a stopped workflow does not keep running on the board.
+        Only the owner may abort. Contract: API-DURABLE.'
+      tags:
+      - TS
+      parameters:
+      - name: workflowId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+      responses:
+          '200':
+            description: ????
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Workflow'
+                    meta:
+                      $ref: '#/components/schemas/ResponseMeta'
+                  required:
+                  - data
+                  - meta
+                  additionalProperties: false
+          '400':
+            $ref: '#/components/responses/BadRequest'
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          '403':
+            $ref: '#/components/responses/Forbidden'
+          '404':
+            $ref: '#/components/responses/NotFound'
+          '500':
+            $ref: '#/components/responses/InternalError'
+      x-contract-id: API-DURABLE
+      x-related-requirements: TS-01
+      x-implementation-type: ROAM_NEW
   /tasks:
     get:
       operationId: listTasks
@@ -6691,6 +6991,199 @@ components:
       - version
       - createdAt
       - updatedAt
+      additionalProperties: false
+    WorkflowStep:
+      type: object
+      required:
+      - stepId
+      - name
+      properties:
+        stepId:
+          type: string
+        name:
+          type: string
+        dependsOn:
+          type: array
+          items:
+            type: string
+        assignee:
+          type: string
+        goal:
+          type: string
+      additionalProperties: false
+    WorkflowStepState:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - PENDING
+          - READY
+          - RUNNING
+          - DONE
+          - FAILED
+          - BLOCKED
+          - SKIPPED
+        taskId:
+          type: string
+        attempts:
+          type: integer
+        restarts:
+          type: integer
+        blockedReason:
+          type: string
+        outcome:
+          type: string
+        startedAt:
+          type: string
+        endedAt:
+          type: string
+      additionalProperties: false
+    Workflow:
+      type: object
+      required:
+      - id
+      - workflowId
+      - title
+      - state
+      - steps
+      properties:
+        id:
+          type: string
+        workflowId:
+          type: string
+        parentTaskId:
+          type: string
+        title:
+          type: string
+        goal:
+          type: string
+        state:
+          type: string
+          enum:
+          - RUNNING
+          - WAITING_APPROVAL
+          - COMPLETED
+          - FAILED
+          - ABORTED
+        policy:
+          type: string
+          enum:
+          - allSettled
+          - failFast
+          - any
+        authorization:
+          type: object
+          properties:
+            owner:
+              type: string
+            allowed:
+              type: array
+              items:
+                type: string
+            requireApproval:
+              type: boolean
+            approvals:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  decision:
+                    type: string
+                    enum:
+                    - approved
+                    - rejected
+                  by:
+                    type: string
+                  at:
+                    type: string
+        restartLimit:
+          type: integer
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStep'
+        stepStates:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/WorkflowStepState'
+        applied:
+          type: array
+          items:
+            type: object
+        created:
+          type: array
+          items:
+            type: string
+        version:
+          type: integer
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      additionalProperties: false
+    WorkflowPage:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workflow'
+        nextCursor:
+          type: string
+      additionalProperties: false
+    WorkflowCreate:
+      type: object
+      required:
+      - title
+      - steps
+      properties:
+        title:
+          type: string
+        goal:
+          type: string
+        priority:
+          type: string
+        policy:
+          type: string
+          enum:
+          - allSettled
+          - failFast
+          - any
+        restartLimit:
+          type: integer
+        authorization:
+          type: object
+          properties:
+            allowed:
+              type: array
+              items:
+                type: string
+            requireApproval:
+              type: boolean
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowStep'
+      additionalProperties: false
+    WorkflowApproval:
+      type: object
+      required:
+      - principal
+      properties:
+        principal:
+          type: string
+        decision:
+          type: string
+          enum:
+          - approved
+          - rejected
+        note:
+          type: string
       additionalProperties: false
     TaskPage:
       type: object

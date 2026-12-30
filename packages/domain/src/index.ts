@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
 import { MACHINES, apply as applyTransition, type Machine } from '../../state-machines/src/index.ts';
 import { decide as decideApproval, evaluate as evaluateApproval } from '../../approval/src/index.ts';
+import { advance as advanceWorkflow, type WorkflowDoc } from './durable.ts';
 import {
   evaluatePolicy,
   gradeDeviceRisk,
@@ -1118,6 +1119,8 @@ const sideEffects = { collection: 'side_effect', prefix: 'sfx' };
 const attempts = { collection: 'task_attempt', prefix: 'att' };
 const discussions = { collection: 'task_discussion', prefix: 'tdis' };
 const auditEvents = { collection: 'audit_event', prefix: 'aud' };
+/** durable 工作流：一个大任务 = 若干子任务 + 检查点 */
+const workflows = { collection: 'workflow', prefix: 'wf' };
 /** 每个租户的审计链头：seq 与最后一条的 hash。跨进程分配 seq 靠对它做 CAS。 */
 const auditHead = { collection: 'audit_head', id: 'head' };
 const fileTransfers = { collection: 'host_file_transfer', prefix: 'xfer' };
@@ -2016,6 +2019,255 @@ export function domainRoutes(): RouteSpec[] {
       }),
     r('getTask', 'GET', '/tasks/{taskId}', 'API-TS-QUERY', scope('task', 'read'),
       getHandler(tasks.collection, 'taskId')),
+
+    // ---------------------------------------------------------------- durable 工作流
+    // 一个大任务拆成多个子任务，按依赖推进；跨人必须授权；推进幂等、可恢复。
+    r('createWorkflow', 'POST', '/workflows', 'API-DURABLE', scope('task', 'write'),
+      async (input) => {
+        const body = cleanBody(input.body);
+        requireString(body, 'title');
+        const rawSteps = Array.isArray(body.steps) ? body.steps : [];
+        if (rawSteps.length === 0) throw new RoamError('INVALID_ARGUMENT', 'steps 至少要有一个步骤');
+
+        const steps: Array<{ stepId: string; name: string; dependsOn: string[]; assignee?: string; goal?: string }> = [];
+        const seen = new Set<string>();
+        for (const [index, raw] of rawSteps.entries()) {
+          const item = (raw ?? {}) as Record<string, unknown>;
+          const stepId = typeof item.stepId === 'string' && item.stepId.trim() ? item.stepId.trim() : `step${index + 1}`;
+          if (seen.has(stepId)) throw new RoamError('INVALID_ARGUMENT', `步骤 id 重复：${stepId}`);
+          seen.add(stepId);
+          const dependsOn = Array.isArray(item.dependsOn) ? item.dependsOn.map(String) : [];
+          steps.push({
+            stepId,
+            name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : stepId,
+            dependsOn,
+            ...(typeof item.assignee === 'string' && item.assignee.trim() ? { assignee: item.assignee.trim() } : {}),
+            ...(typeof item.goal === 'string' && item.goal.trim() ? { goal: item.goal.trim() } : {}),
+          });
+        }
+        // 依赖必须存在，且不能成环（拓扑检查在这里做一次，运行时就不用再猜）
+        for (const step of steps) {
+          for (const dependency of step.dependsOn) {
+            if (!seen.has(dependency)) throw new RoamError('INVALID_ARGUMENT', `${step.stepId} 依赖了不存在的步骤 ${dependency}`);
+            if (dependency === step.stepId) throw new RoamError('INVALID_ARGUMENT', `${step.stepId} 不能依赖自己`);
+          }
+        }
+        const visiting = new Set<string>();
+        const visited = new Set<string>();
+        const byId = new Map(steps.map((step) => [step.stepId, step]));
+        const walk = (stepId: string): void => {
+          if (visited.has(stepId)) return;
+          if (visiting.has(stepId)) throw new RoamError('INVALID_ARGUMENT', `步骤依赖成环：${stepId}`);
+          visiting.add(stepId);
+          for (const dependency of byId.get(stepId)?.dependsOn ?? []) walk(dependency);
+          visiting.delete(stepId);
+          visited.add(stepId);
+        };
+        for (const step of steps) walk(step.stepId);
+
+        // 大任务本身也是一条任务：看板上要看得见，子任务挂在它下面
+        const parentId = newId(tasks.prefix);
+        const now = nowIso(input.deps);
+        await input.deps.store.put({
+          id: parentId,
+          tenantId: input.ctx.tenantId,
+          collection: tasks.collection,
+          data: {
+            taskId: parentId,
+            title: String(body.title),
+            ...(typeof body.goal === 'string' && body.goal.length > 0 ? { goal: body.goal } : {}),
+            priority: typeof body.priority === 'string' && body.priority.length > 0 ? body.priority : 'normal',
+            state: 'RUNNING',
+            version: 1,
+            tenantId: input.ctx.tenantId,
+            contextId: `ctx_${newId('wf')}`,
+            createdBy: input.ctx.principalId,
+            owner: input.ctx.principalId,
+            approval: 'none',
+            source: input.ctx.channel ?? 'api',
+            kind: 'workflow-parent',
+            ...(input.ctx.deviceId ? { createdDeviceId: input.ctx.deviceId } : {}),
+          },
+        });
+
+        const id = newId(workflows.prefix);
+        const doc: WorkflowDoc & { parentTaskId: string } = {
+          workflowId: id,
+          parentTaskId: parentId,
+          title: String(body.title),
+          ...(typeof body.goal === 'string' && body.goal.length > 0 ? { goal: body.goal } : {}),
+          state: 'RUNNING',
+          policy: body.policy === 'failFast' || body.policy === 'any' ? body.policy : 'allSettled',
+          authorization: {
+            owner: input.ctx.principalId,
+            allowed: Array.isArray((body.authorization as Record<string, unknown>)?.allowed)
+              ? ((body.authorization as Record<string, unknown>).allowed as unknown[]).map(String)
+              : Array.isArray(body.allowed)
+                ? (body.allowed as unknown[]).map(String)
+                : [],
+            requireApproval: Boolean(
+              (body.authorization as Record<string, unknown>)?.requireApproval ?? body.requireApproval ?? false,
+            ),
+            approvals: {},
+          },
+          restartLimit: Number.isFinite(Number(body.restartLimit)) ? Math.max(0, Number(body.restartLimit)) : 3,
+          steps,
+          stepStates: Object.fromEntries(steps.map((step) => [step.stepId, { status: 'PENDING', attempts: 0, restarts: 0 }])),
+          createdAt: now,
+          updatedAt: now,
+        };
+        const saved = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: workflows.collection,
+          data: doc as unknown as Record<string, unknown>,
+        });
+        await appendAudit(input, { type: 'workflow', action: 'created', taskId: parentId, detail: { workflowId: id, steps: steps.length } });
+        return { status: 201, data: present(saved) };
+      }),
+
+    r('getWorkflow', 'GET', '/workflows/{workflowId}', 'API-DURABLE', scope('task', 'read'),
+      async (input) => ({ data: present(await load(input, workflows.collection, param(input, 'workflowId'))) })),
+
+    r('listWorkflows', 'GET', '/workflows', 'API-DURABLE', scope('task', 'read'),
+      listHandler(workflows.collection, { filterKeys: ['state'] })),
+
+    r('tickWorkflow', 'POST', '/workflows/{workflowId}/tick', 'API-DURABLE', scope('task', 'write'),
+      async (input) => {
+        const id = param(input, 'workflowId');
+        const doc = await load(input, workflows.collection, id);
+        const workflow = doc.data as unknown as WorkflowDoc;
+        // 任务的当前状态：引擎只读，不自己改任务
+        const taskStates: Record<string, { state: string; updatedAt?: string }> = {};
+        for (const state of Object.values(workflow.stepStates ?? {})) {
+          if (!state.taskId) continue;
+          const task = await input.deps.store.get(input.ctx.tenantId, tasks.collection, state.taskId);
+          if (task) taskStates[state.taskId] = { state: String(task.data.state ?? 'QUEUED'), updatedAt: task.updatedAt };
+        }
+        const result = advanceWorkflow(workflow, { now: nowIso(input.deps), taskStates });
+        const stepStates = result.stepStates;
+
+        // 建任务（幂等：已有 taskId 的步骤不会走到这里）
+        for (const item of result.create) {
+          const childId = newId(tasks.prefix);
+          await input.deps.store.put({
+            id: childId,
+            tenantId: input.ctx.tenantId,
+            collection: tasks.collection,
+            data: {
+              taskId: childId,
+              title: item.title,
+              ...(item.goal ? { goal: item.goal } : {}),
+              priority: 'normal',
+              state: 'QUEUED',
+              version: 1,
+              tenantId: input.ctx.tenantId,
+              contextId: `ctx_${newId('wf')}`,
+              createdBy: input.ctx.principalId,
+              owner: item.assignee,
+              assignee: item.assignee,
+              approval: 'none',
+              source: input.ctx.channel ?? 'api',
+              parentTaskId: (workflow as unknown as { parentTaskId?: string }).parentTaskId,
+              workflowId: id,
+              workflowStep: item.stepId,
+            },
+          });
+          stepStates[item.stepId] = { ...stepStates[item.stepId], taskId: childId, status: 'RUNNING', attempts: (stepStates[item.stepId].attempts ?? 0) + 1, startedAt: nowIso(input.deps) };
+        }
+        // markRunning 但已有任务的步骤：只把状态推进到 RUNNING
+        for (const stepId of result.markRunning) {
+          if (stepStates[stepId].status === 'READY') {
+            stepStates[stepId] = { ...stepStates[stepId], status: 'RUNNING', startedAt: stepStates[stepId].startedAt ?? nowIso(input.deps) };
+          }
+        }
+
+        const next: Record<string, unknown> = {
+          ...(doc.data as Record<string, unknown>),
+          stepStates,
+          updatedAt: nowIso(input.deps),
+          ...(result.workflowState ? { state: result.workflowState } : {}),
+        };
+        const saved = await input.deps.store.put({ id, tenantId: input.ctx.tenantId, collection: workflows.collection, data: next });
+        if (result.transitions.length > 0 || result.create.length > 0) {
+          await appendAudit(input, {
+            type: 'workflow',
+            action: 'tick',
+            taskId: (workflow as unknown as { parentTaskId?: string }).parentTaskId,
+            detail: { workflowId: id, transitions: result.transitions, created: result.create.map((item) => item.stepId) },
+          });
+        }
+        return { data: { ...present(saved), applied: result.transitions, created: result.create.map((item) => item.stepId) } };
+      }),
+
+    r('decideWorkflowStep', 'POST', '/workflows/{workflowId}/approve', 'API-DURABLE', scope('task', 'write'),
+      async (input) => {
+        const id = param(input, 'workflowId');
+        const doc = await load(input, workflows.collection, id);
+        const workflow = doc.data as unknown as WorkflowDoc;
+        if (input.ctx.principalId !== workflow.authorization.owner) {
+          throw new RoamError('PERMISSION_DENIED', '只有工作流所有者可以审批');
+        }
+        const body = cleanBody(input.body);
+        requireString(body, 'principal');
+        const principal = String(body.principal);
+        const decision = body.decision === 'rejected' ? 'rejected' : 'approved';
+        const approvals = { ...workflow.authorization.approvals, [principal]: { decision, by: input.ctx.principalId, at: nowIso(input.deps), ...(typeof body.note === 'string' ? { note: body.note } : {}) } };
+        const saved = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: workflows.collection,
+          data: { ...(doc.data as Record<string, unknown>), authorization: { ...workflow.authorization, approvals }, updatedAt: nowIso(input.deps) },
+        });
+        await appendAudit(input, { type: 'workflow', action: 'approval', taskId: (workflow as unknown as { parentTaskId?: string }).parentTaskId, detail: { workflowId: id, principal, decision } });
+        return { data: present(saved) };
+      }),
+
+    r('abortWorkflow', 'POST', '/workflows/{workflowId}/abort', 'API-DURABLE', scope('task', 'write'),
+      async (input) => {
+        const id = param(input, 'workflowId');
+        const doc = await load(input, workflows.collection, id);
+        const workflow = doc.data as unknown as WorkflowDoc;
+        if (input.ctx.principalId !== workflow.authorization.owner) {
+          throw new RoamError('PERMISSION_DENIED', '只有工作流所有者可以中止');
+        }
+        // 中止要连子任务一起收：否则父任务停了、子任务还在板上跑
+        let cancelled = 0;
+        for (const state of Object.values(workflow.stepStates ?? {})) {
+          if (!state.taskId) continue;
+          const task = await input.deps.store.get(input.ctx.tenantId, tasks.collection, state.taskId);
+          if (!task) continue;
+          const taskState = String(task.data.state ?? '');
+          if (taskState === 'COMPLETED' || taskState === 'CANCELLED' || taskState === 'FAILED') continue;
+          await input.deps.store.put({
+            id: task.id,
+            tenantId: input.ctx.tenantId,
+            collection: tasks.collection,
+            data: { ...(task.data as Record<string, unknown>), state: 'CANCELLED', version: Number(task.data.version ?? 1) + 1 },
+          });
+          cancelled += 1;
+        }
+        const parentId = (workflow as unknown as { parentTaskId?: string }).parentTaskId;
+        if (parentId) {
+          const parent = await input.deps.store.get(input.ctx.tenantId, tasks.collection, parentId);
+          if (parent) {
+            await input.deps.store.put({
+              id: parent.id,
+              tenantId: input.ctx.tenantId,
+              collection: tasks.collection,
+              data: { ...(parent.data as Record<string, unknown>), state: 'CANCELLED', version: Number(parent.data.version ?? 1) + 1 },
+            });
+          }
+        }
+        const saved = await input.deps.store.put({
+          id,
+          tenantId: input.ctx.tenantId,
+          collection: workflows.collection,
+          data: { ...(doc.data as Record<string, unknown>), state: 'ABORTED', updatedAt: nowIso(input.deps) },
+        });
+        await appendAudit(input, { type: 'workflow', action: 'aborted', taskId: parentId, detail: { workflowId: id, cancelled } });
+        return { data: { ...present(saved), cancelledTasks: cancelled } };
+      }),
 
     // API-TS-BOARD —— 任务板的写面：建任务、按状态机推进。
     // 为什么需要：只读板子是"看板"，不是"任务板"——演示时要能当场新建、当场推进，
