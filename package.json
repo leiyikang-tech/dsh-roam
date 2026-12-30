@@ -39,7 +39,8 @@
     "purge:test-data": "node --experimental-strip-types tools/purge-test-data.mjs",
     "audit:verify": "node tools/audit-archive-verify.mjs",
     "test:pg": "node --experimental-strip-types --test apps/roam-api/test/pg-store.test.ts",
-    "check:shared": "node tools/plugin-shared-check.mjs"
+    "check:shared": "node tools/plugin-shared-check.mjs",
+    "plugin:doctor": "node tools/plugin-doctor.mjs"
   },
   "dependencies": {
     "fastify": "^5.2.1",
