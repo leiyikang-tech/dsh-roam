@@ -510,3 +510,54 @@ test('归档轮转：超过大小上限就切新文件，分段校验仍然通�
     else process.env.ROAM_AUDIT_ROTATE_BYTES = before.bytes;
   }
 });
+
+test('归档分段只保留最近的若干段：老段删掉，但把"删到哪"记清楚', async () => {
+  const { mkdtempSync, readdirSync, existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'roam-audit-prune-'));
+  const before = {
+    limit: process.env.ROAM_AUDIT_MAX_EVENTS,
+    dir: process.env.ROAM_AUDIT_ARCHIVE_DIR,
+    bytes: process.env.ROAM_AUDIT_ROTATE_BYTES,
+    keep: process.env.ROAM_AUDIT_KEEP_SEGMENTS,
+  };
+  process.env.ROAM_AUDIT_MAX_EVENTS = '20';
+  process.env.ROAM_AUDIT_ARCHIVE_DIR = dir;
+  process.env.ROAM_AUDIT_ROTATE_BYTES = '1024'; // 1 KB 就切，很快就有很多段
+  process.env.ROAM_AUDIT_KEEP_SEGMENTS = '2';
+  try {
+    const server = app();
+    for (let i = 0; i < 200; i += 1) {
+      await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: `裁段 ${i}` } });
+      if (i % 10 === 0) await audit(server, '?limit=1000');
+    }
+    const data = (await audit(server, '?limit=1000&verifyArchive=1')).json().data;
+
+    assert.equal(data.verified, true, `链校验失败，断点 ${data.brokenAt}`);
+    assert.ok(data.archiveIntegrity.segments.length <= 2, `最多留 2 段，实际 ${data.archiveIntegrity.segments.length}`);
+    assert.ok(data.archived.prunedUpTo > 0, '应记录被删到的位置');
+    assert.ok(data.archived.prunedSegments > 0, '应记录删了几段');
+    assert.ok(
+      data.archived.prunedUpTo < data.verifiedFrom,
+      `删除位置应早于可校验起点：${data.archived.prunedUpTo} vs ${data.verifiedFrom}`,
+    );
+
+    // 磁盘上真的只剩这么多分段文件
+    const files = readdirSync(dir).filter((name: string) => name.endsWith('.jsonl'));
+    assert.ok(files.length <= 2, `磁盘上留了 ${files.length} 个文件`);
+    for (const segment of data.archiveIntegrity.segments) {
+      assert.ok(existsSync(segment.file), `清单里的分段应存在：${segment.file}`);
+    }
+    assert.equal(data.archiveIntegrity.hashMatches, true);
+  } finally {
+    if (before.limit === undefined) delete process.env.ROAM_AUDIT_MAX_EVENTS;
+    else process.env.ROAM_AUDIT_MAX_EVENTS = before.limit;
+    if (before.dir === undefined) delete process.env.ROAM_AUDIT_ARCHIVE_DIR;
+    else process.env.ROAM_AUDIT_ARCHIVE_DIR = before.dir;
+    if (before.bytes === undefined) delete process.env.ROAM_AUDIT_ROTATE_BYTES;
+    else process.env.ROAM_AUDIT_ROTATE_BYTES = before.bytes;
+    if (before.keep === undefined) delete process.env.ROAM_AUDIT_KEEP_SEGMENTS;
+    else process.env.ROAM_AUDIT_KEEP_SEGMENTS = before.keep;
+  }
+});

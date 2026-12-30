@@ -4,7 +4,7 @@
  *       状态迁移一律经 packages/state-machines 的 apply()，非法迁移抛 STATE_CONFLICT。
  */
 import { createHash } from 'node:crypto';
-import { appendFile, mkdir } from 'node:fs/promises';
+import { appendFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -591,6 +591,12 @@ function archiveDir(): string {
   return process.env.ROAM_AUDIT_ARCHIVE_DIR ?? join(process.cwd(), '.roam-audit-archive');
 }
 
+/** 最多保留多少个归档分段；更老的整段删掉（默认 10 段，配合 8 MB ≈ 80 MB 上限） */
+function keepSegments(): number {
+  const raw = Number(process.env.ROAM_AUDIT_KEEP_SEGMENTS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 10;
+}
+
 /** 单个归档文件的大小上限；超过就切新文件（默认 8 MB） */
 function rotateBytes(): number {
   const raw = Number(process.env.ROAM_AUDIT_ROTATE_BYTES ?? '');
@@ -795,6 +801,35 @@ async function trimAndArchive(input: HandlerInput, events: Document[]): Promise<
     segments.push(current);
   }
 
+  // 超过保留段数的老段：整段删掉，并把"删到哪"记进检查点。
+  // 不记的话，/audit 会报一个自己解释不了的 verifiedFrom，看起来像"链从中间开始"。
+  const keep = keepSegments();
+  let prunedUpTo = Number((previous?.data as Record<string, unknown> | undefined)?.prunedUpTo ?? 0) || 0;
+  let prunedSegments = Number((previous?.data as Record<string, unknown> | undefined)?.prunedSegments ?? 0) || 0;
+  while (segments.length > keep) {
+    const oldest = segments.shift()!;
+    try {
+      if (existsSync(oldest.file)) await rm(oldest.file, { force: true });
+    } catch {
+      /* 删不掉不影响主流程，下一轮再试 */
+    }
+    prunedUpTo = oldest.toSeq;
+    prunedSegments += 1;
+  }
+  if (segments.length === 0) {
+    // 全删光了：立刻新建一段，否则没有地方可写
+    const fresh = {
+      file: join(dir, segmentName(input.ctx.tenantId, now, 1)),
+      entries: 0,
+      fromSeq: Number(toArchive[0].data.seq),
+      toSeq: Number(last.data.seq),
+      sha256: '',
+      updatedAt: now,
+    };
+    segments.push(fresh);
+  }
+  if (!current || !segments.includes(current)) current = segments[segments.length - 1];
+
   const lines = toArchive.map((doc) => JSON.stringify(doc.data)).join('\n') + '\n';
   await appendFile(current.file, lines, 'utf8');
   current.entries += toArchive.length;
@@ -812,6 +847,8 @@ async function trimAndArchive(input: HandlerInput, events: Document[]): Promise<
       archivedCount: (Number(previous?.data.archivedCount ?? 0) || 0) + toArchive.length,
       // 新字段：分段清单；旧字段保留，方便老读者/老文档对照
       segments,
+      prunedUpTo,
+      prunedSegments,
       archiveFile: current.file,
       archiveSha256: current.sha256,
       updatedAt: now,
@@ -2204,6 +2241,8 @@ export function domainRoutes(): RouteSpec[] {
               ? {
                   archived: {
                     upToSeq: checkpoint.seq,
+                    prunedUpTo: Number((await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id))?.data.prunedUpTo ?? 0) || 0,
+                    prunedSegments: Number((await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id))?.data.prunedSegments ?? 0) || 0,
                     file: String((await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id))?.data.archiveFile ?? ''),
                     sha256: String((await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id))?.data.archiveSha256 ?? ''),
                   },

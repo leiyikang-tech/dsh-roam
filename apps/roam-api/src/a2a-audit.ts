@@ -30,8 +30,18 @@ export function currentA2AIdentity(): A2AIdentity | undefined {
 }
 
 /**
- * 装饰 TaskPort：只包写操作。
- * 读（get/list/findByMessage）不记审计——审计是"谁改了什么"，不是访问日志。
+ * 读操作要不要进审计？
+ *
+ * 默认不记：A2A 客户端通常是"发一条、然后每秒 GetTask 轮询"，把读也记下来，
+ * 一天就能把审计撑到几十万条，真正要查的写事件会被埋掉。
+ * 需要"谁查过我的任务"这种合规场景时，设 ROAM_AUDIT_A2A_READS=1 打开。
+ */
+function auditReads(): boolean {
+  return process.env.ROAM_AUDIT_A2A_READS === '1' || process.env.ROAM_AUDIT_A2A_READS === 'true';
+}
+
+/**
+ * 装饰 TaskPort：包写操作；读操作按开关决定是否留痕。
  */
 export function auditedTaskPort(
   inner: TaskPort,
@@ -67,9 +77,26 @@ export function auditedTaskPort(
       return task;
     },
 
-    get: (tenantId, taskId) => inner.get(tenantId, taskId),
+    async get(tenantId, taskId) {
+      const task = await inner.get(tenantId, taskId);
+      if (auditReads()) {
+        await record(tenantId, { action: 'a2a-read', taskId, detail: { method: 'GetTask', found: Boolean(task) } });
+      }
+      return task;
+    },
 
-    list: (tenantId, options) => inner.list(tenantId, options),
+    async list(tenantId, options) {
+      const items = await inner.list(tenantId, options);
+      if (auditReads()) {
+        await record(tenantId, {
+          action: 'a2a-read',
+          // 列表没有单个 taskId：记成租户级事件，taskId 留空
+          taskId: '',
+          detail: { method: 'ListTasks', count: items.length, contextId: options?.contextId ?? null },
+        });
+      }
+      return items;
+    },
 
     async transition(
       tenantId: string,
@@ -102,7 +129,17 @@ export function auditedTaskPort(
       return task;
     },
 
-    ...(inner.findByMessage ? { findByMessage: (tenantId: string, messageId: string) => inner.findByMessage!(tenantId, messageId) } : {}),
+    ...(inner.findByMessage
+      ? {
+          findByMessage: async (tenantId: string, messageId: string) => {
+            const found = await inner.findByMessage!(tenantId, messageId);
+            if (auditReads()) {
+              await record(tenantId, { action: 'a2a-read', taskId: found ?? '', detail: { method: 'findByMessage', hit: Boolean(found) } });
+            }
+            return found;
+          },
+        }
+      : {}),
     ...(inner.recordMessage
       ? { recordMessage: (tenantId: string, messageId: string, taskId: string) => inner.recordMessage!(tenantId, messageId, taskId) }
       : {}),

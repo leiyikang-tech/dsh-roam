@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-30T07:43:55.247Z
+> 生成时间：2026-12-30T07:51:01.255Z
 
-合计 **444** 项测试，失败 **0** 项；测试文件 46 个；自检脚本 43 个。
+合计 **451** 项测试，失败 **0** 项；测试文件 47 个；自检脚本 43 个。
 
 ## 关键模块覆盖
 
@@ -17,7 +17,7 @@
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
 | A2A 互操作（状态映射/Agent Card/contextId） | 5 | ✅ |
-| 控制面 HTTP（契约 91 项 + 行为 + WS） | 23 | ✅ |
+| 控制面 HTTP（契约 91 项 + 行为 + WS） | 24 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
 | 插件（smoke + 宿主加载） | 43 | ✅ |
@@ -29,7 +29,7 @@
 | `apps/roam-api/test/a2a-http.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/a2a-stream.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/agent-card.test.ts` | 3 | 3 | 0 |
-| `apps/roam-api/test/audit.test.ts` | 17 | 17 | 0 |
+| `apps/roam-api/test/audit.test.ts` | 18 | 18 | 0 |
 | `apps/roam-api/test/behavior.test.ts` | 18 | 18 | 0 |
 | `apps/roam-api/test/board.test.ts` | 7 | 7 | 0 |
 | `apps/roam-api/test/claim.test.ts` | 6 | 6 | 0 |
@@ -46,6 +46,7 @@
 | `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/multi-node.test.ts` | 4 | 0 | 0 |
 | `apps/roam-api/test/outbox-wiring.test.ts` | 5 | 5 | 0 |
+| `apps/roam-api/test/pg-store.test.ts` | 6 | 0 | 0 |
 | `apps/roam-api/test/reachability.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/security-http.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |

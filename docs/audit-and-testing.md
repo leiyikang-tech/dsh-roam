@@ -158,6 +158,19 @@ A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
         ｜ detail={"method":"SendMessage","authenticated":true} ｜ verified=true
 ```
 
+## 三之四之二、读操作要不要审计（0.1.40）
+
+默认**不记**：A2A 客户端通常是"发一条、然后每秒 GetTask 轮询"，把读也记下来，
+一天能到几十万条，真正要查的写事件会被埋掉。
+
+需要"谁查过我的任务"这种合规场景时，打开开关：
+
+```bash
+ROAM_AUDIT_A2A_READS=1
+```
+
+打开后 `GetTask / ListTasks / findByMessage` 会记为 `action=a2a-read`（带 method 与命中与否）。
+
 ## 三之五、保留期与归档（0.1.37）
 
 审计只增不删，而链校验是全量遍历——几万条之后每次读 `/audit` 都在扫全表。
@@ -198,6 +211,7 @@ A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `ROAM_AUDIT_ROTATE_BYTES` | 8 MB | 当前分段超过它就切新文件 |
+| `ROAM_AUDIT_KEEP_SEGMENTS` | 10 | 最多留几段；更老的整段删掉，并把"删到哪"记进检查点 |
 
 分段名带序号（`audit-<tenant>-<时间戳>-<序号>.jsonl`）——只靠时间戳，同一秒连切两个会撞名，等于没切。
 检查点里存 `segments[]`：每段的 `file / entries / fromSeq / toSeq / sha256`。
@@ -289,6 +303,22 @@ e2e-pg:
 1. 状态推进的请求体是 `{ to: 'COMPLETED' }`，不是 `{ action }`——第一次写错，报 400
 2. psql 兜底分支把库名写死成 `roam`，对着另一个库改数据，害得"造洞自愈"检查假失败；
    现在库名/用户都从 `E2E_PG_URL` 解析
+
+## 四之三、内存库与真库的用例重叠（0.1.40）
+
+以前 `npm test` 全在内存库跑，真库只有 e2e 脚本覆盖，两边用例不重叠——
+"内存里对、库里错"的 bug 只能靠 e2e 偶然撞到。
+
+现在加了 `apps/roam-api/test/pg-store.test.ts`（`npm run test:pg`，没设 `ROAM_PG_TEST_URL` 就跳过），
+刻意和内存库那套测同样的行为：建/认领/完成、审计链、讨论 seq、归档裁剪、幂等建任务。
+每个用例用独立租户（`tenant-pg-<随机>`），可并行、可重复跑。
+
+写这组用例立刻逼出一个**我自己写错的断言**：我以为"两人同时认领"应该是 200 + 409，
+实际是 200 + 422 —— 因为 alice 建的任务带 owner，bob 认领属于**跨用户接管**，走的是审批策略，不是竞态。
+改成"用 A2A 建无主任务，再让两人同时认领"才真的测到并发：
+```
+应一个成功一个冲突，实际 [200,409]
+```
 
 ## 五、落地清单
 

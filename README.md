@@ -29,7 +29,10 @@ DSH Roam 是围绕 DSH Agent Runtime 的**跨端访问、远程执行、移动�
 ```bash
 npm install
 npm run gate          # 契约门禁（CI 第一道关）
-npm test              # 全量单测（含 DDL 与状态机一致性）
+npm test              # 全量单测（含 DDL 与状态机一致性，内存库）
+npm run test:pg       # 真库单测（要 ROAM_PG_TEST_URL；不设就跳过）
+npm run e2e:pg        # 真库端到端（两进程 + 并发审计 + 造洞自愈 + 归档校验）
+npm run audit:verify  # 离线校验审计归档文件
 npm run typecheck     # tsc --noEmit，strict
 npm run dev           # 起本地 API：http://127.0.0.1:7788
 npm run verify:dsh    # G2 门禁：未核验时退出码 1（--allow-pending 可放行）

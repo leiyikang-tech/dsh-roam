@@ -77,6 +77,11 @@ jobs:
           DATABASE_URL: postgres://roam:roam@127.0.0.1:55432/roam
         run: node db/migrate.mjs
 
+      - name: 真库单元用例（与内存库那套刻意重叠，验存储语义）
+        env:
+          ROAM_PG_TEST_URL: postgres://roam:roam@127.0.0.1:55432/roam
+        run: npm run test:pg
+
       - name: 真库端到端（两进程 + 并发审计 + 造洞自愈 + 归档校验）
         env:
           E2E_PG_URL: postgres://roam:roam@127.0.0.1:55432/roam
