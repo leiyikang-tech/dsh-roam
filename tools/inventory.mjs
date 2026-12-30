@@ -124,6 +124,7 @@ const scripts = [
   { file: 'tools/version-gate.mjs', label: '版本门禁（0.x 阶段、各包一致）' },
   { file: 'db/test/integration.test.ts', label: 'PostgreSQL 集成（无库显式跳过）', args: ['--test'] },
   { file: 'db/test/transactions.test.ts', label: '事务与并发护栏（连接复用/回滚/租约/并发仲裁）', args: ['--test'] },
+  { file: 'apps/roam-api/test/healthz.test.ts', label: '就绪探针（存储可用 200 / 不可用 503）' },
   { file: 'apps/roam-api/test/lease.test.ts', label: '认领租约（过期回收/不允许抢占）' },
   { file: 'apps/roam-api/test/claim.test.ts', label: '任务认领（认领/重复/抢占/claim-next）' },
   { file: 'plugins/dsh-roam/test/diagnostics-version.test.mjs', label: '诊断带版本漂移字段' },

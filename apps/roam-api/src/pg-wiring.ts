@@ -45,6 +45,19 @@ export async function createPgRuntimeOptions(
     application_name: options.applicationName ?? 'dsh-roam-api',
   });
 
+  /**
+   * PG 重启会把空闲连接踢掉（"terminating connection due to administrator command"）。
+   * 这类错误是 pool 上异步抛的，没有监听器时 Node 会当成未捕获异常直接退出进程——
+   * 实测：docker stop 一停 PG，整个控制面进程就没了，健康检查也没机会报 503。
+   * 所以这里必须接住：记录日志、让进程活着，由 /healthz 如实报 degraded，
+   * PG 回来之后连接池自己重连。
+   */
+  let poolErrorCount = 0;
+  pool.on('error', (error: Error) => {
+    poolErrorCount += 1;
+    console.warn(`[roam-api] PG 连接池报错（第 ${poolErrorCount} 次，进程继续运行）：${error?.message ?? error}`);
+  });
+
   // 先探活：连不上要立刻失败，不能等到第一个请求才报错
   const probe = await pool.connect();
   probe.release();

@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-29T10:24:31.678Z
+> 生成时间：2026-12-30T03:24:01.139Z
 
-合计 **405** 项测试，失败 **0** 项；测试文件 41 个；自检脚本 37 个。
+合计 **407** 项测试，失败 **0** 项；测试文件 42 个；自检脚本 38 个。
 
 ## 关键模块覆盖
 
@@ -17,10 +17,10 @@
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
 | A2A 互操作（状态映射/Agent Card/contextId） | 5 | ✅ |
-| 控制面 HTTP（契约 91 项 + 行为 + WS） | 18 | ✅ |
+| 控制面 HTTP（契约 91 项 + 行为 + WS） | 19 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 37 | ✅ |
+| 插件（smoke + 宿主加载） | 38 | ✅ |
 
 ## 逐文件明细
 
@@ -37,18 +37,19 @@
 | `apps/roam-api/test/deep-branches.test.ts` | 8 | 8 | 0 |
 | `apps/roam-api/test/dispatch.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/errors.test.ts` | 10 | 10 | 0 |
+| `apps/roam-api/test/healthz.test.ts` | 2 | 2 | 0 |
 | `apps/roam-api/test/lease.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/lifecycle.test.ts` | 4 | 4 | 0 |
-| `apps/roam-api/test/multi-node.test.ts` | 4 | 4 | 0 |
+| `apps/roam-api/test/multi-node.test.ts` | 4 | 0 | 0 |
 | `apps/roam-api/test/outbox-wiring.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/reachability.test.ts` | 4 | 4 | 0 |
 | `apps/roam-api/test/security-http.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/ws.test.ts` | 5 | 5 | 0 |
 | `apps/roam-canvas/test/canvas.test.ts` | 5 | 5 | 0 |
 | `db/test/document-store.test.ts` | 6 | 6 | 0 |
-| `db/test/integration.test.ts` | 11 | 11 | 0 |
+| `db/test/integration.test.ts` | 11 | 0 | 0 |
 | `db/test/migrations.test.ts` | 20 | 20 | 0 |
-| `db/test/transactions.test.ts` | 8 | 8 | 0 |
+| `db/test/transactions.test.ts` | 8 | 0 | 0 |
 | `packages/a2a/test/a2a.test.ts` | 9 | 9 | 0 |
 | `packages/a2a/test/client.test.ts` | 8 | 8 | 0 |
 | `packages/a2a/test/context-map.test.ts` | 9 | 9 | 0 |
@@ -87,6 +88,7 @@
 | `tools/version-gate.mjs` | 版本门禁（0.x 阶段、各包一致） | ✅ |
 | `db/test/integration.test.ts` | PostgreSQL 集成（无库显式跳过） | ✅ |
 | `db/test/transactions.test.ts` | 事务与并发护栏（连接复用/回滚/租约/并发仲裁） | ✅ |
+| `apps/roam-api/test/healthz.test.ts` | 就绪探针（存储可用 200 / 不可用 503） | ✅ |
 | `apps/roam-api/test/lease.test.ts` | 认领租约（过期回收/不允许抢占） | ✅ |
 | `apps/roam-api/test/claim.test.ts` | 任务认领（认领/重复/抢占/claim-next） | ✅ |
 | `plugins/dsh-roam/test/diagnostics-version.test.mjs` | 诊断带版本漂移字段 | ✅ |

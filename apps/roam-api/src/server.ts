@@ -19,7 +19,7 @@ const PREFIX = '/api/roam/v1';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.24';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.25';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -45,7 +45,33 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   const bundle = buildRuntime(options);
   app.decorate('roam', bundle);
 
-  app.get('/healthz', async () => ({ status: 'ok', routes: bundle.runtime.routeCount }));
+  /**
+   * 就绪探针：必须**碰一次存储**，否则"进程活着"会被当成"服务可用"。
+   *
+   * 真实故障：PG 挂在 55432 没起来，API 照样启动、`/healthz` 照样 200，
+   * 于是启动检查全绿，第一次真请求才 500。检查可用性就得走到依赖上。
+   * 存储不通返回 503（不是 200 + degraded），让脚本和负载均衡都能一眼看出不能接流量。
+   */
+  const startedAt = Date.now();
+  app.get('/healthz', async (_req, reply) => {
+    const store = (bundle as { store?: { list: (t: string, c: string, o?: unknown) => Promise<unknown> } }).store;
+    const begin = Date.now();
+    let storeOk = false;
+    let storeError: string | undefined;
+    try {
+      await store?.list('tenant-probe', 'task', { limit: 1 });
+      storeOk = true;
+    } catch (error) {
+      storeError = String((error as Error)?.message ?? error).slice(0, 200);
+    }
+    const payload = {
+      status: storeOk ? 'ok' : 'degraded',
+      store: { ok: storeOk, kind: process.env.ROAM_STORE ?? 'memory', latencyMs: Date.now() - begin, ...(storeError ? { error: storeError } : {}) },
+      routes: bundle.runtime.routeCount,
+      uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+    };
+    return reply.code(storeOk ? 200 : 503).send(payload);
+  });
 
   // 保留原始请求体：BPM 签名针对字节计算，不能拿解析后的对象重算
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
