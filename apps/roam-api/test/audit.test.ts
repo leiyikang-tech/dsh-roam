@@ -263,3 +263,84 @@ test('A2A 调用也留痕（走 task-port 的路径不能被审计漏掉）', as
   assert.equal(a2aEntry.deviceId, 'DEV-PEER');
   assert.equal(data.verified, true);
 });
+
+test('保留期：超过上限时归档最老的，并从检查点往后校验', async () => {
+  const { mkdtempSync, readFileSync: readFs } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'roam-audit-archive-'));
+  const previousLimit = process.env.ROAM_AUDIT_MAX_EVENTS;
+  const previousDir = process.env.ROAM_AUDIT_ARCHIVE_DIR;
+  process.env.ROAM_AUDIT_MAX_EVENTS = '60';
+  process.env.ROAM_AUDIT_ARCHIVE_DIR = dir;
+
+  try {
+    const server = app();
+    // 每条任务会写 1 条审计；造 80 条，超过上限 60
+    for (let i = 0; i < 80; i += 1) {
+      await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: `归档 ${i}` } });
+    }
+
+    const first = (await audit(server, '?limit=1000')).json().data;
+    assert.ok(first.total <= 60, `库里应只剩不超过 60 条，实际 ${first.total}`);
+    assert.equal(first.verified, true, `归档后链应可校验，断点 ${first.brokenAt}`);
+    assert.ok(first.verifiedFrom > 1, `应报告从第几条起可校验，实际 ${first.verifiedFrom}`);
+    assert.ok(first.archived, '缺少归档信息');
+    assert.equal(first.archived.upToSeq, first.verifiedFrom - 1);
+
+    // 归档文件真的写了，且指纹对得上
+    const lines = readFs(first.archived.file, 'utf8').trim().split('\n');
+    assert.equal(lines.length, first.archived.upToSeq, '归档条数应等于被裁掉的条数');
+    assert.equal(first.archived.sha256.length, 64, '应记录文件 sha256');
+
+    // 再读一次不应重复归档
+    const second = (await audit(server, '?limit=1000')).json().data;
+    assert.equal(second.verified, true);
+    assert.equal(second.total, first.total, '不该重复裁剪');
+  } finally {
+    if (previousLimit === undefined) delete process.env.ROAM_AUDIT_MAX_EVENTS;
+    else process.env.ROAM_AUDIT_MAX_EVENTS = previousLimit;
+    if (previousDir === undefined) delete process.env.ROAM_AUDIT_ARCHIVE_DIR;
+    else process.env.ROAM_AUDIT_ARCHIVE_DIR = previousDir;
+  }
+});
+
+test('归档后篡改保留下来的条目，校验依然报得出来', async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'roam-audit-archive2-'));
+  const previousLimit = process.env.ROAM_AUDIT_MAX_EVENTS;
+  const previousDir = process.env.ROAM_AUDIT_ARCHIVE_DIR;
+  process.env.ROAM_AUDIT_MAX_EVENTS = '30';
+  process.env.ROAM_AUDIT_ARCHIVE_DIR = dir;
+
+  try {
+    const store = new MemoryDocumentStore();
+    const server = app(store);
+    for (let i = 0; i < 40; i += 1) {
+      await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: `篡改 ${i}` } });
+    }
+    const before = (await audit(server, '?limit=1000')).json().data;
+    assert.equal(before.verified, true);
+
+    const docs = await store.list(TENANT, 'audit_event', { limit: 100 });
+    const target = docs.items.sort((a, b) => Number(a.data.seq) - Number(b.data.seq))[2];
+    await store.put({
+      id: target.id,
+      tenantId: TENANT,
+      collection: 'audit_event',
+      expectedVersion: target.version,
+      data: { ...target.data, action: 'tampered' },
+    });
+
+    const after = (await audit(server, '?limit=1000')).json().data;
+    assert.equal(after.verified, false, '归档不应让篡改逃过校验');
+    assert.equal(after.brokenAt, Number(target.data.seq));
+  } finally {
+    if (previousLimit === undefined) delete process.env.ROAM_AUDIT_MAX_EVENTS;
+    else process.env.ROAM_AUDIT_MAX_EVENTS = previousLimit;
+    if (previousDir === undefined) delete process.env.ROAM_AUDIT_ARCHIVE_DIR;
+    else process.env.ROAM_AUDIT_ARCHIVE_DIR = previousDir;
+  }
+});

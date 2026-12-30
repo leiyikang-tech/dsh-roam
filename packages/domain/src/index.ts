@@ -4,6 +4,9 @@
  *       状态迁移一律经 packages/state-machines 的 apply()，非法迁移抛 STATE_CONFLICT。
  */
 import { createHash } from 'node:crypto';
+import { appendFile, mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
 import { MACHINES, apply as applyTransition, type Machine } from '../../state-machines/src/index.ts';
@@ -565,6 +568,71 @@ async function reserveAuditSeq(
  * 之后每次校验都会报 brokenAt。办法不是"忽略"，而是补一条 recovered 事件把链接回去，
  * 并把它标成"这一段是补的"，而不是假装没发生。
  */
+
+/**
+ * 保留期与归档。
+ *
+ * 审计只增不删，链校验又是全量遍历——几万条之后每次读 /audit 都在扫全表。
+ * 但直接删旧条目会把链头接断，所以顺序是：
+ *   1) 把最老的 N 条写成 JSONL（一行一条），算整文件 sha256；
+ *   2) 写一条 audit_checkpoint 记录"归档到哪个 seq、最后一条的 hash、文件在哪、文件指纹"；
+ *   3) 才把这些条目从库里删掉。
+ * 之后校验从检查点的 hash 往后接，报告"从第几条起可校验"，而不是假装链从 genesis 开始。
+ */
+const auditCheckpoint = { collection: 'audit_checkpoint', id: 'checkpoint' };
+const DEFAULT_AUDIT_MAX_EVENTS = 5000;
+
+function auditRetentionLimit(): number {
+  const raw = Number(process.env.ROAM_AUDIT_MAX_EVENTS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_AUDIT_MAX_EVENTS;
+}
+
+function archiveDir(): string {
+  return process.env.ROAM_AUDIT_ARCHIVE_DIR ?? join(process.cwd(), '.roam-audit-archive');
+}
+
+async function trimAndArchive(input: HandlerInput, events: Document[]): Promise<{ trimmed: number; checkpointSeq: number | null }> {
+  const max = auditRetentionLimit();
+  const overflow = events.length - max;
+  if (overflow <= 0) return { trimmed: 0, checkpointSeq: null };
+
+  const toArchive = events.slice(0, overflow);
+  const last = toArchive[toArchive.length - 1];
+  const dir = archiveDir();
+  await mkdir(dir, { recursive: true });
+  const file = join(dir, `audit-${input.ctx.tenantId}.jsonl`);
+  const lines = toArchive.map((doc) => JSON.stringify(doc.data)).join('\n') + '\n';
+  await appendFile(file, lines, 'utf8');
+  const digest = createHash('sha256').update(readFileSync(file)).digest('hex');
+
+  const previous = await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id);
+  await input.deps.store.put({
+    id: auditCheckpoint.id,
+    tenantId: input.ctx.tenantId,
+    collection: auditCheckpoint.collection,
+    data: {
+      seq: Number(last.data.seq),
+      hash: String(last.data.hash),
+      archivedCount: (Number(previous?.data.archivedCount ?? 0) || 0) + toArchive.length,
+      archiveFile: file,
+      archiveSha256: digest,
+      updatedAt: nowIso(input.deps),
+    },
+    ...(previous ? { expectedVersion: previous.version } : {}),
+  });
+
+  for (const doc of toArchive) {
+    await input.deps.store.delete(input.ctx.tenantId, auditEvents.collection, doc.id);
+  }
+  return { trimmed: toArchive.length, checkpointSeq: Number(last.data.seq) };
+}
+
+async function readAuditCheckpoint(input: HandlerInput): Promise<{ seq: number; hash: string } | null> {
+  const doc = await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id);
+  if (!doc) return null;
+  return { seq: Number(doc.data.seq ?? 0), hash: String(doc.data.hash ?? '') };
+}
+
 async function reconcileAudit(input: HandlerInput): Promise<{ repaired: number; action: string }> {
   const events = await listAudit(input);
   const lastEvent = events[events.length - 1];
@@ -683,8 +751,11 @@ async function appendAuditUnsafe(
 }
 
 /** 校验整条链：返回第一条断链的位置 */
-function verifyAuditChain(docs: Document[]): { verified: boolean; brokenAt: number | null; count: number } {
-  let prevHash = 'genesis';
+function verifyAuditChain(
+  docs: Document[],
+  startHash = 'genesis',
+): { verified: boolean; brokenAt: number | null; count: number } {
+  let prevHash = startHash;
   for (const doc of docs) {
     const data = doc.data as Record<string, unknown>;
     const payload = {
@@ -1913,8 +1984,12 @@ export function domainRoutes(): RouteSpec[] {
         const taskId = typeof input.query.taskId === 'string' && input.query.taskId.length > 0 ? input.query.taskId : undefined;
         // 先自愈（补齐"抢了 seq 没写成"的空洞），再校验，避免把可修的洞报成篡改
         const repair = await reconcileAudit(input);
-        const all = await listAudit(input);
-        const check = verifyAuditChain(all);
+        let all = await listAudit(input);
+        // 超过保留期就先归档最老的，再从检查点往后校验
+        const trim = await trimAndArchive(input, all);
+        if (trim.trimmed > 0) all = await listAudit(input);
+        const checkpoint = await readAuditCheckpoint(input);
+        const check = verifyAuditChain(all, checkpoint ? checkpoint.hash : 'genesis');
         const items = (taskId ? all.filter((doc) => String(doc.data.taskId ?? '') === taskId) : all).slice(-limit);
         return {
           data: {
@@ -1923,6 +1998,18 @@ export function domainRoutes(): RouteSpec[] {
             total: all.length,
             verified: check.verified,
             brokenAt: check.brokenAt,
+            // 从哪一条起可校验：归档过的链只能从检查点往后验，这里如实说
+            verifiedFrom: checkpoint ? checkpoint.seq + 1 : 1,
+            ...(checkpoint
+              ? {
+                  archived: {
+                    upToSeq: checkpoint.seq,
+                    file: String((await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id))?.data.archiveFile ?? ''),
+                    sha256: String((await input.deps.store.get(input.ctx.tenantId, auditCheckpoint.collection, auditCheckpoint.id))?.data.archiveSha256 ?? ''),
+                  },
+                }
+              : {}),
+            ...(trim.trimmed > 0 ? { retention: { trimmed: trim.trimmed, limit: auditRetentionLimit() } } : {}),
             ...(repair.repaired > 0 || repair.action !== 'aligned'
               ? { reconciliation: { action: repair.action, repaired: repair.repaired } }
               : {}),

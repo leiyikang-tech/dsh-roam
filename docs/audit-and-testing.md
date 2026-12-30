@@ -151,6 +151,39 @@ A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
         ｜ detail={"method":"SendMessage","authenticated":true} ｜ verified=true
 ```
 
+## 三之五、保留期与归档（0.1.37）
+
+审计只增不删，而链校验是全量遍历——几万条之后每次读 `/audit` 都在扫全表。
+但直接删旧条目会把链接断，所以顺序严格是：
+
+1. 把最老的 N 条写成 JSONL（一行一条），算整文件 sha256
+2. 写 `audit_checkpoint`：归档到哪个 seq、那条的 hash、文件路径、文件指纹、累计归档条数
+3. 才把这些条目从库里删掉
+
+校验从检查点的 hash 往后接，响应里如实报告 `verifiedFrom`（从第几条起可校验），
+而不是假装链还是从 genesis 开始的。
+
+配置：
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `ROAM_AUDIT_MAX_EVENTS` | 5000 | 库内保留条数上限，超出的归档 |
+| `ROAM_AUDIT_ARCHIVE_DIR` | `<cwd>/.roam-audit-archive` | JSONL 归档目录 |
+
+真库实测（把上限临时设成 120）：
+
+```
+第一次读：库内 120 条 ｜ verified=true ｜ verifiedFrom=253
+归档：upToSeq=252 ｜ 文件=dist/audit-archive/audit-tenant-default.jsonl（112.9 KB / 252 行）
+保留期动作：{"trimmed":252,"limit":120}
+第二次读：库内 120 条 ｜ verified=true ｜ 动作=null（不重复裁剪）
+```
+
+回复默认上限（5000）后：库内 123 条 ｜ verified=true ｜ verifiedFrom=253 ｜ 归档至 #252。
+
+**归档后仍能抓篡改**：裁掉一段后修改保留下来的条目，校验照样报出 `brokenAt`
+（有用例覆盖）。归档不是"删了就查不到"，改动仍然落在可校验区间里。
+
 ## 四、怎么测（分四层，都能自动化）
 
 | 层 | 测什么 | 现有用例 |
@@ -176,7 +209,6 @@ A2A 审计：actor=peer:agent:B ｜ device=DEV-PEER ｜ source=a2a
 2. ✅ 渠道贯穿（`x-channel` → `RequestContext.channel` → 审计 `source`）
 3. ✅ 篡改/删除可定位（`brokenAt`）
 4. ⬜ 并发安全 seq（换 PG 序列或行锁）
-6. ⬜ 保留期与归档
 7. ⬜ A2A 的**状态变更细节**仍没有逐条审计（现在是"收到一次 RPC"级别）
 8. ⬜ 真库测试进 CI（`--e2e` 标签）
 9. ⬜ 审计导出（按时间窗导出 CSV/JSONL 给合规）
