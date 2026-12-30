@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQueueView, buildGanttView, ownerOf } from '../src/board-model.mjs';
+import { buildQueueView, buildGanttView, nestReplies, ownerOf } from '../src/board-model.mjs';
 
 const T0 = Date.parse('2026-12-30T10:00:00.000Z');
 const hoursAgo = (hours: number) => new Date(T0 - hours * 3_600_000).toISOString();
@@ -158,4 +158,48 @@ test('甘特可以只看某个人', () => {
     { to: T0, user: 'bob' },
   );
   assert.deepEqual(view.bars.map((bar) => bar.taskId), ['b']);
+});
+
+// ---------------------------------------------------------------- 讨论的回复关系
+
+const entry = (seq: number, replyTo: string | null = null) => ({ entryId: `e${seq}`, seq, replyTo });
+
+test('回复挂到被回复那条下面，而不是排到最后', () => {
+  const nodes = nestReplies([entry(1), entry(2), entry(3, 'e1')]);
+  assert.deepEqual(nodes.map((node) => node.entry.seq), [1, 3, 2]);
+  assert.equal(nodes[1].depth, 1);
+  assert.equal(nodes[1].parentSeq, 1);
+  assert.equal(nodes[1].orphan, false);
+});
+
+test('回复的回复：深度继续加，链不串行', () => {
+  const nodes = nestReplies([entry(1), entry(2, 'e1'), entry(3, 'e2'), entry(4)]);
+  const third = nodes.find((node) => node.entry.seq === 3);
+  assert.equal(third?.depth, 2);
+  assert.equal(third?.parentSeq, 2);
+  assert.deepEqual(nodes.map((node) => node.entry.seq), [1, 2, 3, 4]);
+});
+
+test('被回复的那条不在本页：当根节点但标出来，不静默丢', () => {
+  const nodes = nestReplies([entry(5, 'e999')]);
+  assert.equal(nodes.length, 1);
+  assert.equal(nodes[0].depth, 0);
+  assert.equal(nodes[0].orphan, true);
+});
+
+test('同层按序号排，不按返回顺序', () => {
+  const nodes = nestReplies([entry(3, 'e1'), entry(1), entry(2, 'e1')]);
+  assert.deepEqual(nodes.map((node) => node.entry.seq), [1, 2, 3]);
+});
+
+test('互相回复（环）也只渲染一次，不会丢条目', () => {
+  const nodes = nestReplies([entry(1, 'e2'), entry(2, 'e1')]);
+  assert.equal(nodes.length, 2);
+  assert.deepEqual([...new Set(nodes.map((node) => node.entry.seq))].sort(), [1, 2]);
+});
+
+test('自己回复自己也只算一条', () => {
+  const nodes = nestReplies([entry(1, 'e1')]);
+  assert.equal(nodes.length, 1);
+  assert.equal(nodes[0].depth, 0);
 });

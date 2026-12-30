@@ -475,19 +475,27 @@ async function loadThread() {
       list.push(item);
       correctionsOf.set(item.correctsSeq, list);
     }
-    const correctionsSeen = new Set();
+    // 回复要挂在被回复那条下面：按 replyTo 建树，深度决定缩进。
+    // 树结构算在 /board/model.js（服务端单测用的同一份文件）。
+    const nodes = model ? model.nestReplies(items) : items.map((item) => ({ entry: item, depth: 0, parentSeq: null, orphan: false }));
 
-    for (const item of items) {
+    const renderInto = (host, item, depth, orphan) => {
       const nestedList = correctionsOf.get(item.seq);
       if (item.correctsSeq !== null && item.correctsSeq !== undefined) {
-        correctionsSeen.add(item.seq);
         // 目标不在当前视图（例如只翻了后半段）的更正，单独兜底渲染
         if (!items.some((other) => other.seq === item.correctsSeq)) {
-          box.appendChild(makeEntry(item, true));
+          host.appendChild(makeEntry(item, true));
         }
-        continue;
+        return;
       }
-      const el = makeEntry(item, false);
+      const el = makeEntry(item, depth > 0);
+      if (depth > 0) el.style.marginLeft = Math.min(depth, 4) * 18 + 'px';
+      if (orphan) {
+        const tip = document.createElement('div');
+        tip.className = 'fixed';
+        tip.textContent = '这条是对 #' + (item.replyTo || '?') + ' 的回复，那条不在当前视图里';
+        el.appendChild(tip);
+      }
       if (nestedList && nestedList.length > 0) {
         el.classList.add('corrected');
         const latest = nestedList[nestedList.length - 1];
@@ -519,8 +527,30 @@ async function loadThread() {
           el.appendChild(warn);
         }
       }
-      box.appendChild(el);
+      host.appendChild(el);
+      return el;
+    };
+
+    // 每条只渲染一次：先按"回复关系"分组，再从根往下递归。
+    // （第一版把所有节点都铺了一遍，导致有回复的条目被渲染两遍）
+    const childrenOf = new Map();
+    for (const node of nodes) {
+      const key = node.parentSeq === null || node.parentSeq === undefined ? 'root' : String(node.parentSeq);
+      const bucket = childrenOf.get(key) ?? [];
+      bucket.push(node);
+      childrenOf.set(key, bucket);
     }
+    const renderTree = (host, key, depth) => {
+      for (const node of childrenOf.get(key) ?? []) {
+        const el = renderInto(host, node.entry, depth, node.orphan);
+        if (!el) continue;
+        const holder = document.createElement('div');
+        holder.className = 'replies';
+        el.appendChild(holder);
+        renderTree(holder, String(node.entry.seq), depth + 1);
+      }
+    };
+    renderTree(box, 'root', 0);
     const globalButton = document.getElementById('toggle-corrections');
     if (globalButton) {
       const anyOpen = correctionsAllOpen || expandedCorrections.size > 0;

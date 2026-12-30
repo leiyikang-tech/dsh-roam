@@ -139,3 +139,51 @@ export function buildGanttView(tasks, options = {}) {
     clipped,
   };
 }
+
+/**
+ * 把讨论列表排成"回复挂在被回复那条下面"的树。
+ *
+ * 之前是平铺按序号排：回复一条很旧的评论，新回复跑到最底下，
+ * 看不出它回的是哪条。这里按 replyTo 建树，返回带深度的先序列表。
+ *
+ * @param {Array<{entryId:string,seq:number,replyTo?:string|null}>} items
+ * @returns {Array<{entry:any, depth:number, parentSeq:number|null, orphan:boolean}>}
+ */
+export function nestReplies(items, maxDepth = 6) {
+  const list = [...(items ?? [])];
+  const byId = new Map(list.map((item) => [item.entryId, item]));
+  const children = new Map();
+  const roots = [];
+  for (const item of list) {
+    const parentId = item.replyTo ?? null;
+    // 被回复的那条不在当前页（翻页/被删）：当根节点，但标记 orphan，界面上要说明
+    if (parentId && byId.has(parentId) && parentId !== item.entryId) {
+      const bucket = children.get(parentId) ?? [];
+      bucket.push(item);
+      children.set(parentId, bucket);
+    } else {
+      roots.push(item);
+    }
+  }
+  const sortBySeq = (a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0);
+  roots.sort(sortBySeq);
+  for (const bucket of children.values()) bucket.sort(sortBySeq);
+
+  const out = [];
+  const seen = new Set();
+  const walk = (entry, depth, parentSeq) => {
+    if (seen.has(entry.entryId) || depth > maxDepth) return;
+    seen.add(entry.entryId);
+    out.push({
+      entry,
+      depth,
+      parentSeq: parentSeq ?? null,
+      orphan: depth === 0 && Boolean(entry.replyTo) && !byId.has(entry.replyTo),
+    });
+    for (const child of children.get(entry.entryId) ?? []) walk(child, depth + 1, entry.seq);
+  };
+  for (const root of roots) walk(root, 0, null);
+  // 成环导致没走到的，兜底追加，不能静默丢
+  for (const item of list) if (!seen.has(item.entryId)) out.push({ entry: item, depth: 0, parentSeq: null, orphan: true });
+  return out;
+}

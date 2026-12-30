@@ -66,3 +66,19 @@ export function buildGanttView(
   tasks: ViewTask[],
   options?: { from?: number; to?: number; user?: string; limit?: number },
 ): GanttView;
+
+export interface ThreadNodeEntry {
+  entryId: string;
+  seq: number;
+  replyTo?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ThreadNode {
+  entry: ThreadNodeEntry;
+  depth: number;
+  parentSeq: number | null;
+  orphan: boolean;
+}
+
+export function nestReplies(items: ThreadNodeEntry[], maxDepth?: number): ThreadNode[];
