@@ -1,9 +1,9 @@
 # 自动化测试清单（自动生成）
 
 > 由 `node tools/inventory.mjs --write` 生成，勿手改。
-> 生成时间：2026-12-30T05:45:14.195Z
+> 生成时间：2026-12-30T05:51:14.081Z
 
-合计 **414** 项测试，失败 **0** 项；测试文件 43 个；自检脚本 40 个。
+合计 **417** 项测试，失败 **0** 项；测试文件 44 个；自检脚本 41 个。
 
 ## 关键模块覆盖
 
@@ -17,10 +17,10 @@
 | 审批引擎（多人/四眼/摘要/时效） | 1 | ✅ |
 | 通讯层（传输/守卫/隔离等级） | 4 | ✅ |
 | A2A 互操作（状态映射/Agent Card/contextId） | 5 | ✅ |
-| 控制面 HTTP（契约 91 项 + 行为 + WS） | 20 | ✅ |
+| 控制面 HTTP（契约 91 项 + 行为 + WS） | 21 | ✅ |
 | 画布（布局 + HTTP） | 1 | ✅ |
 | 契约门禁 | 1 | ✅ |
-| 插件（smoke + 宿主加载） | 40 | ✅ |
+| 插件（smoke + 宿主加载） | 41 | ✅ |
 
 ## 逐文件明细
 
@@ -28,6 +28,7 @@
 |---|---|---|---|
 | `apps/roam-api/test/a2a-http.test.ts` | 6 | 6 | 0 |
 | `apps/roam-api/test/a2a-stream.test.ts` | 2 | 2 | 0 |
+| `apps/roam-api/test/agent-card.test.ts` | 3 | 3 | 0 |
 | `apps/roam-api/test/behavior.test.ts` | 18 | 18 | 0 |
 | `apps/roam-api/test/board.test.ts` | 5 | 5 | 0 |
 | `apps/roam-api/test/claim.test.ts` | 6 | 6 | 0 |
@@ -89,6 +90,7 @@
 | `tools/version-gate.mjs` | 版本门禁（0.x 阶段、各包一致） | ✅ |
 | `db/test/integration.test.ts` | PostgreSQL 集成（无库显式跳过） | ✅ |
 | `db/test/transactions.test.ts` | 事务与并发护栏（连接复用/回滚/租约/并发仲裁） | ✅ |
+| `apps/roam-api/test/agent-card.test.ts` | Agent Card 说真话（默认 bearer / 声明的 URL 必须存活） | ✅ |
 | `apps/roam-api/test/governance.test.ts` | 任务归属 / 跨用户批准 / 上下级（7 条） | ✅ |
 | `apps/roam-api/test/healthz.test.ts` | 就绪探针（存储可用 200 / 不可用 503） | ✅ |
 | `apps/roam-api/test/lease.test.ts` | 认领租约（过期回收/不允许抢占） | ✅ |

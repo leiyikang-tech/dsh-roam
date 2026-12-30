@@ -62,6 +62,9 @@ export interface A2AServerOptions {
   /** 技能列表（可由契约生成） */
   skillIds?: string[];
   version?: string;
+  /** 卡片里声明的认证方式；默认 bearer（对应 ROAM_TOKENS）。没实现授权服务器就别写 oauth2 */
+  auth?: 'bearer' | 'oauth2' | 'mtls';
+  authorizationServer?: string;
 }
 
 const RPC_PARSE_ERROR = -32700;
@@ -235,7 +238,9 @@ export function createA2AServer(options: A2AServerOptions) {
         url: `${baseUrl.replace(/\/+$/, '')}/a2a`,
         version: options.version ?? '0.1.0',
         skillIds: options.skillIds ?? ['task.receive', 'task.query', 'task.cancel'],
-        auth: 'oauth2',
+        // 只有真的实现了授权服务器才敢在卡片里写 oauth2；否则写 bearer（用 ROAM_TOKENS 的静态令牌）
+        auth: options.auth ?? 'bearer',
+        ...(options.authorizationServer ? { authorizationServer: options.authorizationServer } : {}),
       });
     },
 

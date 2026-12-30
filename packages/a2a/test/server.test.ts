@@ -42,7 +42,7 @@ test('Agent Card：位置正确、带技能、协议版本 1.0', () => {
   assert.equal(card.protocolVersion, A2A_SPEC_VERSION);
   assert.equal(card.url, 'https://roam.example.com/a2a');
   assert.deepEqual(card.skills.map((skill) => skill.id), ['task.receive', 'task.query', 'task.cancel']);
-  assert.ok(card.securitySchemes.oauth2);
+  assert.ok(card.securitySchemes.bearer, '默认 bearer');
 });
 
 test('SendMessage 不带 taskId：新建任务并返回 SUBMITTED，contextId 由映射表给出', async () => {

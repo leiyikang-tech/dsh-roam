@@ -22,14 +22,15 @@ const rpc = (method: string, params: Record<string, unknown> = {}) => ({
   params,
 });
 
-test('GET /.well-known/agent-card.json：200，协议 1.0，带技能与 oauth2', async () => {
+test('GET /.well-known/agent-card.json：200，协议 1.0，带技能，声明 bearer', async () => {
   const server = app();
   const response = await server.inject({ method: 'GET', url: '/.well-known/agent-card.json' });
   assert.equal(response.statusCode, 200);
   const card = response.json();
   assert.equal(card.protocolVersion, '1.0');
   assert.ok(Array.isArray(card.skills) && card.skills.length > 0);
-  assert.ok(card.securitySchemes.oauth2);
+  assert.ok(card.securitySchemes.bearer, '默认声明 bearer（对应 ROAM_TOKENS）');
+  assert.equal(card.securitySchemes.oauth2, undefined, '没有授权服务器就不该写 oauth2');
   await server.close();
 });
 
