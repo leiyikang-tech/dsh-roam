@@ -1,7 +1,7 @@
 {
-  "version": "0.1.44",
+  "version": "0.1.45",
   "bootstrapSha1": "bd0891cc4cadbbfb",
-  "kernelSha1": "1ddcd2828a4c812f",
+  "kernelSha1": "f6ff4e577d35ec4d",
   "tools": [
     {
       "name": "roam_a2a_delegate",
@@ -169,6 +169,14 @@
         "内核 kernel/*.js 变了（启动期加载，热换不了）"
       ],
       "version": "0.1.23"
+    },
+    {
+      "at": "2026-12-30T09:18:25.698Z",
+      "reason": "内核加兜底：包目录被删时退到最新完好代际（对端手工删 0.1.40 导致整包回滚）",
+      "changes": [
+        "内核 kernel/*.js 变了（启动期加载，热换不了）"
+      ],
+      "version": "0.1.45"
     }
   ]
 }

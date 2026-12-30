@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const KERNEL_VERSION = '0.1.44';
+export const KERNEL_VERSION = '0.1.45';
 
 /**
  * 适配的 DSH 版本范围（与 package.json 的 `engines.dsh` 一致）。
@@ -161,6 +161,49 @@ function ensureProfileDir() {
   return boundProfileDir;
 }
 
+/**
+ * 兜底：当前解析到的目录被删掉时，退到 .generations/live 里最新的那一代。
+ *
+ * 为什么需要：桌面版把每版装进 .generations/live/<pkg>+<ver>+<hash>，运行中的进程记着
+ * 自己那份路径。如果有人手工把旧代际删了，进程再按老路径扫就会 ENOENT，
+ * 而宿主会把"某个 entry 激活失败"当成整包安装失败来回滚——插件不可用，数据还在。
+ * 这里改成：解析不到就找最新的活代际，至少让插件能继续跑。
+ */
+function newestLiveGeneration() {
+  const home = (process.env.DSH_HOME ?? '').trim();
+  if (!home) return null;
+  const live = join(home, 'profiles', '.generations', 'live');
+  let names = [];
+  try {
+    names = readdirSync(live);
+  } catch {
+    return null;
+  }
+  const candidates = names
+    .filter((name) => name.startsWith('local+dsh-roam+'))
+    .map((name) => {
+      const version = name.split('+')[2] ?? '0';
+      return { name, version };
+    })
+    .sort((a, b) => {
+      const pa = a.version.split('.').map(Number);
+      const pb = b.version.split('.').map(Number);
+      for (let i = 0; i < 3; i += 1) {
+        if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pb[i] ?? 0) - (pa[i] ?? 0);
+      }
+      return 0;
+    });
+  for (const candidate of candidates) {
+    const dir = join(live, candidate.name, 'node_modules', '@local', 'dsh-roam');
+    try {
+      return realpathSync(dir);
+    } catch {
+      // 这一代也被删了，继续往前找
+    }
+  }
+  return null;
+}
+
 function resolvePackageDir() {
   const override = overrideDir();
   if (override) {
@@ -179,7 +222,18 @@ function resolvePackageDir() {
       // 落到 pluginDir：至少还能跑当前这份
     }
   }
-  return pluginDir;
+  // 自己那份目录也可能被删（有人手工清代际）——退到最新的活代际，别让整个插件挂掉
+  try {
+    realpathSync(pluginDir);
+    return pluginDir;
+  } catch {
+    const rescued = newestLiveGeneration();
+    if (rescued) {
+      console.warn('[dsh-roam] 当前包目录已不存在，改用最新代际', rescued);
+      return rescued;
+    }
+    return pluginDir;
+  }
 }
 
 function versionOf(dir) {
