@@ -3,7 +3,7 @@
  * 宿主加载测试：不启动 DSH，也能证明插件 bundle 装得上、守卫生效。
  *
  * 做法：用假的 cordis ctx 调 apply(ctx)，检查
- *   1) 7 个工具都注册了；
+ *   1) 11 个工具都注册了；
  *   2) tools/pre-execute 钩子注册了；
  *   3) 绑定任务 WAITING 时，write 被 deny，read 放行；
  *   4) 任务恢复 RUNNING 后，write 放行。
@@ -82,7 +82,7 @@ const ctx = {
 check('bundle 导出 apply()', typeof mod.apply === 'function');
 await mod.apply(ctx);
 
-check('注册了 9 个工具', tools.length === 9, `实际 ${tools.length}: ${tools.map((t) => t.name).join(',')}`);
+check('注册了 11 个工具', tools.length === 11, `实际 ${tools.length}: ${tools.map((t) => t.name).join(',')}`);
 for (const name of [
   'roam_task_create',
   'roam_task_list',

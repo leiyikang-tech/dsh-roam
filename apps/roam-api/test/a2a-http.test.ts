@@ -138,6 +138,6 @@ test('注册表：缺签名 → 401；篡改内容 → 401', async () => {
 test('注册表与 A2A 都是新增端点，不影响 101 项契约路由', async () => {
   const server = app();
   const health = await server.inject({ method: 'GET', url: '/healthz' });
-  assert.equal(health.json().routes, 94);
+  assert.equal(health.json().routes, 95);
   await server.close();
 });

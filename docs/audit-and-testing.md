@@ -1,0 +1,112 @@
+# 多机协作的过程记录 / 日志 / 审计：怎么落地、怎么测
+
+三件事要分清，混在一起就会做成"什么都记一点、什么都查不清"：
+
+| 层次 | 回答什么 | 谁看 | 保留多久 |
+|---|---|---|---|
+| **过程记录**（任务 + 讨论） | 这件事到哪一步、为什么这样 | 参与者 | 长期（业务数据） |
+| **日志**（运行日志） | 服务当时在干什么、为什么失败 | 运维 | 短（7~30 天滚动） |
+| **审计**（审计链） | 谁在什么时候、用哪台设备、从哪个渠道、对什么做了什么，且**事后改不了** | 审计/追责 | 长期、只追加 |
+
+本文只讲第三个，因为前两个已有（讨论版见 `task-discussion.md`，运行日志在进程输出）。
+
+## 一、审计链的落地形态
+
+集合 `audit_event`（文档在 `roam_document` 表里），每条：
+
+```json
+{
+  "eventId": "aud_...",
+  "seq": 19,
+  "type": "task | approval | discussion",
+  "action": "created | claimed | transitioned | requested | approved | rejected | comment | ...",
+  "actor": "peer:agent:B",
+  "deviceId": "DEV-PEER",
+  "source": "a2a",
+  "taskId": "task_...",
+  "detail": { "from": "RUNNING", "to": "COMPLETED" },
+  "at": "2026-12-30T06:09:44.745Z",
+  "prevHash": "…",
+  "hash": "sha256(prevHash + 规范化(本条内容))"
+}
+```
+
+**关键设计**：
+
+1. **只追加**：没有 update/delete 接口。
+2. **逐条哈希串链**：`hash = sha256(prevHash + canonical(payload))`，第一条 `prevHash = genesis`。
+   改任意一条 → 该条 hash 对不上；删任意一条 → 下一条的 `prevHash` 对不上。两种情况都能定位到具体 seq。
+3. **不记正文**：只记 action 与关键字段（状态迁移、审批决定、讨论 entryId），敏感内容仍在任务/讨论里，审计表可给更宽的人看。
+4. **渠道可辨**：`source` 来自请求头 `x-channel`（`dsh` / `a2a` / `api` / `web`），由 `RequestContext.channel` 贯穿。
+
+## 二、接口
+
+```http
+GET /api/roam/v1/audit?taskId=task_xxx&limit=100
+→ { "data": { "items": [...], "count": 5, "total": 8, "verified": true, "brokenAt": null } }
+```
+
+`verified` 是对**整个租户**链的校验结果（不只是过滤出来的那几条），`brokenAt` 是第一条对不上的 seq。
+
+## 三、实测证据（0.1.31，真实 PostgreSQL）
+
+跨设备 + 跨用户 + 跨渠道，一次跑完：
+
+```
+同用户换设备认领 → 200 OK
+
+【场景一：同一用户换设备】3 条 ｜ verified=true
+  #1 task:created      dsh:desktop:JA093188@DEV-A   dsh
+  #2 task:claimed      dsh:desktop:JA093188@DEV-A2  dsh
+  #3 task:transitioned dsh:desktop:JA093188@DEV-A2  dsh  {"from":"RUNNING","to":"COMPLETED"}
+
+对端申请 → 200 ｜ 本方批准 → 200 ｜ 对端认领 → 200 ｜ 对端讨论 → 201
+
+【场景二：跨用户交接】5 条 ｜ verified=true
+  #4 task:created        dsh:desktop:JA093188@DEV-A   dsh
+  #5 approval:requested  peer:agent:B@DEV-PEER        a2a  {"note":"对端要接手"}
+  #6 approval:approved   dsh:desktop:JA093188@DEV-A   dsh
+  #7 task:claimed        peer:agent:B@DEV-PEER        a2a  {"approval":"approved"}
+  #8 discussion:comment  peer:agent:B@DEV-PEER        a2a
+```
+
+篡改检测（直接改数据库，绕过接口）：
+
+```
+篡改前：20 条 ｜ verified=true
+目标条目 #19 ｜ task:claimed ｜ id=aud_b5049e...
+执行：update roam_document set data = jsonb_set(data,'{action}','"tampered"') where id='aud_b5049e...'
+篡改后：verified=false ｜ brokenAt=19
+  断点那条现在写的是：task:tampered
+改回后：verified=true ｜ brokenAt=null          ← 内容复原，链也复原
+删条后：verified=false ｜ brokenAt=20           ← 删一条，断点落在它的下一条
+```
+
+**这就是"能证明没被改过"和"指得出改在哪"的区别**——普通日志给不了第二句。
+
+## 四、怎么测（分四层，都能自动化）
+
+| 层 | 测什么 | 现有用例 |
+|---|---|---|
+| 单测 | 每次动作都留痕、seq 连续、`prevHash=genesis`、按 taskId 过滤 | `apps/roam-api/test/audit.test.ts`（4 条） |
+| 篡改 | 改一条 → `verified=false` 且 `brokenAt` 精确；复原 → 恢复 | 同上第 3 条；真库脚本 `dist/audit-tamper.mjs` |
+| 跨机 | 两个令牌、三台设备、两个渠道写入后，链仍连续、`source/deviceId` 正确 | 现场演示脚本 `dist/audit-demo.mjs` |
+| 回归 | 95 条 REST 逐一可达 + 契约门禁 + 427 项清单 | `reachability` / `contract-gate` / `inventory` |
+
+**还没自动化的**（诚实说明）：
+
+- 篡改检测的**真库**用例只在演示脚本里，没有进 `npm test`（因为要 docker + PG，会拖慢回归）。建议后续加成一个 `--e2e` 标签的可选用例。
+- **并发**追加审计没压测过：seq 用"读最大值 +1"实现，高并发下可能出现重复 seq（链仍能校验，但排序会打架）。真实多机高频写入前要换成 PG 的 `nextval` 或行锁。
+- **保留期**没做：审计只增不删，表会一直长；需要按租户配置保留窗口（例如 2 年）+ 归档到对象存储。
+- **A2A 直连路径**（对端直接用 task-port 写库、不经过我的 REST）是否留痕，取决于该路径是否复用领域层；目前 `packages/a2a` 的 `DocumentTaskPort` 直接写 store，**这条路径没有审计**，需要补。
+
+## 五、落地清单
+
+1. ✅ 审计链（哈希串链、只追加、按任务过滤、整链校验）
+2. ✅ 渠道贯穿（`x-channel` → `RequestContext.channel` → 审计 `source`）
+3. ✅ 篡改/删除可定位（`brokenAt`）
+4. ⬜ 并发安全 seq（换 PG 序列或行锁）
+5. ⬜ 保留期与归档
+6. ⬜ A2A task-port 路径补审计
+7. ⬜ 真库测试进 CI（`--e2e` 标签）
+8. ⬜ 审计导出（按时间窗导出 CSV/JSONL 给合规）

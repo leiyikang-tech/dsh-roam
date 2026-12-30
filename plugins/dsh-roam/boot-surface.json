@@ -1,5 +1,5 @@
 {
-  "version": "0.1.23",
+  "version": "0.1.31",
   "bootstrapSha1": "bd0891cc4cadbbfb",
   "kernelSha1": "1ddcd2828a4c812f",
   "tools": [
@@ -28,8 +28,16 @@
       "spec": "725db96351bf2345"
     },
     {
+      "name": "roam_task_discuss",
+      "spec": "6e68cb69df6ef011"
+    },
+    {
       "name": "roam_task_list",
       "spec": "dfefacaaa7471182"
+    },
+    {
+      "name": "roam_task_thread",
+      "spec": "5eb9ae877a34019c"
     },
     {
       "name": "roam_task_update",

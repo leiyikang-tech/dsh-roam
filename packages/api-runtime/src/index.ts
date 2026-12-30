@@ -24,6 +24,8 @@ export interface RequestContext {
   deviceId: string;
   scopes: string[];
   authenticated: boolean;
+  /** 渠道来源：dsh / a2a / api / web，用于审计区分"话是从哪儿来的" */
+  channel: string;
 }
 
 export interface ApiRequest {
@@ -175,6 +177,7 @@ export function contextOf(req: ApiRequest, requestId: string, traceId: string): 
       deviceId: req.headers['x-device-id'] ?? '',
       scopes: bound?.scopes ?? [],
       authenticated: bound !== undefined,
+      channel: req.headers['x-channel'] ?? 'api',
     };
   }
 
@@ -186,6 +189,7 @@ export function contextOf(req: ApiRequest, requestId: string, traceId: string): 
     deviceId: req.headers['x-device-id'] ?? '',
     scopes: (req.headers['x-scopes'] ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     authenticated: bearer.length > 0,
+    channel: req.headers['x-channel'] ?? 'api',
   };
 }
 

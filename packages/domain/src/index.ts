@@ -3,6 +3,7 @@
  * 约定：id 由服务端生成；data 里不保存 tenantId/id/version（存于文档行）；
  *       状态迁移一律经 packages/state-machines 的 apply()，非法迁移抛 STATE_CONFLICT。
  */
+import { createHash } from 'node:crypto';
 import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
 import { MACHINES, apply as applyTransition, type Machine } from '../../state-machines/src/index.ts';
@@ -304,6 +305,12 @@ async function claimOne(input: HandlerInput, doc: Document) {
       updatedBy: me,
     },
   });
+  await appendAudit(input, {
+    type: 'task',
+    action: 'claimed',
+    taskId: doc.id,
+    detail: { leaseExpiresAt: updated.data.leaseExpiresAt ?? null, approval: approvalOf(doc) },
+  });
   return updated;
 }
 
@@ -360,6 +367,14 @@ function transitionHandler<S extends string>(
       collection,
       data: { ...current.data, state: result.state, updatedBy: input.ctx.principalId },
     });
+    if (collection === tasks.collection) {
+      await appendAudit(input, {
+        type: 'task',
+        action: 'transitioned',
+        taskId: id,
+        detail: { from, to: String(result.state) },
+      });
+    }
     return { data: present(doc) };
   };
 }
@@ -382,6 +397,97 @@ export interface DomainContext {
  */
 const DISCUSSION_KINDS = new Set(['comment', 'update', 'feedback', 'decision', 'retract']);
 const DISCUSSION_MAX_LENGTH = 4000;
+
+
+/**
+ * 审计链：只追加 + 逐条哈希串联。
+ *
+ * 为什么不是"再写一张日志表"：多机协作时最怕的是"事后补一条"或"改一条"。
+ * 这里每条记录的 hash = sha256(上一条 hash + 本条规范化内容)，任何一条被改，
+ * 后面整条链都对不上——verify 能直接指出断在第几条。
+ *
+ * 记录的是"谁、在哪台设备、通过哪个渠道、对哪个任务、做了什么"，
+ * 不记录业务正文（正文在任务与讨论里），所以审计本身不含敏感内容。
+ */
+function canonicalize(value: unknown): string {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value === 'number' || typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalize).join(',')}]`;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalize(record[key])}`).join(',')}}`;
+}
+
+function auditHash(payload: unknown): string {
+  return createHash('sha256').update(canonicalize(payload)).digest('hex');
+}
+
+async function listAudit(input: HandlerInput, limit = 1000): Promise<Document[]> {
+  const result = await input.deps.store.list(input.ctx.tenantId, auditEvents.collection, { limit });
+  return result.items.slice().sort((a, b) => Number(a.data.seq) - Number(b.data.seq));
+}
+
+/** 追加一条审计；失败不阻断业务（审计坏了要让业务继续，但必须吼一声） */
+async function appendAudit(
+  input: HandlerInput,
+  entry: { type: string; action: string; taskId?: string; detail?: Record<string, unknown> },
+): Promise<void> {
+  try {
+    const existing = await listAudit(input);
+    const last = existing[existing.length - 1];
+    const seq = existing.length === 0 ? 1 : Number(last?.data.seq ?? 0) + 1;
+    const prevHash = existing.length === 0 ? 'genesis' : String(last?.data.hash ?? '');
+    const at = nowIso(input.deps);
+    const payload = {
+      seq,
+      type: entry.type,
+      action: entry.action,
+      actor: input.ctx.principalId,
+      deviceId: input.ctx.deviceId ?? null,
+      source: input.ctx.channel ?? 'api',
+      taskId: entry.taskId ?? null,
+      detail: entry.detail ?? null,
+      at,
+      prevHash,
+    };
+    const id = newId(auditEvents.prefix);
+    await input.deps.store.put({
+      id,
+      tenantId: input.ctx.tenantId,
+      collection: auditEvents.collection,
+      data: { eventId: id, ...payload, hash: auditHash(payload) },
+    });
+  } catch (error) {
+    console.warn('[roam] 审计写入失败：', (error as Error).message);
+  }
+}
+
+/** 校验整条链：返回第一条断链的位置 */
+function verifyAuditChain(docs: Document[]): { verified: boolean; brokenAt: number | null; count: number } {
+  let prevHash = 'genesis';
+  for (const doc of docs) {
+    const data = doc.data as Record<string, unknown>;
+    const payload = {
+      seq: Number(data.seq),
+      type: data.type,
+      action: data.action,
+      actor: data.actor,
+      deviceId: data.deviceId ?? null,
+      source: data.source,
+      taskId: data.taskId ?? null,
+      detail: data.detail ?? null,
+      at: data.at,
+      prevHash,
+    };
+    const expected = auditHash(payload);
+    if (String(data.prevHash ?? '') !== prevHash || String(data.hash ?? '') !== expected) {
+      return { verified: false, brokenAt: Number(data.seq), count: docs.length };
+    }
+    prevHash = String(data.hash);
+  }
+  return { verified: true, brokenAt: null, count: docs.length };
+}
 
 async function nextDiscussionSeq(input: HandlerInput, taskId: string): Promise<number> {
   const existing = await input.deps.store.list(input.ctx.tenantId, discussions.collection, {
@@ -408,7 +514,7 @@ const appendTaskDiscussion: Handler = async (input) => {
   if (!DISCUSSION_KINDS.has(kind)) {
     throw new RoamError('INVALID_ARGUMENT', `kind 必须是 ${[...DISCUSSION_KINDS].join(' / ')} 之一`);
   }
-  const source = typeof body.source === 'string' && body.source.length > 0 ? body.source.slice(0, 40) : 'api';
+  const source = typeof body.source === 'string' && body.source.length > 0 ? body.source.slice(0, 40) : input.ctx.channel ?? 'api';
   const replyTo = typeof body.replyTo === 'string' && body.replyTo.length > 0 ? body.replyTo : undefined;
   const id = newId(discussions.prefix);
   const seq = await nextDiscussionSeq(input, taskId);
@@ -432,6 +538,12 @@ const appendTaskDiscussion: Handler = async (input) => {
       ...(input.ctx.deviceId ? { deviceId: input.ctx.deviceId } : {}),
       ...(replyTo ? { replyTo } : {}),
     },
+  });
+  await appendAudit(input, {
+    type: 'discussion',
+    action: kind,
+    taskId,
+    detail: { entryId: id, seq, source, replyTo: replyTo ?? null },
   });
   return { status: 201, data: present(doc) };
 };
@@ -457,6 +569,7 @@ const telemetry = { collection: 'runtime_telemetry', prefix: 'tel' };
 const sideEffects = { collection: 'side_effect', prefix: 'sfx' };
 const attempts = { collection: 'task_attempt', prefix: 'att' };
 const discussions = { collection: 'task_discussion', prefix: 'tdis' };
+const auditEvents = { collection: 'audit_event', prefix: 'aud' };
 const fileTransfers = { collection: 'host_file_transfer', prefix: 'xfer' };
 const terminals = { collection: 'terminal', prefix: 'term' };
 const cloneJobs = { collection: 'workspace_clone_job', prefix: 'clone' };
@@ -1390,6 +1503,12 @@ export function domainRoutes(): RouteSpec[] {
             ...(input.ctx.deviceId ? { deviceId: input.ctx.deviceId } : {}),
           },
         });
+        await appendAudit(input, {
+          type: 'task',
+          action: 'created',
+          taskId: id,
+          detail: { state: 'QUEUED', parentTaskId: parentTaskId || null, title: String(body.title).slice(0, 120) },
+        });
         return { status: 201, data: present(doc) };
       }),
     r('transitionTask', 'POST', '/tasks/{taskId}/transition', 'API-TS-BOARD', scope('task', 'write'),
@@ -1446,6 +1565,12 @@ export function domainRoutes(): RouteSpec[] {
               ...(note ? { requestNote: note } : {}),
             },
           });
+          await appendAudit(input, {
+            type: 'approval',
+            action: 'requested',
+            taskId,
+            detail: { owner, note: note ?? null },
+          });
           return { data: present(updated) };
         }
 
@@ -1468,6 +1593,12 @@ export function domainRoutes(): RouteSpec[] {
               approvedAt: now,
               ...(note ? { approvalNote: note } : {}),
             },
+          });
+          await appendAudit(input, {
+            type: 'approval',
+            action: decision === 'approve' ? 'approved' : 'rejected',
+            taskId,
+            detail: { owner, note: note ?? null },
           });
           return { data: present(updated) };
         }
@@ -1533,6 +1664,25 @@ export function domainRoutes(): RouteSpec[] {
           data: { ...doc.data, state: 'CANCELLED', cancelledAt: nowIso(input.deps) },
         });
         return { data: present(updated) };
+      }),
+
+    // 审计：谁在什么时候、通过哪个渠道、对哪个任务做了什么；带链校验
+    r('listAuditEvents', 'GET', '/audit', 'API-TS-BOARD', scope('task', 'read'),
+      async (input) => {
+        const limit = Number(input.query.limit ?? undefined) || 200;
+        const taskId = typeof input.query.taskId === 'string' && input.query.taskId.length > 0 ? input.query.taskId : undefined;
+        const all = await listAudit(input);
+        const check = verifyAuditChain(all);
+        const items = (taskId ? all.filter((doc) => String(doc.data.taskId ?? '') === taskId) : all).slice(-limit);
+        return {
+          data: {
+            items: items.map((doc) => present(doc)),
+            count: items.length,
+            total: all.length,
+            verified: check.verified,
+            brokenAt: check.brokenAt,
+          },
+        };
       }),
 
     // 任务讨论：只追加，任何人都能补一条，但改不了别人的

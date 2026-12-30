@@ -3039,6 +3039,53 @@ paths:
       x-contract-id: API-TS-RETRY
       x-related-requirements: TS-10
       x-implementation-type: ROAM_NEW
+  /audit:
+    get:
+      operationId: listAuditEvents
+      summary: List the append-only audit chain (optionally for one task)
+      description: 'Returns audit events in seq order with a hash-chain verification result. Each event records actor, deviceId, source channel and the action taken. A tampered chain reports verified=false and brokenAt. Contract: API-TS-BOARD. Requirements: TS-01.'
+      tags:
+      - TS
+      parameters:
+      - name: taskId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: true
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-contract-id: API-TS-BOARD
+      x-implementation-type: ROAM_NEW
   /tasks/{taskId}/discussion:
     get:
       operationId: listTaskDiscussion

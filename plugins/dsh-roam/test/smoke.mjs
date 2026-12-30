@@ -49,7 +49,7 @@ const check = (label, fn) => {
 };
 
 console.log('注册与元数据');
-check('注册九个工具且 inject 声明 tools', () => {
+check('注册十一个工具且 inject 声明 tools', () => {
   assert.deepEqual(
     [...registered.keys()].sort(),
     [
@@ -59,7 +59,9 @@ check('注册九个工具且 inject 声明 tools', () => {
       'roam_task_claim',
       'roam_task_create',
       'roam_task_current',
+      'roam_task_discuss',
       'roam_task_list',
+      'roam_task_thread',
       'roam_task_update',
       'roam_task_view',
     ],

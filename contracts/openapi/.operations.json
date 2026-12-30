@@ -1,15 +1,15 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-30T05:56:11.766Z",
-  "total": 104,
+  "generatedAt": "2026-12-30T06:02:46.356Z",
+  "total": 105,
   "transport": {
-    "rest": 94,
+    "rest": 95,
     "internal": 7,
     "sse": 2,
     "ws": 1
   },
   "contracts": {
-    "API-TS-BOARD": 7,
+    "API-TS-BOARD": 8,
     "API-WS-TEMPLATE": 4,
     "API-SS-SESSION": 4,
     "API-WS-ARCHIVE": 3,
@@ -2056,6 +2056,45 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/IssueCredentialLeaseRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listAuditEvents",
+      "method": "GET",
+      "path": "/audit",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-BOARD",
+      "summary": "List the append-only audit chain (optionally for one task)",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {
