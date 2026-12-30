@@ -11,7 +11,7 @@ import { DocumentTaskPort } from '../../../packages/a2a/src/task-port.ts';
 import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
 import { verifyBpmSignature } from '../../../packages/security/src/index.ts';
 import { BOARD_HTML } from './board-page.ts';
-import { recordAudit } from '../../../packages/domain/src/index.ts';
+import { auditedTaskPort, withA2AIdentity } from './a2a-audit.ts';
 import { contextOf } from '../../../packages/api-runtime/src/index.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
 import { PeerClient, PeerDispatcher } from '../../../packages/comm/src/transport-mcp.ts';
@@ -160,7 +160,7 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   // 服务发布文档：公开、免鉴权、无状态（设计见 docs/service-publish-discovery.md）
   // ---- A2A 协议面（对外联邦）----
   const a2a = createA2AServer({
-    port: new DocumentTaskPort(bundle.store, bundle.deps.clock),
+    port: auditedTaskPort(new DocumentTaskPort(bundle.store, bundle.deps.clock), { store: bundle.store, clock: bundle.deps.clock }),
     mapper: new ContextMapper({ clock: () => bundle.deps.clock.now() }),
     version: ROAM_SERVICE_VERSION,
   });
@@ -199,33 +199,20 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
       return reply;
     }
 
-    const result = await a2a.handleJsonRpc(req.body ?? {}, { tenantId, headers });
-    // A2A 直接走 task-port 写库，绕过了领域路由：这里补一条审计，避免"这条路完全不留痕"
-    try {
-      const rpc = result.body as { result?: { id?: string } };
-      const rpcTaskId = rpc?.result?.id;
-      const method = typeof (req.body as { method?: string })?.method === 'string' ? (req.body as { method?: string }).method : 'unknown';
-      if (typeof rpcTaskId === 'string' && rpcTaskId.length > 0) {
-        // 身份用与服务端鉴权同一套解析：令牌表里有就以令牌为准，不轻信请求头
-        const resolved = contextOf(
-          { method: 'POST', path: '/a2a', query: {}, headers, body: req.body } as any,
-          String(headers['x-request-id'] ?? 'a2a'),
-          String(headers['x-trace-id'] ?? 'a2a'),
-        );
-        await recordAudit(
-          { store: bundle.store, clock: bundle.deps.clock },
-          {
-            tenantId,
-            principalId: resolved.principalId || headers['x-principal-id'] || 'a2a:anonymous',
-            deviceId: headers['x-device-id'] ?? undefined,
-            channel: 'a2a',
-          },
-          { type: 'task', action: 'a2a-rpc', taskId: rpcTaskId, detail: { method, authenticated: resolved.authenticated } },
-        );
-      }
-    } catch (error) {
-      console.warn('[roam-api] A2A 审计写入失败：', (error as Error).message);
-    }
+    // 身份按令牌表解析（不轻信请求头），放进异步上下文，供 TaskPort 装饰器写审计时取用
+    const who = contextOf(
+      { method: 'POST', path: '/a2a', query: {}, headers, body: req.body } as any,
+      String(headers['x-request-id'] ?? 'a2a'),
+      String(headers['x-trace-id'] ?? 'a2a'),
+    );
+    const result = await withA2AIdentity(
+      {
+        principalId: who.principalId || headers['x-principal-id'] || 'a2a:anonymous',
+        deviceId: headers['x-device-id'] ?? undefined,
+        authenticated: who.authenticated,
+      },
+      () => a2a.handleJsonRpc(req.body ?? {}, { tenantId, headers }),
+    );
     // 对端发来的正文也进讨论时间线（多渠道反馈的一部分）
     const rpcBody = result.body as any;
     const discussedTaskId = rpcBody?.result?.id;

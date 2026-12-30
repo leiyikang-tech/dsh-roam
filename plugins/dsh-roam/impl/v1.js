@@ -1329,7 +1329,11 @@ async function recordDiagnostic(entry) {
     } catch {
       previous = {};
     }
-    await writeFile(file, `${JSON.stringify({ ...previous, ...entry, updatedAt: new Date().toISOString() }, null, 2)}\n`, 'utf8');
+    // 原子写：直接覆盖会让并发读的人看到"空文件/半截 JSON"（CI 上就这么炸过一次）。
+    // 先写 .tmp 再 rename，读的人要么看到旧的完整内容，要么看到新的。
+    const tmp = file + '.tmp';
+    await writeFile(tmp, `${JSON.stringify({ ...previous, ...entry, updatedAt: new Date().toISOString() }, null, 2)}\n`, 'utf8');
+    await rename(tmp, file);
   } catch {
     /* 诊断失败不能影响主功能 */
   }

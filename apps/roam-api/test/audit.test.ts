@@ -256,11 +256,12 @@ test('A2A 调用也留痕（走 task-port 的路径不能被审计漏掉）', as
   const taskId = rpc.json().result.id;
 
   const data = (await audit(server, `?taskId=${taskId}`)).json().data;
-  const a2aEntry = data.items.find((item: any) => item.action === 'a2a-rpc');
-  assert.ok(a2aEntry, `审计里没有 A2A 调用：${JSON.stringify(data.items.map((i: any) => i.action))}`);
+  const a2aEntry = data.items.find((item: any) => item.action === 'a2a-created');
+  assert.ok(a2aEntry, `审计里没有 A2A 建任务：${JSON.stringify(data.items.map((i: any) => i.action))}`);
   assert.equal(a2aEntry.source, 'a2a', '渠道应记为 a2a');
   assert.equal(a2aEntry.actor, 'peer:bob');
   assert.equal(a2aEntry.deviceId, 'DEV-PEER');
+  assert.equal(a2aEntry.detail?.state, 'QUEUED');
   assert.equal(data.verified, true);
 });
 
@@ -410,4 +411,53 @@ test('归档校验：文件被改一个字就报不一致，改内容也报链�
     if (before.dir === undefined) delete process.env.ROAM_AUDIT_ARCHIVE_DIR;
     else process.env.ROAM_AUDIT_ARCHIVE_DIR = before.dir;
   }
+});
+
+test('A2A 状态级审计：能回答"谁把任务从哪推到哪"', async () => {
+  const server = app();
+  const headersA2A = {
+    authorization: 'Bearer audit-test',
+    'x-tenant-id': TENANT,
+    'x-principal-id': 'peer:bob',
+    'x-device-id': 'DEV-PEER',
+    'x-scopes': 'task.read,task.write',
+    'idempotency-key': 'a2a-state-1',
+  };
+  const created = await server.inject({
+    method: 'POST',
+    url: '/a2a',
+    headers: headersA2A,
+    payload: {
+      jsonrpc: '2.0',
+      id: '1',
+      method: 'SendMessage',
+      params: { message: { role: 'user', messageId: 'm-state-1', parts: [{ kind: 'text', text: '派个活' }] } },
+    },
+  });
+  const taskId = created.json().result.id;
+
+  const cancelled = await server.inject({
+    method: 'POST',
+    url: '/a2a',
+    headers: { ...headersA2A, 'idempotency-key': 'a2a-state-2' },
+    payload: {
+      jsonrpc: '2.0',
+      id: '2',
+      method: 'CancelTask',
+      params: { id: taskId },
+    },
+  });
+  assert.equal(cancelled.statusCode, 200, cancelled.body);
+
+  const data = (await audit(server, `?taskId=${taskId}`)).json().data;
+  const actions = data.items.map((item: any) => item.action);
+  assert.ok(actions.includes('a2a-created'), `缺 a2a-created：${JSON.stringify(actions)}`);
+  const transition = data.items.find((item: any) => item.action === 'a2a-transition');
+  assert.ok(transition, `缺 a2a-transition：${JSON.stringify(actions)}`);
+  assert.equal(transition.detail.from, 'QUEUED');
+  assert.equal(transition.detail.to, 'CANCELLED');
+  assert.equal(transition.detail.requested, 'cancel');
+  assert.equal(transition.actor, 'peer:bob');
+  assert.equal(transition.source, 'a2a');
+  assert.equal(data.verified, true);
 });
