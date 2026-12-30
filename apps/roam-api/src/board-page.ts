@@ -171,9 +171,11 @@ const ACTIONS = {
 };
 
 const BASE = location.origin + '/api/roam/v1';
+// 服务端渲染页面时会把这个占位符换成只读令牌：没带 #token 时也能看到清单
+const BOARD_TOKEN = '__ROAM_BOARD_TOKEN__';
 const tokenOf = () => {
   const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
-  return hash.get('token') || localStorage.getItem('roam-token') || '';
+  return hash.get('token') || localStorage.getItem('roam-token') || BOARD_TOKEN;
 };
 
 const deviceOf = () => {
@@ -547,7 +549,7 @@ async function load() {
   } catch (error) {
     status.textContent = '读取失败：' + error.message;
     if (/401|UNAUTHENTICATED/.test(error.message)) {
-      status.textContent = '需要令牌：在地址栏加 #token=你的令牌';
+      status.textContent = '读不到任务：页面自带的是只读令牌，写操作需要在地址栏加 #token=<有写权限的令牌>';
     }
   }
 }

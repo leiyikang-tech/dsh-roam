@@ -21,7 +21,7 @@ const PREFIX = '/api/roam/v1';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.45';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.46';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -366,7 +366,13 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   // 任务板页面：给"演示/发给别人玩"用。
   // 放在控制面而不是 DSH 面板，是因为 DSH 面板只监听 127.0.0.1，发不出去；
   // 这里同源，对方打开浏览器就能看、能点、能新建。
-  app.get('/board', async (_req, reply) => reply.code(200).type('text/html; charset=utf-8').send(BOARD_HTML));
+  app.get('/board', async (_req, reply) => {
+    // 发给别人看的页面必须先能看到东西：注入一个**只读**令牌，
+    // 打开 URL 就有任务清单；要改状态再在地址栏加 #token=<有写权限的令牌>。
+    const boardToken = (process.env.ROAM_BOARD_TOKEN ?? 'roam-board').trim();
+    const html = BOARD_HTML.replace('__ROAM_BOARD_TOKEN__', boardToken);
+    return reply.code(200).type('text/html; charset=utf-8').send(html);
+  });
 
   // 灌演示数据：一次点击把板子填满，讲的人不用现场编任务。
   // 只在任务板写面存在时可用；幂等处理——重复点不会灌出重复标题。
