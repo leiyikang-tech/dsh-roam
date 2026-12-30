@@ -83,6 +83,11 @@ export const BOARD_HTML = String.raw`<!doctype html>
   #reply-chip.show { display: flex; }
   #reply-chip b { color: var(--text); font-weight: 600; }
   #reply-chip button { margin-left: auto; padding: 2px 8px; font-size: 11px; }
+  /* 回复的层级：左侧竖线 + 缩进，像一个真正的子楼层 */
+  .replies { margin: 8px 0 2px 14px; padding-left: 12px; border-left: 2px solid #232c3d; }
+  .replies .entry { background: #0d1119; }
+  .foldbar { display: flex; align-items: center; gap: 8px; margin: 6px 0 0 14px; font-size: 12px; color: var(--muted); }
+  .foldbar button { font-size: 12px; padding: 2px 8px; }
   .entry.retract { border-color: #7f2b2b; }
   .entry.decision { border-color: #2b5cff; }
   #composer { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -489,7 +494,6 @@ async function loadThread() {
         return;
       }
       const el = makeEntry(item, depth > 0);
-      if (depth > 0) el.style.marginLeft = Math.min(depth, 4) * 18 + 'px';
       if (orphan) {
         const tip = document.createElement('div');
         tip.className = 'fixed';
@@ -532,7 +536,13 @@ async function loadThread() {
     };
 
     // 每条只渲染一次：先按"回复关系"分组，再从根往下递归。
-    // （第一版把所有节点都铺了一遍，导致有回复的条目被渲染两遍）
+    // 子层级可以收起/展开（BBS 那种"展开 N 条回复"），状态记在 localStorage。
+    const COLLAPSE_KEY = 'roam-collapsed-' + currentTaskId;
+    const collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]'));
+    const saveCollapsed = () => {
+      try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...collapsed])); } catch (error) { /* 隐私模式下忽略 */ }
+    };
+
     const childrenOf = new Map();
     for (const node of nodes) {
       const key = node.parentSeq === null || node.parentSeq === undefined ? 'root' : String(node.parentSeq);
@@ -540,14 +550,44 @@ async function loadThread() {
       bucket.push(node);
       childrenOf.set(key, bucket);
     }
+
     const renderTree = (host, key, depth) => {
       for (const node of childrenOf.get(key) ?? []) {
         const el = renderInto(host, node.entry, depth, node.orphan);
         if (!el) continue;
+        const kids = childrenOf.get(String(node.entry.seq)) ?? [];
+        if (kids.length === 0) continue;
+        const descendants = model ? model.descendantsOf(nodes, node.entry.seq) : kids.length;
+        const seqKey = String(node.entry.seq);
+
+        const bar = document.createElement('div');
+        bar.className = 'foldbar';
+        const toggle = document.createElement('button');
+        toggle.className = 'ghost';
+        toggle.dataset.fold = seqKey;
         const holder = document.createElement('div');
         holder.className = 'replies';
+        const paint = () => {
+          const closed = collapsed.has(seqKey);
+          holder.hidden = closed;
+          toggle.textContent = closed
+            ? '展开 ' + descendants + ' 条回复'
+            : '收起 ' + descendants + ' 条回复';
+        };
+        toggle.onclick = () => {
+          if (collapsed.has(seqKey)) collapsed.delete(seqKey);
+          else collapsed.add(seqKey);
+          saveCollapsed();
+          paint();
+        };
+        bar.appendChild(toggle);
+        el.appendChild(bar);
         el.appendChild(holder);
-        renderTree(holder, String(node.entry.seq), depth + 1);
+        paint();
+        if (!holder.hidden) renderTree(holder, seqKey, depth + 1);
+        else renderTree(holder, seqKey, depth + 1); // 先建好，收起时只是 hidden，展开无需重新请求
+        holder.hidden = collapsed.has(seqKey);
+        paint();
       }
     };
     renderTree(box, 'root', 0);

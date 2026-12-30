@@ -187,3 +187,37 @@ export function nestReplies(items, maxDepth = 6) {
   for (const item of list) if (!seen.has(item.entryId)) out.push({ entry: item, depth: 0, parentSeq: null, orphan: true });
   return out;
 }
+
+/** 某条下面一共挂了多少条（子孙全算），用来显示"展开 N 条回复" */
+export function descendantsOf(nodes, seq) {
+  const key = String(seq);
+  let count = 0;
+  const hidden = new Set([key]);
+  for (const node of nodes) {
+    const parent = node.parentSeq === null || node.parentSeq === undefined ? null : String(node.parentSeq);
+    if (parent !== null && hidden.has(parent)) {
+      hidden.add(String(node.entry.seq));
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * 折叠之后"还看得见哪些"：被收起的那条仍在，它的子孙不出现。
+ * 返回的先序列表就是页面要画的列表。
+ */
+export function visibleThread(nodes, collapsed = new Set()) {
+  const out = [];
+  const hidden = new Set();
+  for (const node of nodes) {
+    const parent = node.parentSeq === null || node.parentSeq === undefined ? null : String(node.parentSeq);
+    if (parent !== null && hidden.has(parent)) {
+      hidden.add(String(node.entry.seq));
+      continue;
+    }
+    out.push(node);
+    if (collapsed.has(String(node.entry.seq))) hidden.add(String(node.entry.seq));
+  }
+  return out;
+}

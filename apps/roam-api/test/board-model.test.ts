@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQueueView, buildGanttView, nestReplies, ownerOf } from '../src/board-model.mjs';
+import { buildQueueView, buildGanttView, descendantsOf, nestReplies, ownerOf, visibleThread } from '../src/board-model.mjs';
 
 const T0 = Date.parse('2026-12-30T10:00:00.000Z');
 const hoursAgo = (hours: number) => new Date(T0 - hours * 3_600_000).toISOString();
@@ -202,4 +202,30 @@ test('自己回复自己也只算一条', () => {
   const nodes = nestReplies([entry(1, 'e1')]);
   assert.equal(nodes.length, 1);
   assert.equal(nodes[0].depth, 0);
+});
+
+// ---------------------------------------------------------------- 折叠（BBS 的"展开 N 条回复"）
+
+test('子孙计数：只数挂在它下面的，不数自己', () => {
+  const nodes = nestReplies([entry(1), entry(2, 'e1'), entry(3, 'e2'), entry(4)]);
+  assert.equal(descendantsOf(nodes, 1), 2);
+  assert.equal(descendantsOf(nodes, 2), 1);
+  assert.equal(descendantsOf(nodes, 4), 0);
+});
+
+test('收起父层：父还在，子孙都不出现', () => {
+  const nodes = nestReplies([entry(1), entry(2, 'e1'), entry(3, 'e2'), entry(4)]);
+  const visible = visibleThread(nodes, new Set(['1']));
+  assert.deepEqual(visible.map((node) => node.entry.seq), [1, 4]);
+});
+
+test('收起中间层：只影响它下面的，不影响它的兄弟', () => {
+  const nodes = nestReplies([entry(1), entry(2, 'e1'), entry(3, 'e1'), entry(4, 'e2')]);
+  const visible = visibleThread(nodes, new Set(['2']));
+  assert.deepEqual(visible.map((node) => node.entry.seq), [1, 2, 3]);
+});
+
+test('不收起时全都在', () => {
+  const nodes = nestReplies([entry(1), entry(2, 'e1')]);
+  assert.equal(visibleThread(nodes, new Set()).length, 2);
 });

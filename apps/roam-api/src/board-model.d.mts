@@ -82,3 +82,6 @@ export interface ThreadNode {
 }
 
 export function nestReplies(items: ThreadNodeEntry[], maxDepth?: number): ThreadNode[];
+
+export function descendantsOf(nodes: ThreadNode[], seq: number): number;
+export function visibleThread(nodes: ThreadNode[], collapsed?: Set<string>): ThreadNode[];
