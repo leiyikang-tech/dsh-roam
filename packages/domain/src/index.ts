@@ -504,38 +504,82 @@ function appendAudit(
   return run;
 }
 
+/**
+ * 原子分配 seq（跨进程安全）。
+ *
+ * 为什么不能用"读最后一条再 +1"：两个进程同时读到最后一条 #7，就会都写 #8；
+ * 或者一个写 #8（prev=hash7）、另一个写 #9（prev=hash7），链就断了。
+ *
+ * 这里把 (seq, lastHash) 放在一条 audit_head 文档里，用乐观并发（expectedVersion）抢占：
+ *   - 抢到的人拿到唯一 seq，并在 head 里留下自己这条的 hash；
+ *   - 抢不到的人重新读 head 再来，最多试 8 次。
+ * 任何实现了 expectedVersion 的 store（内存 / PostgreSQL）都成立。
+ */
+async function reserveAuditSeq(
+  input: HandlerInput,
+  buildPayload: (seq: number, prevHash: string, at: string) => Record<string, unknown>,
+): Promise<{ seq: number; prevHash: string; payload: Record<string, unknown>; hash: string }> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const head = await input.deps.store.get(input.ctx.tenantId, auditHead.collection, auditHead.id);
+    let seq: number;
+    let prevHash: string;
+    let expectedVersion: number | undefined;
+    if (head) {
+      seq = Number(head.data.seq ?? 0) + 1;
+      prevHash = String(head.data.hash ?? 'genesis');
+      expectedVersion = head.version;
+    } else {
+      // 首次（或从旧版本升级）：用已有链的尾巴做起点
+      const existing = await listAudit(input);
+      const last = existing[existing.length - 1];
+      seq = existing.length === 0 ? 1 : Number(last?.data.seq ?? 0) + 1;
+      prevHash = existing.length === 0 ? 'genesis' : String(last?.data.hash ?? '');
+      expectedVersion = undefined;
+    }
+    const at = nowIso(input.deps);
+    const payload = buildPayload(seq, prevHash, at);
+    const hash = auditHash(payload);
+    try {
+      await input.deps.store.put({
+        id: auditHead.id,
+        tenantId: input.ctx.tenantId,
+        collection: auditHead.collection,
+        data: { seq, hash, updatedAt: at },
+        ...(expectedVersion === undefined ? {} : { expectedVersion }),
+      });
+      return { seq, prevHash, payload, hash };
+    } catch (error) {
+      const code = error instanceof RoamError ? error.code : '';
+      if (code !== 'VERSION_CONFLICT' && code !== 'STATE_CONFLICT') throw error;
+      // 被别人抢先：读新的链头再来一次
+    }
+  }
+  throw new RoamError('STATE_CONFLICT', '审计链头竞争过于激烈，本次审计未写入');
+}
+
 async function appendAuditUnsafe(
   input: HandlerInput,
   entry: { type: string; action: string; taskId?: string; detail?: Record<string, unknown> },
 ): Promise<void> {
-  try {
-    const existing = await listAudit(input);
-    const last = existing[existing.length - 1];
-    const seq = existing.length === 0 ? 1 : Number(last?.data.seq ?? 0) + 1;
-    const prevHash = existing.length === 0 ? 'genesis' : String(last?.data.hash ?? '');
-    const at = nowIso(input.deps);
-    const payload = {
-      seq,
-      type: entry.type,
-      action: entry.action,
-      actor: input.ctx.principalId,
-      deviceId: input.ctx.deviceId ?? null,
-      source: input.ctx.channel ?? 'api',
-      taskId: entry.taskId ?? null,
-      detail: entry.detail ?? null,
-      at,
-      prevHash,
-    };
-    const id = newId(auditEvents.prefix);
-    await input.deps.store.put({
-      id,
-      tenantId: input.ctx.tenantId,
-      collection: auditEvents.collection,
-      data: { eventId: id, ...payload, hash: auditHash(payload) },
-    });
-  } catch (error) {
-    console.warn('[roam] 审计写入失败：', (error as Error).message);
-  }
+  const reserved = await reserveAuditSeq(input, (seq, prevHash, at) => ({
+    seq,
+    type: entry.type,
+    action: entry.action,
+    actor: input.ctx.principalId,
+    deviceId: input.ctx.deviceId ?? null,
+    source: input.ctx.channel ?? 'api',
+    taskId: entry.taskId ?? null,
+    detail: entry.detail ?? null,
+    at,
+    prevHash,
+  }));
+  const id = newId(auditEvents.prefix);
+  await input.deps.store.put({
+    id,
+    tenantId: input.ctx.tenantId,
+    collection: auditEvents.collection,
+    data: { eventId: id, ...reserved.payload, hash: reserved.hash },
+  });
 }
 
 /** 校验整条链：返回第一条断链的位置 */
@@ -664,6 +708,8 @@ const sideEffects = { collection: 'side_effect', prefix: 'sfx' };
 const attempts = { collection: 'task_attempt', prefix: 'att' };
 const discussions = { collection: 'task_discussion', prefix: 'tdis' };
 const auditEvents = { collection: 'audit_event', prefix: 'aud' };
+/** 每个租户的审计链头：seq 与最后一条的 hash。跨进程分配 seq 靠对它做 CAS。 */
+const auditHead = { collection: 'audit_head', id: 'head' };
 const fileTransfers = { collection: 'host_file_transfer', prefix: 'xfer' };
 const terminals = { collection: 'terminal', prefix: 'term' };
 const cloneJobs = { collection: 'workspace_clone_job', prefix: 'clone' };

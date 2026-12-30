@@ -140,3 +140,42 @@ test('并发写入时 seq 不重复、链不断（单进程串行化）', async 
   assert.equal(new Set(seqs).size, seqs.length, '出现重复 seq');
   assert.equal(data.verified, true, `并发写入后链断了，断点 ${data.brokenAt}`);
 });
+
+test('审计链头文档：每次追加都推进 seq 与 hash，可据此跨进程分配', async () => {
+  const store = new MemoryDocumentStore();
+  const server = app(store);
+  await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: '链头' } });
+  await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: '链头二' } });
+
+  const head = await store.get(TENANT, 'audit_head', 'head');
+  assert.ok(head, '没有链头文档，跨进程就没法原子分配 seq');
+  const events = await store.list(TENANT, 'audit_event', { limit: 100 });
+  const last = events.items.sort((a, b) => Number(a.data.seq) - Number(b.data.seq)).at(-1);
+  assert.equal(Number(head!.data.seq), Number(last!.data.seq), '链头 seq 应等于最后一条的 seq');
+  assert.equal(String(head!.data.hash), String(last!.data.hash), '链头 hash 应等于最后一条的 hash');
+});
+
+test('链头 CAS：两个写入者抢同一个 seq 时只有一个成功', async () => {
+  const store = new MemoryDocumentStore();
+  const head = await store.put({ id: 'head', tenantId: TENANT, collection: 'audit_head', data: { seq: 7, hash: 'h7' } });
+  await assert.rejects(
+    () =>
+      store.put({
+        id: 'head',
+        tenantId: TENANT,
+        collection: 'audit_head',
+        data: { seq: 8, hash: 'h8' },
+        expectedVersion: head.version - 1,
+      }),
+    (error: any) => error.code === 'VERSION_CONFLICT',
+  );
+  // 版本对得上才写得进去
+  const next = await store.put({
+    id: 'head',
+    tenantId: TENANT,
+    collection: 'audit_head',
+    data: { seq: 8, hash: 'h8' },
+    expectedVersion: head.version,
+  });
+  assert.equal(Number(next.data.seq), 8);
+});

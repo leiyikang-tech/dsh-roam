@@ -31,6 +31,18 @@
 }
 ```
 
+**跨进程分配 seq（0.1.35）**：seq 与"最后一条的 hash"存在一条 `audit_head` 文档里
+（集合 `audit_head`，id `head`），追加前用**乐观并发**（`expectedVersion`）抢占：
+
+```
+读 head → 算出 seq = head.seq + 1、prevHash = head.hash、本条 hash
+→ 用 expectedVersion 写 head（抢到就赢，抢不到抛 VERSION_CONFLICT，重读重试，最多 8 次）
+→ 抢到后才写 audit_event
+```
+
+这样多个进程/多台机器同时追加，也只有一个人拿到同一个 seq。内存库与 PostgreSQL 都成立
+（前者用版本号比对，后者用 `UPDATE ... WHERE version = $n`）。
+
 **关键设计**：
 
 1. **只追加**：没有 update/delete 接口。
@@ -84,6 +96,25 @@ GET /api/roam/v1/audit?taskId=task_xxx&limit=100
 
 **这就是"能证明没被改过"和"指得出改在哪"的区别**——普通日志给不了第二句。
 
+## 三之二、多进程实测（0.1.35）
+
+两个 API 进程（7788 / 7789）连同一个 PostgreSQL，同时往同一个任务追加讨论：
+
+```
+7788 → store=pg ok=true
+7789 → store=pg ok=true
+并发写入 15 条：成功 15 条，失败 0 条
+审计：295 条 ｜ verified=true ｜ brokenAt=null ｜ 重复 seq：0 ｜ 缺口：无
+
+60 并发 → 状态 {"201":60} ｜ 审计 356 条 ｜ verified=true ｜ 重复 0
+链头文档：seq=356 hash=0f8fe3fc7dbc（与最后一条一致）
+```
+
+**这里先说一个自己踩的坑**：第一版压测脚本没给第二个进程设 `ROAM_STORE=pg`，
+它静默退回内存库，于是"两个进程"各写各的——15 条成功、15 条 404。
+那次结论（"多进程没问题"）是错的，现在是先校验两边 `healthz.store.kind === 'pg'` 才继续。
+脚本见 `tools/multi-process-audit.cjs`。
+
 ## 四、怎么测（分四层，都能自动化）
 
 | 层 | 测什么 | 现有用例 |
@@ -96,8 +127,9 @@ GET /api/roam/v1/audit?taskId=task_xxx&limit=100
 **还没自动化的**（诚实说明）：
 
 - 篡改检测的**真库**用例只在演示脚本里，没有进 `npm test`（因为要 docker + PG，会拖慢回归）。建议后续加成一个 `--e2e` 标签的可选用例。
-- **并发**：单进程内已用 Promise 链把审计写入串行化（seq 不再撞），但**多进程**部署仍会撞，
-  需要换 PG 的 `nextval` 或行锁。已加回归用例（12 条并发讨论写入 → 无重复 seq、链不断）。
+- ~~多进程并发会撞 seq~~ → 0.1.35 已用 `audit_head` + 乐观并发解决，两进程 60 并发实测通过。
+- **仍存在**：抢到 seq 之后、写 `audit_event` 之前如果进程崩了，链上会留下一个空洞
+  （head 指向的 hash 找不到对应条目），下次校验会报 brokenAt。当前只在日志里警告，没有补偿。
 - **分页**：`/audit` 校验前会翻页读全量链。曾经只读一页，导致"完好的链被误报为被篡改"
   （205 条里丢了几条最早的，第一条 prevHash 不是 genesis）。已修，并加了 250 条事件的回归用例。
 - **保留期**没做：审计只增不删，表会一直长；需要按租户配置保留窗口（例如 2 年）+ 归档到对象存储。
@@ -109,7 +141,8 @@ GET /api/roam/v1/audit?taskId=task_xxx&limit=100
 2. ✅ 渠道贯穿（`x-channel` → `RequestContext.channel` → 审计 `source`）
 3. ✅ 篡改/删除可定位（`brokenAt`）
 4. ⬜ 并发安全 seq（换 PG 序列或行锁）
-5. ⬜ 保留期与归档
-6. ⬜ A2A task-port 路径补审计
-7. ⬜ 真库测试进 CI（`--e2e` 标签）
-8. ⬜ 审计导出（按时间窗导出 CSV/JSONL 给合规）
+5. ⬜ 崩溃留下的空洞（见上）
+6. ⬜ 保留期与归档
+7. ⬜ A2A task-port 路径补审计
+8. ⬜ 真库测试进 CI（`--e2e` 标签）
+9. ⬜ 审计导出（按时间窗导出 CSV/JSONL 给合规）
