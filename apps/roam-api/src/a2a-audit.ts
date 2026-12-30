@@ -15,6 +15,8 @@ import type { TaskPort, TaskRecord, TaskAction, CreateTaskInput } from '../../..
 export interface A2AIdentity {
   principalId: string;
   deviceId?: string;
+  /** 来源渠道：A2A 建的记 'a2a'，清理测试痕迹时只认这个字段 */
+  channel?: string;
   authenticated?: boolean;
 }
 

@@ -6675,6 +6675,15 @@ components:
           type: string
         lastNote:
           type: string
+        source:
+          type: string
+          description: 来源渠道（dsh / web / a2a / api / probe / e2e / selftest / ui-acceptance）；清理只认这个字段
+        createdBy:
+          type: string
+          description: 建任务的人（principalId）
+        createdDeviceId:
+          type: string
+          description: 建任务的设备
       required:
       - taskId
       - title

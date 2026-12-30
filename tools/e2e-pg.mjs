@@ -191,9 +191,16 @@ const main = async () => {
 
     await check('清理测试痕迹：只删测试任务，真实任务与审计都不受影响', async () => {
       const stamp = Date.now();
-      const testTask = await call(PORT_A, 'POST', '/tasks', { title: `UI 验收 ${stamp}：清理用例` });
+      const testTask = await call(
+        PORT_A,
+        'POST',
+        '/tasks',
+        { title: `UI 验收 ${stamp}：清理用例` },
+        { 'x-channel': 'e2e' },
+      );
       const testTaskId = testTask.body.data.taskId;
       await call(PORT_A, 'POST', `/tasks/${testTaskId}/transition`, { to: 'CANCELLED' });
+      // 真实任务用默认渠道（api）：按来源规则绝不能被删
       const realTask = await call(PORT_A, 'POST', '/tasks', { title: `真实任务 ${stamp}` });
       const realTaskId = realTask.body.data.taskId;
 

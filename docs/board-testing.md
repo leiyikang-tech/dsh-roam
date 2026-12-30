@@ -99,12 +99,15 @@ npm run purge:test-data -- --tenant tenant-default
 npm run purge:test-data -- --tenant tenant-default --apply --receipt dist/purge-receipt.json
 ```
 
-四条硬规则（规则在 `apps/roam-api/src/purge-plan.ts`，9 条用例钉着）：
+四条硬规则（规则在 `apps/roam-api/src/purge-plan.ts`，13 条用例钉着）：
 
-1. 只删终态（COMPLETED / CANCELLED / FAILED）；要连"待办"一起清，必须显式 `--state QUEUED`
-2. 标题必须命中"测试痕迹"特征（UI 验收 / 控制面自检 / 探针 / 真库…，可 `--pattern` 追加）
+1. **来源（`source`）必须在白名单里**；没有来源的一律不删，`dsh / web / a2a / api` 也不在白名单里
+2. 只删终态（COMPLETED / CANCELLED / FAILED）；要连"待办"一起清，必须显式 `--state QUEUED`
 3. 有子任务要保留时，父任务不删（不留孤儿）
 4. `--protect <taskId>` 点名保护优先级最高；`--max` 默认 200 防手抖
+
+删除是**软删除**：进 `task_trash`，`--restore --since <ISO>` 可以原样放回。
+来源字段与判定细节见 `docs/task-provenance.md`。
 
 删任务不删审计：审计事件全部保留，谁什么时候建过、推进过仍可查；回执里记了删了哪些、为什么删、留了哪些、为什么留。
 真库端到端（`npm run e2e:pg`）会现场造一条测试任务 + 一条真实任务，验证"只删前者、审计链仍 `verified=true`"。

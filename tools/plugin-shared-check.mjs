@@ -22,6 +22,8 @@ process.env.ROAM_API_URL = process.env.ROAM_API_URL ?? 'http://127.0.0.1:7788';
 process.env.ROAM_API_TOKEN = process.env.ROAM_API_TOKEN ?? 'roam-local';
 // 否则加载到的是"已安装的旧版本"，改工作树等于没测（这台机器上第一次就是这么被骗的）
 if (process.env.ROAM_CHECK_INSTALLED !== '1') process.env.ROAM_PLUGIN_DIR = join(repo, 'plugins', 'dsh-roam');
+// 探针建的任务要标 probe：清理时只认来源，否则残留在板上删不掉
+process.env.ROAM_CHANNEL = process.env.ROAM_CHANNEL ?? 'probe';
 
 const results = [];
 const check = (name, ok, detail) => {

@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.43';
+export const IMPL_VERSION = '0.1.44';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -670,6 +670,8 @@ async function remoteRequest(config, method, path, body, idempotencyKey) {
     'x-principal-id': config.identity.principalId,
     'x-device-id': config.identity.deviceId,
     'x-scopes': 'task.read,task.write',
+    // 渠道如实上报：清理测试痕迹时，"谁建的"只能靠这个字段判断
+    'x-channel': process.env.ROAM_CHANNEL ?? 'dsh',
   };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (idempotencyKey !== undefined) headers['idempotency-key'] = idempotencyKey;

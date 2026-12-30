@@ -78,6 +78,10 @@ function createHandler(options: CreateOptions): Handler {
     const id = newId(options.prefix);
     const data = {
       ...options.defaults,
+      // 来源（谁、从哪个渠道建的）必须落库：删东西的时候只能认它，
+      // 不写来源的一律当"来路不明"，永远不删。
+      source: input.ctx.channel ?? 'api',
+      ...(input.ctx.deviceId ? { createdDeviceId: input.ctx.deviceId } : {}),
       ...body,
       ...(options.decorate ? options.decorate(body, input) : {}),
       createdBy: input.ctx.principalId,
@@ -2042,6 +2046,10 @@ export function domainRoutes(): RouteSpec[] {
                 ? body.contextId
                 : `ctx_${newId('board')}`,
             createdBy: input.ctx.principalId,
+            // 来源必须落库：清理测试痕迹时只认这个字段，没有来源的一律当"来路不明"，永不删除
+            source: input.ctx.channel ?? 'api',
+            ...(body.source === undefined ? {} : { source: String(body.source) }),
+            ...(input.ctx.deviceId ? { createdDeviceId: input.ctx.deviceId } : {}),
             // 归属人：同一 principal 的多台设备算同一个人，设备只记录"在哪台机器上发生"
             owner: input.ctx.principalId,
             approval: 'none',

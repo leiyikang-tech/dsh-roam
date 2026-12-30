@@ -1,51 +1,51 @@
 {
-  "version": "0.1.42",
+  "version": "0.1.44",
   "bootstrapSha1": "bd0891cc4cadbbfb",
   "kernelSha1": "1ddcd2828a4c812f",
   "tools": [
     {
       "name": "roam_a2a_delegate",
-      "spec": "89fd5042ca7df9f4"
+      "spec": "a88c12ff4ff6d534"
     },
     {
       "name": "roam_diagnostics",
-      "spec": "99ba3c2f84e59b8e"
+      "spec": "485dabcb63d05e14"
     },
     {
       "name": "roam_task_bind",
-      "spec": "49991bd592ac1a96"
+      "spec": "b9ac73f612f9c850"
     },
     {
       "name": "roam_task_claim",
-      "spec": "0955a419de7ce7d5"
+      "spec": "939127478e0e1b03"
     },
     {
       "name": "roam_task_create",
-      "spec": "07f79f58f1ab68f3"
+      "spec": "3d2689c686ea48a9"
     },
     {
       "name": "roam_task_current",
-      "spec": "725db96351bf2345"
+      "spec": "b83a9dc3fdb659c3"
     },
     {
       "name": "roam_task_discuss",
-      "spec": "6e68cb69df6ef011"
+      "spec": "e26cbf8a0b5bc08c"
     },
     {
       "name": "roam_task_list",
-      "spec": "dfefacaaa7471182"
+      "spec": "e81fb8617ae02057"
     },
     {
       "name": "roam_task_thread",
-      "spec": "5eb9ae877a34019c"
+      "spec": "585ee3e3fd80c5e9"
     },
     {
       "name": "roam_task_update",
-      "spec": "09de4b9aa83be091"
+      "spec": "79de11727ce6ba2b"
     },
     {
       "name": "roam_task_view",
-      "spec": "20240265baf63ed1"
+      "spec": "ac6df49863c08505"
     }
   ],
   "hooks": [
