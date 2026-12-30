@@ -3,6 +3,7 @@
  * 业务逻辑一律在 packages/domain；本文件只做协议转换。
  */
 import Fastify, { type FastifyInstance } from 'fastify';
+import { readFileSync } from 'node:fs';
 import { buildRuntime, type RuntimeOptions } from './runtime.ts';
 import { attachTerminalStream } from './ws.ts';
 import { buildPublishDocument, WELL_KNOWN_PATH } from '../../../packages/discovery/src/index.ts';
@@ -21,7 +22,7 @@ const PREFIX = '/api/roam/v1';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.46';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.47';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -366,6 +367,14 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   // 任务板页面：给"演示/发给别人玩"用。
   // 放在控制面而不是 DSH 面板，是因为 DSH 面板只监听 127.0.0.1，发不出去；
   // 这里同源，对方打开浏览器就能看、能点、能新建。
+  // 队列/甘特的数据模型：页面直接 import 这一份（服务端单测用的是同一个文件）
+  app.get('/board/model.js', async (_req, reply) =>
+    reply
+      .code(200)
+      .type('text/javascript; charset=utf-8')
+      .send(readFileSync(new URL('./board-model.mjs', import.meta.url), 'utf8')),
+  );
+
   app.get('/board', async (_req, reply) => {
     // 发给别人看的页面必须先能看到东西：注入一个**只读**令牌，
     // 打开 URL 就有任务清单；要改状态再在地址栏加 #token=<有写权限的令牌>。

@@ -1,0 +1,141 @@
+/**
+ * 任务队列视图与甘特图的数据模型（纯函数，无 IO）。
+ *
+ * 为什么是 .mjs 而不是 .ts：
+ *   同一份代码要同时给两头用——服务端单测（node --test）和浏览器页面（<script type="module">）。
+ *   写成 .mjs 就能两个地方直接用同一份，不需要构建，也不会出现"测的和跑的不是一份"。
+ *
+ * 时间口径（写死，避免图上看着像"工期"其实不是）：
+ *   - 甘特起点：有 claimedAt 用它（真正开始干的时间），否则 createdAt
+ *   - 甘特终点：终态用 updatedAt；未结束用 dueAt（有的话）否则"现在"
+ *   - 队列只收"还没结束"的任务，排序 = 优先级 → 放得越久越靠前
+ */
+
+/** @typedef {{taskId:string,title:string,state:string,priority?:string,assignee?:string,owner?:string,createdAt?:string,updatedAt?:string,claimedAt?:string,dueAt?:string,source?:string}} ViewTask */
+
+const PRIORITY_RANK = { high: 0, normal: 1, low: 2 };
+const OPEN_STATES = ['QUEUED', 'RUNNING', 'WAITING', 'PAUSED'];
+
+const timeOf = (value) => {
+  if (!value) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+/** 一个任务算"谁的"：认领人优先，其次归属人，都没有就是未分配 */
+export const ownerOf = (task) => (task.assignee ?? '').trim() || (task.owner ?? '').trim() || '(未分配)';
+
+/**
+ * 按用户分组的任务队列。
+ * @param {ViewTask[]} tasks
+ * @param {number} now
+ */
+export function buildQueueView(tasks, now) {
+  const groups = new Map();
+  for (const task of tasks) {
+    const user = ownerOf(task);
+    const list = groups.get(user) ?? [];
+    list.push(task);
+    groups.set(user, list);
+  }
+
+  const result = [];
+  for (const [user, list] of groups) {
+    const open = list.filter((task) => OPEN_STATES.includes(task.state));
+    const byState = {};
+    for (const task of list) byState[task.state] = (byState[task.state] ?? 0) + 1;
+    const queue = open
+      .map((task) => {
+        const created = timeOf(task.createdAt) ?? now;
+        const due = timeOf(task.dueAt);
+        return {
+          taskId: task.taskId,
+          title: task.title,
+          state: task.state,
+          priority: task.priority ?? 'normal',
+          ageHours: Math.max(0, Math.round(((now - created) / 3600000) * 10) / 10),
+          overdue: due !== null && due < now,
+          claimedAt: task.claimedAt ?? null,
+          dueAt: task.dueAt ?? null,
+        };
+      })
+      .sort((a, b) => {
+        const rank = (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1);
+        if (rank !== 0) return rank;
+        return b.ageHours - a.ageHours;
+      });
+    result.push({ user, total: list.length, open: open.length, byState, queue });
+  }
+
+  result.sort((a, b) => b.open - a.open || a.user.localeCompare(b.user));
+  return { users: result.map((group) => group.user), groups: result };
+}
+
+/**
+ * 甘特图：每个任务一条横条，按用户分行。
+ * @param {ViewTask[]} tasks
+ * @param {{from?:number,to?:number,user?:string,limit?:number}} [options]
+ */
+export function buildGanttView(tasks, options = {}) {
+  const now = options.to ?? Date.now();
+  const filtered = options.user ? tasks.filter((task) => ownerOf(task) === options.user) : tasks;
+
+  const points = [];
+  for (const task of filtered) {
+    for (const value of [task.createdAt, task.claimedAt, task.updatedAt, task.dueAt]) {
+      const parsed = timeOf(value);
+      if (parsed !== null) points.push(parsed);
+    }
+  }
+  const rawFrom = options.from ?? (points.length > 0 ? Math.min(...points) : now - 86400000);
+  const rawTo = options.to ?? (points.length > 0 ? Math.max(now, Math.max(...points)) : now);
+  const span = Math.max(1, rawTo - rawFrom);
+
+  const limit = options.limit ?? 60;
+  const sorted = [...filtered].sort((a, b) => {
+    const aStart = timeOf(a.claimedAt) ?? timeOf(a.createdAt) ?? 0;
+    const bStart = timeOf(b.claimedAt) ?? timeOf(b.createdAt) ?? 0;
+    return aStart - bStart;
+  });
+  const shown = sorted.slice(0, limit);
+  const clipped = sorted.length - shown.length;
+
+  const bars = [];
+  for (const task of shown) {
+    const user = ownerOf(task);
+    const open = OPEN_STATES.includes(task.state);
+    const claimed = timeOf(task.claimedAt);
+    const created = timeOf(task.createdAt);
+    const start = claimed ?? created ?? rawFrom;
+    const updated = timeOf(task.updatedAt);
+    const due = timeOf(task.dueAt);
+    const endField = open ? (due !== null ? 'dueAt' : 'now') : updated !== null ? 'updatedAt' : 'now';
+    const end = endField === 'dueAt' ? due : endField === 'updatedAt' ? updated : now;
+    const left = ((start - rawFrom) / span) * 100;
+    const width = Math.max(0.4, ((Math.max(end, start) - start) / span) * 100);
+    bars.push({
+      taskId: task.taskId,
+      title: task.title,
+      user,
+      state: task.state,
+      left: Math.round(left * 100) / 100,
+      width: Math.round(Math.min(width, 100 - Math.max(0, Math.min(left, 100))) * 100) / 100,
+      startField: claimed !== null ? 'claimedAt' : 'createdAt',
+      endField,
+      start: new Date(start).toISOString(),
+      end: new Date(Math.max(end, start)).toISOString(),
+      open,
+    });
+  }
+
+  // 一行一个任务：同一人的排在一起，人能一眼看出"谁的、什么时候开的、开了多久"
+  bars.sort((a, b) => a.user.localeCompare(b.user) || a.start.localeCompare(b.start));
+
+  return {
+    from: new Date(rawFrom).toISOString(),
+    to: new Date(rawTo).toISOString(),
+    bars,
+    users: [...new Set(bars.map((bar) => bar.user))],
+    clipped,
+  };
+}

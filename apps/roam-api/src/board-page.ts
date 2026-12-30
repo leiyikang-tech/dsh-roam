@@ -88,6 +88,33 @@ export const BOARD_HTML = String.raw`<!doctype html>
   #composer { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
   #composer textarea { min-height: 64px; resize: vertical; }
   #composer .row { display: flex; gap: 8px; align-items: center; }
+  .tabs { display: inline-flex; gap: 4px; margin-right: 6px; }
+  .tab { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  .tab.active { background: #1d2740; color: #dbe6ff; border-color: #2b5cff; }
+  main[hidden] { display: none !important; }
+  /* 队列/甘特是普通文档流，不能继承看板的 7 列网格 */
+  #queue, #gantt { display: block; }
+  #queue, #gantt { padding: 16px; overflow: auto; }
+  .qgroup { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; }
+  .qgroup > header { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .qgroup h3 { margin: 0; font-size: 14px; }
+  .qgroup .muted { color: var(--muted); font-size: 12px; }
+  .qrow { display: grid; grid-template-columns: 54px 1fr 90px 90px 120px; gap: 10px; padding: 8px 14px; border-top: 1px solid #1b2130; font-size: 13px; align-items: center; }
+  .qrow:first-of-type { border-top: none; }
+  .qrow .prio { font-size: 11px; padding: 2px 6px; border-radius: 6px; text-align: center; }
+  .prio.high { background: #3a1d1d; color: #ff9f9f; }
+  .prio.normal { background: #1d2740; color: #9fb6ff; }
+  .prio.low { background: #1f2a1f; color: #9fd9a0; }
+  .qrow .state { color: var(--muted); font-size: 12px; }
+  .qrow.overdue { outline: 1px solid #7f2b2b; border-radius: 8px; }
+  #gantt svg { width: 100%; height: auto; }
+  .legendbar { display: flex; gap: 14px; margin: 6px 0 10px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  .gaxis text { fill: var(--muted); font-size: 11px; }
+  .glabel { fill: #c8d3e8; font-size: 11px; }
+  .gbar { cursor: pointer; }
+  .gbar:hover { opacity: 0.85; }
+  .gtoday { stroke: #ff6b6b; stroke-width: 1.5; stroke-dasharray: 4 3; }
 </style>
 </head>
 <body>
@@ -96,12 +123,19 @@ export const BOARD_HTML = String.raw`<!doctype html>
   <span class="pill" id="status">连接中…</span>
   <span class="pill" id="identity">身份：未知</span>
   <span class="grow"></span>
+  <span class="tabs">
+    <button class="tab active" data-view="board">看板</button>
+    <button class="tab" data-view="queue">我的队列</button>
+    <button class="tab" data-view="gantt">甘特图</button>
+  </span>
   <button id="new" class="primary">＋ 新建任务</button>
   <button id="seed" class="ghost">灌演示数据</button>
   <button id="refresh" class="ghost">刷新</button>
 </header>
 
 <main id="board"></main>
+<main id="queue" hidden></main>
+<main id="gantt" hidden></main>
 <footer>直接改地址栏 #token=… 可切换身份；点卡片上的按钮推进状态（非法转换会被服务端拒绝）。</footer>
 
 <dialog id="dialog">
@@ -171,6 +205,8 @@ const ACTIONS = {
 };
 
 const BASE = location.origin + '/api/roam/v1';
+// 标题来自用户输入，插进 HTML 前必须转义
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 // 服务端渲染页面时会把这个占位符换成只读令牌：没带 #token 时也能看到清单
 const BOARD_TOKEN = '__ROAM_BOARD_TOKEN__';
 const tokenOf = () => {
@@ -546,12 +582,173 @@ async function load() {
     status.textContent = '共 ' + tasks.length + ' 个任务' + truncated + ' · ' +
       Object.entries(counts).map(([k, v]) => (STATES.find(([s]) => s === k)?.[1] || k) + ' ' + v).join(' / ');
     render();
+    if (currentView !== 'board') renderInsights();
   } catch (error) {
     status.textContent = '读取失败：' + error.message;
     if (/401|UNAUTHENTICATED/.test(error.message)) {
       status.textContent = '读不到任务：页面自带的是只读令牌，写操作需要在地址栏加 #token=<有写权限的令牌>';
     }
   }
+}
+
+// ---------------------------------------------------------------- 视图切换：看板 / 队列 / 甘特
+// 队列与甘特的算法在 /board/model.js（服务端单测用的是同一个文件），页面只负责画。
+// 这段代码位于 String.raw 模板里：不许出现反引号与美元大括号，一律用拼接。
+let currentView = 'board';
+let model = null;
+import('/board/model.js')
+  .then((mod) => { model = mod; if (currentView !== 'board') renderInsights(); })
+  .catch(() => {});
+
+const viewOf = () => (location.hash.match(/view=(queue|gantt)/) ?? [])[1] ?? 'board';
+
+function switchView(view) {
+  currentView = view;
+  document.getElementById('board').hidden = view !== 'board';
+  document.getElementById('queue').hidden = view !== 'queue';
+  document.getElementById('gantt').hidden = view !== 'gantt';
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.classList.toggle('active', tab.dataset.view === view);
+  }
+  if (view !== 'board') renderInsights();
+}
+
+function renderInsights() {
+  if (!model) return;
+  const now = Date.now();
+  if (currentView === 'queue') renderQueue(now);
+  if (currentView === 'gantt') renderGantt(now);
+}
+
+function renderQueue(now) {
+  const host = document.getElementById('queue');
+  const groups = model.buildQueueView(tasks, now).groups;
+  if (groups.length === 0) {
+    host.innerHTML = '<p class="muted">还没有任务。</p>';
+    return;
+  }
+  const stateName = (state) => (STATES.find((pair) => pair[0] === state) ?? [state, state])[1];
+  const parts = [];
+  for (const group of groups) {
+    const states = Object.entries(group.byState)
+      .map((entry) => stateName(entry[0]) + ' ' + entry[1])
+      .join(' / ');
+    const rows = [];
+    if (group.queue.length === 0) {
+      rows.push('<div class="qrow"><span></span><span class="muted">没有在办的任务</span><span></span><span></span><span></span></div>');
+    } else {
+      for (const item of group.queue) {
+        const prio = item.priority === 'high' ? '高' : item.priority === 'low' ? '低' : '普通';
+        const due = item.dueAt
+          ? (item.overdue ? '已逾期 ' : '截止 ') + item.dueAt.slice(5, 16).replace('T', ' ')
+          : '—';
+        rows.push(
+          '<div class="qrow' + (item.overdue ? ' overdue' : '') + '" data-task="' + esc(item.taskId) + '">' +
+          '<span class="prio ' + item.priority + '">' + prio + '</span>' +
+          '<span class="qtitle">' + esc(item.title) + '</span>' +
+          '<span class="state">' + esc(stateName(item.state)) + '</span>' +
+          '<span class="state">' + item.ageHours + ' 小时</span>' +
+          '<span class="state">' + esc(due) + '</span>' +
+          '</div>'
+        );
+      }
+    }
+    parts.push(
+      '<section class="qgroup"><header><h3>' + esc(group.user) + '</h3>' +
+      '<span class="muted">在办 ' + group.open + ' / 共 ' + group.total + ' ｜ ' + esc(states) + '</span></header>' +
+      rows.join('') + '</section>'
+    );
+  }
+  host.innerHTML = parts.join('');
+  for (const row of host.querySelectorAll('.qrow[data-task]')) {
+    row.onclick = () => openThread(row.dataset.task);
+  }
+}
+
+const GANTT_COLORS = {
+  QUEUED: '#5b6b8c', RUNNING: '#2b5cff', WAITING: '#e0a63c', PAUSED: '#9b6bff',
+  COMPLETED: '#2f9e5f', FAILED: '#c04545', CANCELLED: '#6b7280',
+};
+
+function renderGantt(now) {
+  const host = document.getElementById('gantt');
+  const view = model.buildGanttView(tasks, { to: now, limit: 80 });
+  if (!view.bars || view.bars.length === 0) {
+    host.innerHTML = '<p class="muted">还没有可以画的任务。</p>';
+    return;
+  }
+  const rowHeight = 22;
+  const top = 28;
+  const left = 250;
+  const width = 900;
+  const right = 70;
+  const height = top + view.bars.length * rowHeight + 18;
+  const from = Date.parse(view.from);
+  const to = Date.parse(view.to);
+  const span = Math.max(1, to - from);
+  const x = (time) => left + ((time - from) / span) * width;
+
+  const axis = [];
+  for (let index = 0; index <= 6; index += 1) {
+    const time = from + (span * index) / 6;
+    const label = new Date(time).toISOString().slice(5, 16).replace('T', ' ');
+    const anchor = index === 6 ? 'end' : 'start';
+    const dx = index === 6 ? -3 : 3;
+    axis.push(
+      '<line x1="' + x(time) + '" y1="' + (top - 10) + '" x2="' + x(time) + '" y2="' + (height - 12) + '" stroke="#1b2130" />' +
+      '<text x="' + (x(time) + dx) + '" y="' + (top - 14) + '" text-anchor="' + anchor + '">' + label + '</text>'
+    );
+  }
+
+  let y = top;
+  let lastUser = null;
+  const rows = [];
+  for (const bar of view.bars) {
+    if (bar.user !== lastUser) {
+      if (lastUser !== null) {
+        rows.push('<line x1="0" y1="' + (y - 2) + '" x2="' + (left + width + right) + '" y2="' + (y - 2) + '" stroke="#1b2130" />');
+      }
+      rows.push('<text class="glabel" x="6" y="' + (y + 9) + '" fill="#8fa3c8">' + esc(bar.user.slice(0, 28)) + '</text>');
+      y += 16;
+      lastUser = bar.user;
+    }
+    const bx = left + (bar.left / 100) * width;
+    const bw = Math.max(2, (bar.width / 100) * width);
+    const tip = bar.title + ' ｜ ' + bar.state + ' ｜ ' +
+      bar.start.slice(5, 16).replace('T', ' ') + ' → ' + bar.end.slice(5, 16).replace('T', ' ');
+    rows.push(
+      '<text class="glabel" x="14" y="' + (y + 11) + '">' + esc(bar.title.slice(0, 26)) + '</text>' +
+      '<rect class="gbar" x="' + bx.toFixed(1) + '" y="' + (y + 2) + '" width="' + bw.toFixed(1) +
+      '" height="' + (rowHeight - 8) + '" rx="3" fill="' + (GANTT_COLORS[bar.state] || '#5b6b8c') +
+      '" data-task="' + esc(bar.taskId) + '"><title>' + esc(tip) + '</title></rect>'
+    );
+    y += rowHeight;
+  }
+
+  const todayX = now >= from && now <= to ? x(now) : null;
+  const outline = todayX === null
+    ? ''
+    : '<line class="gtoday" x1="' + todayX.toFixed(1) + '" y1="' + (top - 10) + '" x2="' + todayX.toFixed(1) + '" y2="' + (height - 12) + '" />' +
+      '<text class="gaxis" x="' + (todayX + 4) + '" y="' + (height - 2) + '" fill="#ff8a8a" font-size="11">现在</text>';
+  const legend = Object.keys(GANTT_COLORS).map((state) =>
+    '<span class="legend"><i style="background:' + GANTT_COLORS[state] + '"></i>' +
+    esc((STATES.find((pair) => pair[0] === state) ?? [state, state])[1]) + '</span>').join('');
+  const clipped = view.clipped > 0
+    ? '<p class="muted">只画了最早的 80 条，另有 ' + view.clipped + ' 条未画。</p>'
+    : '';
+  host.innerHTML =
+    '<p class="muted">时间口径：起点用认领时间（没认领过用创建时间），终点终态用更新时间、未结束用截止时间或"现在"。一行一个任务，按人分组。</p>' +
+    '<div class="legendbar">' + legend + '</div>' +
+    '<svg viewBox="0 0 ' + (left + width + right) + ' ' + height + '" role="img" aria-label="任务甘特图">' +
+    '<g class="gaxis">' + axis.join('') + '</g>' + rows.join('') + outline + '</svg>' + clipped;
+
+  for (const bar of host.querySelectorAll('.gbar')) {
+    bar.onclick = () => openThread(bar.dataset.task);
+  }
+}
+
+for (const tab of document.querySelectorAll('.tab')) {
+  tab.onclick = () => switchView(tab.dataset.view);
 }
 
 document.getElementById('refresh').onclick = load;
@@ -594,6 +791,7 @@ document.getElementById('seed').onclick = async () => {
 document.getElementById('identity').textContent = tokenOf() ? '身份：凭令牌（见服务端台账）' : '身份：未带令牌';
 
 load();
+switchView(viewOf());
 setInterval(load, 4000);
 window.addEventListener('hashchange', () => location.reload());
 </script>
