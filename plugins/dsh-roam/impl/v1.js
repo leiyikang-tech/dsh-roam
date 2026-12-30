@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.42';
+export const IMPL_VERSION = '0.1.43';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -119,6 +119,8 @@ const errorSchema = (codes = ERROR_CODES) => ({
     from: { type: 'string' },
     to: { type: 'string' },
     guard: { type: 'string' },
+    // 422 守卫拒绝时会带上控制面的原始原因；不声明它，additionalProperties:false 会把整条输出判非法
+    controlPlaneFailure: { type: 'object', additionalProperties: true },
   },
   required: ['code', 'message'],
 });
@@ -138,6 +140,62 @@ const CURRENT_SCHEMA = {
 const CURRENT_OUTPUT = {
   oneOf: [CURRENT_SCHEMA, errorSchema(['invalid_input', 'not_bound', 'not_found', 'internal_error'])],
 };
+/**
+ * 讨论相关工具的显式输出形状。
+ *
+ * 之前这两个工具写成 { type: 'object', additionalProperties: true }——没有 properties，
+ * 渲染前只把"声明过的字段"交出来，于是 items / seq / author / createdAt 全被裁掉，
+ * 渲染成 "#? ｜ comment ｜ ? ｜ ?"，讨论明明有 1 条却显示"还没有人说过话"。
+ */
+const DISCUSSION_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    entryId: { type: 'string' },
+    taskId: { type: 'string' },
+    seq: { type: 'integer' },
+    kind: { type: 'string' },
+    author: { type: 'string' },
+    createdAt: { type: 'string' },
+  },
+  required: ['entryId', 'taskId', 'seq', 'kind', 'author', 'createdAt'],
+};
+
+const THREAD_ITEM_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    entryId: { type: 'string' },
+    seq: { type: 'integer' },
+    kind: { type: 'string' },
+    author: { type: 'string' },
+    source: { type: 'string' },
+    deviceId: { type: 'string' },
+    body: { type: 'string' },
+    createdAt: { type: 'string' },
+    replyTo: { type: 'string' },
+  },
+  required: ['entryId', 'seq', 'kind', 'author', 'source', 'deviceId', 'body', 'createdAt'],
+};
+
+const THREAD_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string' },
+    count: { type: 'integer' },
+    items: { type: 'array', items: THREAD_ITEM_SCHEMA },
+  },
+  required: ['taskId', 'count', 'items'],
+};
+
+const DISCUSS_OUTPUT = {
+  oneOf: [DISCUSSION_SCHEMA, errorSchema(['invalid_input', 'not_found', 'not_configured', 'peer_error', 'remote_error'])],
+};
+const THREAD_OUTPUT = {
+  oneOf: [THREAD_SCHEMA, errorSchema(['invalid_input', 'not_found', 'not_configured', 'peer_error', 'remote_error'])],
+};
+
 const LIST_OUTPUT = {
   oneOf: [
     {
@@ -1788,7 +1846,7 @@ export function apply(ctx) {
       description:
         '给某个任务追加一条讨论（只追加，不改历史）。渠道记为 dsh，作者与设备自动带上；更正旧结论时用 replyTo 指向被更正的那条。',
       parameters: DISCUSS_PARAMETERS,
-      output: { schema: { type: 'object', additionalProperties: true }, render: renderDiscussion },
+      output: { schema: DISCUSS_OUTPUT, render: renderDiscussion },
       run: discussTask,
       isConcurrencySafe: () => false,
       presentCall: (args) => present('追加任务讨论', 'other', args.taskId),
@@ -1802,7 +1860,7 @@ export function apply(ctx) {
       name: 'roam_task_thread',
       description: '读取某个任务的讨论时间线（按 seq 升序），看到每个渠道、每个人、每台设备留下的反馈与更正。',
       parameters: THREAD_PARAMETERS,
-      output: { schema: { type: 'object', additionalProperties: true }, render: renderThread },
+      output: { schema: THREAD_OUTPUT, render: renderThread },
       run: readThread,
       isConcurrencySafe: () => true,
       presentCall: (args) => present('查看任务讨论', 'read', args.taskId),
