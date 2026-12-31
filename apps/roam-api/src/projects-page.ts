@@ -181,6 +181,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       <span class="hint" id="usage-cost"></span>
     </div>
     <div id="cost-people"></div>
+    <div class="hint" id="cost-blocked"></div>
 
     <div class="row" style="justify-content:space-between;margin-top:16px">
       <h2 style="margin:0">动态</h2>
@@ -461,6 +462,24 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       data.byPrincipal.map(function (row) {
         return "<tr><td>" + esc(row.principalId) + "</td><td>" + row.totalTokens + "</td><td>" + row.share + "%</td><td>" + row.records + "</td></tr>";
       }).join("") + "</tbody></table>";
+
+    // 被预算拦过几次、为什么——不然「没跑成」只能靠人回忆
+    var blockedBox = el("cost-blocked");
+    if (!blockedBox) return;
+    if (!data.blocked) {
+      blockedBox.textContent = "";
+      return;
+    }
+    var blocks = await api("GET", "/projects/" + state.current.projectId + "/budget-blocks");
+    var list = blocks.items || [];
+    if (list.length === 0) {
+      blockedBox.textContent = "预算拦截：0 次";
+      return;
+    }
+    var last = list[0];
+    blockedBox.textContent = "预算拦截：" + list.length + " 次 · 最近一次 " +
+      (last.scope === "tenant-month" ? "本月总额度" : "单任务额度") + " " + last.used + "/" + last.limit +
+      "（" + String(last.at).replace("T", " ").slice(0, 16) + "，" + esc(last.principalId) + "）";
   }
 
   async function loadConfig() {

@@ -20,6 +20,8 @@ import type { Handler, HandlerInput } from '../../api-runtime/src/index.ts';
 
 export const usageRecords = { collection: 'usage_record', prefix: 'usg' };
 export const usageQuotas = { collection: 'usage_quota', prefix: 'uq' };
+/** 被预算拦下的记录：让「为什么没跑成」能在界面上被解释，而不是只留一串 422 */
+export const budgetBlocks = { collection: 'budget_block', prefix: 'blk' };
 
 /** 只允许这些字段；出现别的就拒——尤其不能有内容字段 */
 const ALLOWED_FIELDS = new Set([
@@ -162,6 +164,66 @@ async function budgetSummaryFor(input: HandlerInput): Promise<{ enforce: boolean
   return { enforce: budget.enforce, monthlyTokens: budget.monthlyTokens, perTaskTokens: budget.perTaskTokens, monthlyQuota, spentThisMonth };
 }
 
+
+/** 记一条「被预算拦下」：只写计数与口径，不写任何内容 */
+async function recordBlock(
+  input: HandlerInput,
+  block: { scope: 'tenant-month' | 'task'; limit: number; used: number; taskId: string | null },
+): Promise<void> {
+  let projectId: string | null = null;
+  if (block.taskId) {
+    const task = await input.deps.store.get(input.ctx.tenantId, 'task', block.taskId);
+    projectId = task ? String((task.data as Record<string, unknown>).projectId ?? '') || null : null;
+  }
+  const blockId = newId(budgetBlocks.prefix);
+  await input.deps.store.put({
+    id: blockId,
+    tenantId: input.ctx.tenantId,
+    collection: budgetBlocks.collection,
+    data: {
+      blockId,
+      scope: block.scope,
+      limit: block.limit,
+      used: block.used,
+      remaining: Math.max(block.limit - block.used, 0),
+      taskId: block.taskId,
+      projectId,
+      principalId: input.ctx.principalId,
+      at: nowIso(input),
+    },
+  });
+}
+
+async function countBlocksFor(input: HandlerInput, projectId: string): Promise<number> {
+  const listed = await input.deps.store.list(input.ctx.tenantId, budgetBlocks.collection, { limit: 500 });
+  return listed.items
+    .map((doc) => doc.data as Record<string, unknown>)
+    .filter((row) => row.projectId === projectId || row.scope === 'tenant-month').length;
+}
+
+/** 项目里最近的预算拦截：界面要能回答「为什么这次没跑成」 */
+export const listProjectBudgetBlocks: Handler = async (input) => {
+  const projectId = param(input, 'projectId');
+  const listed = await input.deps.store.list(input.ctx.tenantId, budgetBlocks.collection, { limit: 200 });
+  const items = listed.items
+    .map((doc) => doc.data as Record<string, unknown>)
+    // 租户级拦截跟单条任务无关，但会挡住这个项目里的活，所以一并列出并标明口径
+    .filter((row) => row.projectId === projectId || row.scope === 'tenant-month')
+    .sort((left, right) => String(right.at).localeCompare(String(left.at)))
+    .slice(0, 20)
+    .map((row) => ({
+      blockId: String(row.blockId ?? ''),
+      scope: String(row.scope ?? ''),
+      limit: Number(row.limit ?? 0),
+      used: Number(row.used ?? 0),
+      remaining: Number(row.remaining ?? 0),
+      taskId: row.taskId ? String(row.taskId) : null,
+      principalId: String(row.principalId ?? ''),
+      at: String(row.at ?? ''),
+    }));
+  return { data: { projectId, items, count: items.length } };
+};
+
 export const getProjectTokenUsage: Handler = async (input) => {
   const projectId = param(input, 'projectId');
   const scopes = input.ctx.scopes ?? [];
@@ -212,6 +274,7 @@ export const getProjectTokenUsage: Handler = async (input) => {
       byPrincipal,
       byTask,
       budget: await budgetSummaryFor(input),
+      blocked: await countBlocksFor(input, projectId),
     },
   };
 };
@@ -417,6 +480,7 @@ export async function assertBudgetAllows(input: HandlerInput, taskId?: string): 
   if (budget.monthlyTokens > 0) {
     const used = monthSpendOf(records, now);
     if (used >= budget.monthlyTokens) {
+      await recordBlock(input, { scope: 'tenant-month', limit: budget.monthlyTokens, used, taskId: taskId ?? null });
       throw new RoamError('POLICY_DENIED', `本月预算已用完（${used}/${budget.monthlyTokens} tokens），不再开新活`, {
         scope: 'tenant-month',
         limit: budget.monthlyTokens,
@@ -431,6 +495,7 @@ export async function assertBudgetAllows(input: HandlerInput, taskId?: string): 
       .filter((record) => String(record.taskId ?? '') === taskId)
       .reduce((sum, record) => sum + Number(record.totalTokens ?? Number(record.inputTokens ?? 0) + Number(record.outputTokens ?? 0)), 0);
     if (used >= budget.perTaskTokens) {
+      await recordBlock(input, { scope: 'task', limit: budget.perTaskTokens, used, taskId: taskId ?? null });
       throw new RoamError('POLICY_DENIED', `这条任务已用满预算（${used}/${budget.perTaskTokens} tokens），不再重开`, {
         scope: 'task',
         taskId,

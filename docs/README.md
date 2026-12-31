@@ -17,11 +17,11 @@ node tools/verify-all.mjs --fast   # 跳过核心单测（约 40 秒）
 输出是一张表：类型检查、契约门禁、核心单测、插件单测、一致性、六个演练、工具渲染。
 任何一项失败退出码 1。
 
-当前状态（0.1.86）：
+当前状态（0.1.87）：
 
 ```
 15/15 项通过（60 秒）
-类型检查 0 错误 ｜ 契约门禁 PASS（148 / 158 / 40）｜ 核心 699 / 0 ｜ 插件 79 / 0
+类型检查 0 错误 ｜ 契约门禁 PASS（149 / 159 / 40）｜ 核心 699 / 0 ｜ 插件 79 / 0
 清单·一致性 7 项 ｜ 文档审计通过 ｜ 六个演练 ｜ 工具渲染 6 项 ｜ 清单·行为 48 通过 / 0 失败 / 6 跳过
 ```
 
@@ -48,7 +48,7 @@ node tools/verify-all.mjs --fast   # 跳过核心单测（约 40 秒）
 
 ```bash
 # 1. 装插件（Windows PowerShell）
-dsh plugin add dist/local-dsh-roam-0.1.86.tgz
+dsh plugin add dist/local-dsh-roam-0.1.87.tgz
 
 # 2. 起控制面（可选；不起就是纯本机模式）
 node apps/roam-api/src/index.ts        # 默认 7788
@@ -90,7 +90,7 @@ node tools/tool-layer-check.mjs                                  # 工具渲染 
 
 - 只升小版本：`0.x.y`，**没有明确指示不进 1.x**
 - 每次发版记 [version-ledger.md](version-ledger.md)：版本、时间、改了什么、验证结果
-- 当前 **0.1.86**，已用 85 个版本号
+- 当前 **0.1.87**，已用 86 个版本号
 
 ---
 

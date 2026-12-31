@@ -31,6 +31,7 @@ import {
 import {
   exportUsage,
   getUsageSummary,
+  listProjectBudgetBlocks,
   getProjectTokenUsage,
   recordUsage,
   setUsageQuota, assertBudgetAllows } from './usage.ts';
@@ -2760,6 +2761,8 @@ export function domainRoutes(): RouteSpec[] {
     r('getProjectUsage', 'GET', '/projects/{projectId}/usage', 'API-PL-ASSET', scope('task', 'read'), getProjectUsage),
   // 项目里谁花了多少 token（D10：这个项目花了多少、谁花的）
   r('getProjectTokenUsage', 'GET', '/projects/{projectId}/token-usage', 'API-PL-USAGE', scope('task', 'read'), getProjectTokenUsage),
+  // 项目里最近的预算拦截（D10：解释「为什么这次没跑成」）
+  r('listProjectBudgetBlocks', 'GET', '/projects/{projectId}/budget-blocks', 'API-PL-USAGE', scope('task', 'read'), listProjectBudgetBlocks),
 
     // API-PL-PROJECT：项目容器 + 成员与邀请 + 角色（D1/D3/D4）
     r('createProject', 'POST', '/projects', 'API-PL-PROJECT', scope('task', 'write'), createProject),

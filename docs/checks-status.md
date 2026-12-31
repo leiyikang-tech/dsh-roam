@@ -26,7 +26,7 @@ node tools/tool-layer-check.mjs
 | `tool-layer-check.mjs`（工具渲染） | 6 | 6 通过 / 0 失败 |
 | `dedupe-drill.mjs`（跨机去重） | 8 | 8 通过 / 0 失败 |
 | `ui-click-check.mjs`（真点一遍页面） | 17 | 17 通过 / 0 失败 |
-| `ui-tour.mjs`（项目页 10 个按钮巡检） | 10 | 10 通过 / 0 失败 |
+| `ui-tour.mjs`（项目页 12 个按钮巡检） | 12 | 12 通过 / 0 失败 |
 | `ui-tour-board.mjs`（任务板 10 个操作巡检） | 10 | 10 通过 / 0 失败 |
 | `ui-tour-share.mjs`（公开分享页巡检） | 7 | 7 通过 / 0 失败 |
 
@@ -352,3 +352,34 @@ bob        50      20%     1
 - 单测新增一条：`scope=mine` 只看自己、`scope=project` 合计 250 且 alice 占 80%。
 
 契约：REST 147→148，总操作 157→158。
+
+
+## 0.1.87：预算拦下来之后，页面要能说清为什么
+
+之前预算刹车只在服务端起作用：认领被 422 挡住，界面上只有一句错误，
+**没有地方能回答"什么时候被拦的、卡在哪个口径、当时用了多少"**。
+
+### 留痕
+
+`assertBudgetAllows` 抛错前先记一条 `budget_block`：
+`scope`（tenant-month / task）、`limit`、`used`、`remaining`、`taskId`、`projectId`、`principalId`、`at`。
+只记数字与口径，不记任何内容。
+
+### 查询
+
+`GET /projects/{projectId}/budget-blocks`：最近 20 条，含租户级拦截（它也会挡住这个项目里的活）。
+
+### 页面
+
+成本区多一行：
+
+```
+预算拦截：1 次 · 最近一次 本月总额度 250/1（2026-12-31 09:15，alice）
+```
+
+### 检查
+
+- 巡检新增两条：认领真的被 422 拦住；页面上说得出原因（12/12）。
+- 单测新增：设 `monthlyTokens=1` → 认领 422 → `budget-blocks` 里有一条，scope/limit/used 都对。
+
+契约：REST 148→149，总操作 158→159。

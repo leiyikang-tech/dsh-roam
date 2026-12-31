@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T08:56:43.819Z",
-  "total": 158,
+  "generatedAt": "2026-12-31T09:13:13.739Z",
+  "total": 159,
   "transport": {
-    "rest": 148,
+    "rest": 149,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -32,7 +32,7 @@
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
     "API-PL-CONFIG": 3,
-    "API-PL-USAGE": 5,
+    "API-PL-USAGE": 6,
     "API-PL-FEED": 3,
     "API-TH-LIFECYCLE": 2,
     "API-TH-SCHEMA": 4,
@@ -3566,6 +3566,40 @@
           "name": "limit",
           "in": "query",
           "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listProjectBudgetBlocks",
+      "method": "GET",
+      "path": "/projects/{projectId}/budget-blocks",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-USAGE",
+      "summary": "项目里最近的预算拦截",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
         }
       ],
       "requestBodyRequired": false,

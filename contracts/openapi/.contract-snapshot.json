@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T08:56:48.717Z",
+  "generatedAt": "2026-12-31T09:13:14.148Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3495,6 +3495,24 @@
     "getProjectTokenUsage": {
       "method": "GET",
       "path": "/projects/{projectId}/token-usage",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listProjectBudgetBlocks": {
+      "method": "GET",
+      "path": "/projects/{projectId}/budget-blocks",
       "source": "paths",
       "requestProps": [],
       "requestRequired": [],

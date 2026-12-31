@@ -239,6 +239,32 @@ try {
 
   }
 
+
+  // 9) 预算刹车：被拦下之后，页面要能解释原因
+  await fetch(`${BASE}/api/roam/v1/usage/quota`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write,usage.read.all', 'content-type': 'application/json', 'idempotency-key': 'quota-' + Date.now() },
+    body: JSON.stringify({ enforce: true, monthlyTokens: 1 }),
+  });
+  if (pid && costTaskId) {
+    const blockedAttempt = await fetch(`${BASE}/api/roam/v1/tasks/${costTaskId}/claim`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'claim-' + Date.now() },
+      body: JSON.stringify({}),
+    });
+    check('预算刹车：认领被 422 拦住', blockedAttempt.status === 422, `status=${blockedAttempt.status}`);
+
+    await evaluate(`location.reload()`);
+    await sleep(1800);
+    await evaluate(`(async function(){
+      var item = document.querySelector('#projects .proj[data-project-id="${pid}"]');
+      if (item) { item.click(); await new Promise(function(r){ setTimeout(r, 1800); }); }
+    })()`);
+    await sleep(600);
+    const blockedText = await text('cost-blocked');
+    check('预算刹车：页面说得出为什么被拦', /预算拦截：1 次/.test(blockedText) && /本月总额度 \d+\/1/.test(blockedText), blockedText.slice(0, 80));
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;

@@ -250,3 +250,37 @@ test('项目归集：按人拆开，没有 usage.read.all 只看自己', async (
   assert.equal(data.byPrincipal[0].share, 80);
   assert.equal(data.records, 2);
 });
+
+
+test('预算刹车：被拦下要留痕，项目里查得到原因', async () => {
+  const app = buildServer({ clock: new FixedClock('2026-12-31T08:00:00.000Z') } as never);
+  const headers = (token: string, scopes = 'task.read,task.write') => ({
+    authorization: `Bearer ${token}`,
+    'x-tenant-id': 'tenant-use',
+    'x-scopes': scopes,
+    'idempotency-key': 'k' + Math.random(),
+  });
+
+  // 预算存在 quota 文档里（enforce 才生效），由带 usage.read.all 的账号设置
+  const quota = await app.inject({ method: 'POST', url: '/api/roam/v1/usage/quota', headers: headers('tok-admin', 'task.read,task.write,usage.read.all'), payload: { enforce: true, monthlyTokens: 1 } });
+  assert.equal(quota.statusCode, 200, quota.body);
+
+  const project = await app.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '预算项目' } });
+  const projectId = project.json().data.projectId;
+  const task = await app.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers('tok-alice'), payload: { title: '预算任务', projectId } });
+  const taskId = task.json().data.taskId;
+
+  await app.inject({ method: 'POST', url: '/api/roam/v1/usage/records', headers: headers('tok-alice'), payload: { taskId, inputTokens: 5, outputTokens: 5 } });
+
+  const claim = await app.inject({ method: 'POST', url: `/api/roam/v1/tasks/${taskId}/claim`, headers: headers('tok-alice'), payload: {} });
+  assert.equal(claim.statusCode, 422, claim.body);
+
+  const blocks = await app.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/budget-blocks`, headers: headers('tok-alice') });
+  assert.equal(blocks.statusCode, 200, blocks.body);
+  assert.equal(blocks.json().data.count, 1, blocks.body);
+  const first = blocks.json().data.items[0];
+  assert.equal(first.scope, 'tenant-month');
+  assert.equal(first.limit, 1);
+  assert.ok(first.used >= 10, `应记下当时已用，实际 ${first.used}`);
+  assert.ok(first.taskId);
+});
