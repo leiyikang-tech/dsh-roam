@@ -110,6 +110,15 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       </div>
     </div>
 
+    <div id="join-box" style="margin:6px 0 12px">
+      <div class="hint">被邀请人在这里加入：把收到的令牌粘进来（一次有效）</div>
+      <div class="row">
+        <input id="join-token" placeholder="邀请令牌" style="min-width:280px" />
+        <button id="btn-join">用令牌加入</button>
+        <span class="hint" id="join-hint"></span>
+      </div>
+    </div>
+
     <h2>成员</h2>
     <table>
       <thead><tr><th>成员</th><th>角色</th><th>加入时间</th><th></th></tr></thead>
@@ -537,6 +546,25 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   });
   bind("btn-preset", function () { downloadPreset().catch(fail); });
   bind("btn-unread", function () { loadUnread().then(function (data) { ok("未读合计 " + (data.total || 0) + " 条"); }).catch(fail); });
+
+  // 被邀请人：拿令牌申请加入。没有这一步，"生成邀请链接"就是个死胡同。
+  bind("btn-join", function () {
+    var token = (el("join-token").value || "").trim();
+    if (token.length < 8) {
+      el("join-hint").textContent = "令牌看着不对（太短）";
+      return;
+    }
+    api("POST", "/project-invites/apply", { token: token })
+      .then(function (data) {
+        el("join-hint").textContent = "已申请，等管理员批准（项目 " + (data.projectId || "") + "）";
+        el("join-token").value = "";
+        return loadProjects();
+      })
+      .catch(function (error) {
+        el("join-hint").textContent = "没成功：" + (error && error.message ? error.message : "未知错误");
+      });
+  });
+
   bind("btn-invite", function () {
     if (!state.current) return;
     api("POST", "/projects/" + state.current.projectId + "/invites", { role: el("invite-role").value })

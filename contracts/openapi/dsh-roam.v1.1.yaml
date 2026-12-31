@@ -6585,6 +6585,70 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /project-invites/apply:
+    post:
+      operationId: applyProjectInviteByToken
+      summary: 用邀请令牌申请加入项目（被邀请人只有令牌，没有 inviteId）
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  minLength: 8
+                note:
+                  type: string
+                  maxLength: 200
+              required:
+                - token
+              additionalProperties: false
+      responses:
+        "200":
+          description: 已申请，等管理员批准
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      inviteId:
+                        type: string
+                      projectId:
+                        type: string
+                      applicantId:
+                        type: string
+                      status:
+                        type: string
+                    required:
+                      - inviteId
+                      - projectId
+                      - status
+                    additionalProperties: true
+                  meta: *a5
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /project-invites/{inviteId}/apply:
     post:
       operationId: applyProjectInvite

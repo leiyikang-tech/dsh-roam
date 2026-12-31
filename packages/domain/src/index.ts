@@ -48,6 +48,7 @@ import {
 } from './plan.ts';
 import {
   applyProjectInvite,
+  applyProjectInviteByToken,
   changeMemberRole,
   createProject,
   createProjectInvite,
@@ -2759,7 +2760,8 @@ export function domainRoutes(): RouteSpec[] {
     r('getProject', 'GET', '/projects/{projectId}', 'API-PL-PROJECT', scope('task', 'read'), getProject),
     r('listProjectMembers', 'GET', '/projects/{projectId}/members', 'API-PL-PROJECT', scope('task', 'read'), listProjectMembers),
     r('createProjectInvite', 'POST', '/projects/{projectId}/invites', 'API-PL-PROJECT', scope('task', 'write'), createProjectInvite),
-    r('applyProjectInvite', 'POST', '/project-invites/{inviteId}/apply', 'API-PL-PROJECT', scope('task', 'write'), applyProjectInvite),
+    r('applyProjectInviteByToken', 'POST', '/project-invites/apply', 'API-PL-PROJECT', scope('task', 'write'), applyProjectInviteByToken as never),
+  r('applyProjectInvite', 'POST', '/project-invites/{inviteId}/apply', 'API-PL-PROJECT', scope('task', 'write'), applyProjectInvite),
     r('decideProjectInvite', 'POST', '/project-invites/{inviteId}/decide', 'API-PL-PROJECT', scope('task', 'write'), decideProjectInvite),
     r('changeMemberRole', 'POST', '/projects/{projectId}/members/{principalId}/role', 'API-PL-PROJECT', scope('task', 'write'), changeMemberRole),
     r('removeMember', 'POST', '/projects/{projectId}/members/{principalId}/remove', 'API-PL-PROJECT', scope('task', 'write'), removeMember),

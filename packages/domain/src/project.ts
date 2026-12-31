@@ -281,6 +281,11 @@ export const applyProjectInvite: Handler = async (input) => {
   if (String(data.status) !== 'open') {
     throw new RoamError('STATE_CONFLICT', `邀请状态为 ${String(data.status)}，不能再申请`, { status: data.status });
   }
+  // 已经有人申请过：同一个人重复申请按幂等处理，换个人来要拒——
+  // 否则同一条邀请谁都能覆盖申请，最后批准的是谁就说不清。
+  if (data.applicantId && String(data.applicantId) !== input.ctx.principalId) {
+    throw new RoamError('STATE_CONFLICT', '这条邀请已被他人申请，请让管理员处理或重新发起邀请', { applicantId: data.applicantId });
+  }
   const body = (input.body ?? {}) as Record<string, unknown>;
   const updated = await input.deps.store.put({
     id: inviteId,
@@ -295,6 +300,48 @@ export const applyProjectInvite: Handler = async (input) => {
     },
   });
   await audit(input, 'project.invite.applied', String(data.projectId), { inviteId, applicant: input.ctx.principalId });
+  return { data: { ...(updated.data as Record<string, unknown>), version: updated.version } };
+};
+
+
+/**
+ * 用邀请令牌申请加入。
+ *
+ * 被邀请人手里只有链接里的那一段 token，拿不到 inviteId——所以按 token 反查。
+ * 令牌一次性：申请过的邀请状态不再是 open，重复用同一条令牌会被拒。
+ */
+export const applyProjectInviteByToken: Handler = async (input) => {
+  const body = (input.body ?? {}) as Record<string, unknown>;
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
+  if (token.length < 8) throw new RoamError('INVALID_ARGUMENT', '缺少邀请令牌', { field: 'token' });
+  const found = await input.deps.store.list(input.ctx.tenantId, projectInvites.collection, {
+    limit: 50,
+    filter: { token },
+  });
+  const doc = found.items[0];
+  if (!doc) throw new RoamError('RESOURCE_NOT_FOUND', '邀请令牌无效或已失效', { field: 'token' });
+  const inviteId = doc.id;
+  const data = doc.data as Record<string, unknown>;
+  if (String(data.status) !== 'open') {
+    throw new RoamError('STATE_CONFLICT', `邀请状态为 ${String(data.status)}，不能再申请`, { status: data.status });
+  }
+  // 已有人申请：同一个人重复申请按幂等处理，换个人来要拒
+  if (data.applicantId && String(data.applicantId) !== input.ctx.principalId) {
+    throw new RoamError('STATE_CONFLICT', '这条邀请已被他人申请，请让管理员处理或重新发起邀请', { applicantId: data.applicantId });
+  }
+  const updated = await input.deps.store.put({
+    id: inviteId,
+    tenantId: input.ctx.tenantId,
+    collection: projectInvites.collection,
+    expectedVersion: doc.version,
+    data: {
+      ...data,
+      applicantId: input.ctx.principalId,
+      applicantNote: typeof body.note === 'string' ? body.note.slice(0, 200) : null,
+      appliedAt: nowIso(input),
+    },
+  });
+  await audit(input, 'project.invite.applied', String(data.projectId), { inviteId, applicant: input.ctx.principalId, via: 'token' });
   return { data: { ...(updated.data as Record<string, unknown>), version: updated.version } };
 };
 

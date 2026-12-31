@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T07:32:18.880Z",
+  "generatedAt": "2026-12-31T08:07:22.084Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3085,6 +3085,30 @@
           "viewer"
         ]
       }
+    },
+    "applyProjectInviteByToken": {
+      "method": "POST",
+      "path": "/project-invites/apply",
+      "source": "paths",
+      "requestProps": [
+        "note",
+        "token"
+      ],
+      "requestRequired": [
+        "token"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
     },
     "applyProjectInvite": {
       "method": "POST",

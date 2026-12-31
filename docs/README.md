@@ -10,18 +10,18 @@
 ## 一条命令看它到底绿不绿
 
 ```bash
-node tools/verify-all.mjs          # 全部 14 项（约 50 秒）
+node tools/verify-all.mjs          # 全部 15 项（约 55 秒）
 node tools/verify-all.mjs --fast   # 跳过核心单测（约 40 秒）
 ```
 
 输出是一张表：类型检查、契约门禁、核心单测、插件单测、一致性、六个演练、工具渲染。
 任何一项失败退出码 1。
 
-当前状态（0.1.79）：
+当前状态（0.1.80）：
 
 ```
-14/14 项通过（49 秒）
-类型检查 0 错误 ｜ 契约门禁 PASS（142 / 152 / 40）｜ 核心 699 / 0 ｜ 插件 79 / 0
+15/15 项通过（55 秒）
+类型检查 0 错误 ｜ 契约门禁 PASS（143 / 153 / 40）｜ 核心 699 / 0 ｜ 插件 79 / 0
 清单·一致性 7 项 ｜ 文档审计通过 ｜ 六个演练 ｜ 工具渲染 6 项 ｜ 清单·行为 48 通过 / 0 失败 / 6 跳过
 ```
 
@@ -31,7 +31,7 @@ node tools/verify-all.mjs --fast   # 跳过核心单测（约 40 秒）
 
 | 需求 | 做成了什么 | 怎么验 |
 |---|---|---|
-| **D1/D3** 项目容器与成员邀请 | 建项目、生成邀请、申请→批准、成员列表带角色 | `apps/roam-api/test/project.test.ts`（13 例）|
+| **D1/D3** 项目容器与成员邀请 | 建项目、生成邀请、**用令牌加入**、申请→批准、成员列表带角色 | `project.test.ts`（14 例）+ `tools/ui-click-check.mjs`（真点一遍）|
 | **D4** 角色与权限矩阵 | admin > editor > viewer；最后一个 admin 不能降级；不能移除自己 | 同上 + 页面「我的角色」 |
 | **D2** 配置与注入 | 项目指令可读可改（If-Match 防覆盖）；导出 DSH preset 包（**需重启生效**）| `project-config.test.ts` + 页面「项目配置 / 导出 preset」|
 | **D7** 资产库与配额 | 上传/版本/软删/配额，超额明确拒 | `assets.test.ts`（9 例）|
@@ -48,7 +48,7 @@ node tools/verify-all.mjs --fast   # 跳过核心单测（约 40 秒）
 
 ```bash
 # 1. 装插件（Windows PowerShell）
-dsh plugin add dist/local-dsh-roam-0.1.79.tgz
+dsh plugin add dist/local-dsh-roam-0.1.80.tgz
 
 # 2. 起控制面（可选；不起就是纯本机模式）
 node apps/roam-api/src/index.ts        # 默认 7788
@@ -90,7 +90,7 @@ node tools/tool-layer-check.mjs                                  # 工具渲染 
 
 - 只升小版本：`0.x.y`，**没有明确指示不进 1.x**
 - 每次发版记 [version-ledger.md](version-ledger.md)：版本、时间、改了什么、验证结果
-- 当前 **0.1.79**，已用 78 个版本号
+- 当前 **0.1.80**，已用 79 个版本号
 
 ---
 

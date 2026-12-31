@@ -23,6 +23,33 @@ import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
 import { createOidcClient, oidcConfigFromEnv, OidcError, type OidcClient } from '../../../packages/api-runtime/src/oidc.ts';
 import { createHash, randomBytes } from 'node:crypto';
 
+
+/**
+ * 页面要嵌哪个令牌？
+ *
+ * 顺序：显式配置 > 令牌表里第一个有写权限的 > 只读的 > 兜底。
+ * 写死 'roam-board' 是以前的做法：服务端令牌表用 ROAM_TOKENS 配的时候，
+ * 页面嵌的令牌根本不在表里，每个请求都 401，用户看到的是"点了没反应"。
+ */
+function pageTokenFor(wantWrite: boolean): string {
+  const explicit = (process.env.ROAM_BOARD_TOKEN ?? '').trim();
+  if (explicit) return explicit;
+  const raw = (process.env.ROAM_TOKENS ?? '').trim();
+  if (raw) {
+    const entries = raw.split(';').map((part) => part.trim()).filter(Boolean);
+    const parsed = entries.map((entry) => {
+      const [token, rest = ''] = entry.split('=');
+      const [, , scopes = ''] = rest.split('|');
+      return { token: (token ?? '').trim(), scopes: scopes.split(',').map((s) => s.trim()) };
+    }).filter((item) => item.token.length > 0);
+    const writable = parsed.find((item) => item.scopes.includes('task.write'));
+    const readable = parsed.find((item) => item.scopes.includes('task.read'));
+    const pick = wantWrite ? (writable ?? readable) : (readable ?? writable);
+    if (pick) return pick.token;
+  }
+  return wantWrite ? 'roam-board' : 'roam-board-ro';
+}
+
 const PREFIX = '/api/roam/v1';
 
 /** 页面注入用的最小转义：用户名来自 IdP，不能直接拼进 HTML */
@@ -31,7 +58,7 @@ const escapeHtml = (value: string): string =>
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.79';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.80';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -563,7 +590,7 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     }
 
     const readOnly = process.env.ROAM_BOARD_READONLY === '1';
-    const boardToken = (process.env.ROAM_BOARD_TOKEN ?? (readOnly ? 'roam-board-ro' : 'roam-board')).trim();
+    const boardToken = pageTokenFor(!readOnly);
     const mode = oidc ? 'oidc' : readOnly ? 'readonly' : 'write';
     const user = identity ? String(identity.displayName ?? identity.principalId) : '';
     const html = BOARD_HTML
@@ -581,7 +608,7 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
       return reply.code(302).header('location', '/auth/login?next=/projects-ui').send();
     }
     const readOnly = process.env.ROAM_BOARD_READONLY === '1';
-    const boardToken = (process.env.ROAM_BOARD_TOKEN ?? (readOnly ? 'roam-board-ro' : 'roam-board')).trim();
+    const boardToken = pageTokenFor(!readOnly);
     const mode = oidc ? 'oidc' : readOnly ? 'readonly' : 'write';
     const user = identity ? String(identity.displayName ?? identity.principalId) : '';
     const html = PROJECTS_HTML

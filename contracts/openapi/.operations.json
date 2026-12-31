@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T07:17:33.033Z",
-  "total": 152,
+  "generatedAt": "2026-12-31T08:07:21.712Z",
+  "total": 153,
   "transport": {
-    "rest": 142,
+    "rest": 143,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -13,7 +13,7 @@
     "API-PL-ASSET": 6,
     "API-TS-BOARD": 8,
     "API-TS-CONTINUITY": 6,
-    "API-PL-PROJECT": 10,
+    "API-PL-PROJECT": 11,
     "API-WS-TEMPLATE": 4,
     "API-SS-SESSION": 4,
     "API-WS-ARCHIVE": 3,
@@ -250,6 +250,41 @@
         }
       ],
       "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "applyProjectInviteByToken",
+      "method": "POST",
+      "path": "/project-invites/apply",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "用邀请令牌申请加入项目（被邀请人只有令牌，没有 inviteId）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
       "requestSchema": null,
       "responseSchema": null,
       "security": [
@@ -5545,7 +5580,7 @@
         "PL"
       ],
       "contract": "API-PL-USAGE",
-      "summary": "设租户月度 token 上限（需 usage.read.all）",
+      "summary": "设预算（月度上限 / 单任务上限 / 是否硬刹车）",
       "successStatus": 200,
       "errorStatuses": [
         400,

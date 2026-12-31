@@ -12,7 +12,7 @@
 
 import { spawn } from 'node:child_process';
 
-import { readdirSync } from 'node:fs';
+import { readdirSync, existsSync } from 'node:fs';
 
 /** 插件测试文件清单：从目录读，不手写——手写迟早漏掉新加的 */
 function pluginTestFiles() {
@@ -21,6 +21,8 @@ function pluginTestFiles() {
     .map((name) => `plugins/dsh-roam/test/${name}`);
 }
 
+const CHROME = 'C:\\Users\\JA093188\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1223\\chrome-headless-shell-win64\\chrome-headless-shell.exe';
+const HAS_CHROME = existsSync(CHROME);
 const CHECKLIST_PORT = 7839;
 const CHECKLIST_BASE = `http://127.0.0.1:${CHECKLIST_PORT}`;
 
@@ -41,6 +43,7 @@ const steps = [
   { id: 'budget', label: '演练·预算刹车', cmd: [process.execPath, '--experimental-strip-types', 'tools/budget-drill.mjs'] },
   { id: 'dedupe', label: '演练·跨机去重', cmd: [process.execPath, '--experimental-strip-types', 'tools/dedupe-drill.mjs'] },
   { id: 'toollayer', label: '检查·工具渲染', cmd: [process.execPath, '--experimental-strip-types', 'tools/tool-layer-check.mjs'] },
+  ...(HAS_CHROME ? [{ id: 'ui', label: '真点一遍·项目页', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-click-check.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   // 这一项要一个活的服务：用到时起，跑完关（见 runStep 里的特殊处理）
   { id: 'checklist', label: '清单·行为 54 项', cmd: [process.execPath, 'tools/checklist-run.mjs', '--base', CHECKLIST_BASE, '--tenant', 'tenant-default', '--token', 'Bearer tok-check', '--board-token', 'Bearer tok-check-ro'], needsServer: true, parse: (out) => (out.match(/合计 [\s\S]*?项：[^\n]*/)?.[0] ?? '') },
 ];

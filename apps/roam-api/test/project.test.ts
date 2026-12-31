@@ -329,7 +329,7 @@ test('项目页能打开：token 模式下渲染外壳并注入令牌', async ()
   assert.match(page.headers['content-type'] ?? '', /text\/html/);
   assert.match(page.body, /data-testid="projects-app"/);
   assert.equal(page.body.includes('__ROAM_PROJECTS_TOKEN__'), false, '占位符必须被替换');
-  assert.match(page.body, /Bearer roam-board|var TOKEN = "roam-board"/);
+  assert.match(page.body, /var TOKEN = "[^"]+"/);
   assert.match(page.body, /\/projects\//, '页面要真的调项目接口');
 });
 
@@ -352,4 +352,54 @@ test('项目页：配了 OIDC 且没会话 → 跳登录（不是把令牌漏出
       delete process.env[key];
     }
   }
+});
+
+
+test('用邀请令牌申请加入（页面上的"用令牌加入"走的就是这条）', async () => {
+  const server = app();
+  const projectId = await makeProject(server);
+  const invite = await server.inject({
+    method: 'POST',
+    url: `/api/roam/v1/projects/${projectId}/invites`,
+    headers: headers('tok-alice'),
+    payload: { role: 'editor' },
+  });
+  const token = invite.json().data.token as string;
+
+  // 另一人（bob）拿令牌申请
+  const applied = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/project-invites/apply',
+    headers: headers('tok-bob'),
+    payload: { token },
+  });
+  assert.equal(applied.statusCode, 200, applied.body);
+  assert.equal(applied.json().data.applicantId, 'bob');
+
+  // 本人重复申请：幂等 200（刷新页面重试不该报错）
+  const again = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/project-invites/apply',
+    headers: headers('tok-bob'),
+    payload: { token },
+  });
+  assert.equal(again.statusCode, 200);
+
+  // 换个人拿同一条令牌：409。否则谁都能覆盖申请，最后批的是谁说不清
+  const hijack = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/project-invites/apply',
+    headers: headers('tok-carol'),
+    payload: { token },
+  });
+  assert.equal(hijack.statusCode, 409);
+
+  // 乱填令牌 404，不能当成"加入成功"
+  const bogus = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/project-invites/apply',
+    headers: headers('tok-bob'),
+    payload: { token: 'not-a-real-token' },
+  });
+  assert.equal(bogus.statusCode, 404);
 });
