@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T06:59:25.653Z",
-  "total": 142,
+  "generatedAt": "2026-12-31T07:02:54.840Z",
+  "total": 146,
   "transport": {
-    "rest": 132,
+    "rest": 136,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -30,6 +30,7 @@
     "API-SG-POLICY-ADMIN": 6,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
+    "API-PL-USAGE": 4,
     "API-PL-FEED": 3,
     "API-TH-LIFECYCLE": 2,
     "API-TH-SCHEMA": 4,
@@ -1914,6 +1915,49 @@
       ]
     },
     {
+      "operationId": "exportUsage",
+      "method": "GET",
+      "path": "/usage/export",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-USAGE",
+      "summary": "导出用量（JSONL / CSV，只含计数与归属）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403
+      ],
+      "parameters": [
+        {
+          "name": "from",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "to",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "format",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "getAsset",
       "method": "GET",
       "path": "/projects/{projectId}/assets/{assetId}",
@@ -2418,6 +2462,49 @@
           "name": "taskId",
           "in": "path",
           "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getUsageSummary",
+      "method": "GET",
+      "path": "/usage/summary",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-USAGE",
+      "summary": "用量汇总（默认只看自己；usage.read.all 看全租户）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403
+      ],
+      "parameters": [
+        {
+          "name": "from",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "to",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "groupBy",
+          "in": "query",
+          "required": false
         }
       ],
       "requestBodyRequired": false,
@@ -4555,6 +4642,42 @@
       ]
     },
     {
+      "operationId": "recordUsage",
+      "method": "POST",
+      "path": "/usage/records",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-USAGE",
+      "summary": "上报一次 token 用量（只收计数，不收内容）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "refreshCredentialLease",
       "method": "POST",
       "path": "/credential-broker/leases/{leaseId}/refresh",
@@ -5219,6 +5342,41 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/SetTaskDeadlineRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "setUsageQuota",
+      "method": "POST",
+      "path": "/usage/quota",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-USAGE",
+      "summary": "设租户月度 token 上限（需 usage.read.all）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

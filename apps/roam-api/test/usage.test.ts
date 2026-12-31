@@ -1,0 +1,219 @@
+/**
+ * 成本归集：只收 token 计数。
+ *
+ * 这块的唯一真实风险是"顺手把内容也存下来"，所以用例里最重要的一条不是聚合算得对不对，
+ * 而是**带 prompt 字段的请求必须被拒**——拒绝而不是忽略，否则内容还是进了库。
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildServer } from '../src/server.ts';
+import { FixedClock } from '../../../packages/kernel/src/index.ts';
+
+const TOKENS =
+  'tok-alice=alice|tenant-use|task.read,task.write; ' +
+  'tok-bob=bob|tenant-use|task.read,task.write; ' +
+  'tok-admin=admin|tenant-use|task.read,task.write,usage.read.all';
+
+class MutableClock extends FixedClock {
+  mark = '2026-12-31T09:00:00.000Z';
+  now(): Date {
+    return new Date(this.mark);
+  }
+  nowMs(): number {
+    return Date.parse(this.mark);
+  }
+}
+
+const clock = new MutableClock('2026-12-31T09:00:00.000Z');
+const app = () => {
+  process.env.ROAM_TOKENS = TOKENS;
+  delete process.env.ROAM_USAGE_QUOTA_TOKENS;
+  return buildServer({ clock });
+};
+
+const headers = (token: string) => ({
+  authorization: `Bearer ${token}`,
+  'x-tenant-id': 'tenant-use',
+  'x-scopes': token === 'tok-admin' ? 'task.read,task.write,usage.read.all' : 'task.read,task.write',
+  'idempotency-key': `use-${Math.random().toString(36).slice(2, 12)}`,
+});
+
+const record = (server: ReturnType<typeof buildServer>, token: string, payload: Record<string, unknown>) =>
+  server.inject({ method: 'POST', url: '/api/roam/v1/usage/records', headers: headers(token), payload });
+
+test('记一笔：算出 total，principal 只能是调用者自己', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  const created = await record(server, 'tok-alice', { inputTokens: 1200, outputTokens: 300, model: 'deepseek-chat' });
+  assert.equal(created.statusCode, 201, created.body);
+  assert.equal(created.json().data.totalTokens, 1500);
+
+  const summary = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/summary', headers: headers('tok-alice') });
+  const groups = summary.json().data.groups;
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].key, 'alice', '没写 principalId 也要记在自己名下');
+});
+
+test('带内容字段直接拒（不是忽略）：prompt / messages 一律 INVALID_ARGUMENT', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  for (const field of ['prompt', 'messages', 'content']) {
+    const rejected = await record(server, 'tok-alice', {
+      inputTokens: 10,
+      outputTokens: 10,
+      [field]: '这是一段不该被上传的内容',
+    });
+    assert.equal(rejected.statusCode, 400, `${field} 应被拒：${rejected.body}`);
+    assert.match(rejected.json().error.message, /只收 token 计数/);
+  }
+  // 未知字段也拒，避免"以后再加个字段顺手把内容带进来"
+  const unknown = await record(server, 'tok-alice', { inputTokens: 10, outputTokens: 10, foo: 'bar' });
+  assert.equal(unknown.statusCode, 400, unknown.body);
+});
+
+test('全 0 或负数拒：0 token 的记录没有归集价值', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  const zero = await record(server, 'tok-alice', { inputTokens: 0, outputTokens: 0 });
+  assert.equal(zero.statusCode, 400, zero.body);
+  const negative = await record(server, 'tok-alice', { inputTokens: -5, outputTokens: 10 });
+  assert.equal(negative.statusCode, 400, negative.body);
+});
+
+test('默认只看自己；带 usage.read.all 才能看全租户', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  await record(server, 'tok-alice', { inputTokens: 1000, outputTokens: 0 });
+  await record(server, 'tok-bob', { inputTokens: 500, outputTokens: 0 });
+
+  const aliceView = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/summary', headers: headers('tok-alice') });
+  assert.equal(aliceView.json().data.scope, 'self');
+  assert.equal(aliceView.json().data.totals.totalTokens, 1000);
+
+  const adminView = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/summary', headers: headers('tok-admin') });
+  assert.equal(adminView.json().data.scope, 'tenant');
+  assert.equal(adminView.json().data.totals.totalTokens, 1500);
+  assert.equal(adminView.json().data.groups.length, 2);
+});
+
+test('按模型/按天分组，且按总量倒序', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  await record(server, 'tok-admin', { inputTokens: 100, outputTokens: 0, model: 'cheap' });
+  await record(server, 'tok-admin', { inputTokens: 900, outputTokens: 100, model: 'expensive' });
+  await record(server, 'tok-admin', { inputTokens: 50, outputTokens: 0, model: 'cheap', at: '2026-12-30T23:00:00.000Z' });
+
+  const byModel = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/summary?groupBy=model', headers: headers('tok-admin') });
+  const models = byModel.json().data.groups;
+  assert.equal(models[0].key, 'expensive', '总量大的在前');
+  assert.equal(models.find((g: { key: string }) => g.key === 'cheap').totalTokens, 150);
+
+  const byDay = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/summary?groupBy=day', headers: headers('tok-admin') });
+  const days = byDay.json().data.groups.map((g: { key: string }) => g.key).sort();
+  assert.deepEqual(days, ['2026-12-30', '2026-12-31']);
+});
+
+test('归到项目：任务挂项目才归得到，没挂就是"未归属项目"', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  const project = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/projects',
+    headers: headers('tok-alice'),
+    payload: { name: '归集测试项目' },
+  });
+  const projectId = project.json().data.projectId as string;
+  const task = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/tasks',
+    headers: headers('tok-alice'),
+    payload: { title: '烧 token 的任务', projectId },
+  });
+  const taskId = task.json().data.taskId as string;
+
+  const withProject = await record(server, 'tok-alice', { inputTokens: 700, outputTokens: 300, taskId });
+  assert.equal(withProject.json().data.projectId, projectId, '记的时候就把项目归一化下来');
+
+  const loose = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/tasks',
+    headers: headers('tok-alice'),
+    payload: { title: '没挂项目的任务' },
+  });
+  await record(server, 'tok-alice', { inputTokens: 400, outputTokens: 0, taskId: loose.json().data.taskId });
+
+  const byProject = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/summary?groupBy=project', headers: headers('tok-alice') });
+  const groups = byProject.json().data.groups;
+  const mine = groups.find((g: { key: string }) => g.key === projectId);
+  assert.equal(mine.totalTokens, 1000);
+  assert.ok(groups.some((g: { key: string }) => g.key === '未归属项目'), '如实显示未归属，不假装归到某个项目');
+});
+
+test('配额：设了上限，超了只在汇总里标 overQuota，不阻断写入', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+
+  const nonAdmin = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/usage/quota',
+    headers: headers('tok-alice'),
+    payload: { monthlyTokens: 1000 },
+  });
+  assert.ok([403, 422].includes(nonAdmin.statusCode), nonAdmin.body);
+  assert.equal(nonAdmin.json().error.code, 'PERMISSION_DENIED', '普通账号不能改配额');
+
+  const ok = await server.inject({
+    method: 'POST',
+    url: '/api/roam/v1/usage/quota',
+    headers: headers('tok-admin'),
+    payload: { monthlyTokens: 1000 },
+  });
+  assert.equal(ok.statusCode, 200, ok.body);
+
+  await record(server, 'tok-admin', { inputTokens: 800, outputTokens: 0 });
+  const under = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/summary', headers: headers('tok-admin') });
+  assert.equal(under.json().data.quota.overQuota, false);
+  assert.equal(under.json().data.quota.usedThisMonth, 800);
+
+  const stillAccepted = await record(server, 'tok-admin', { inputTokens: 500, outputTokens: 0 });
+  assert.equal(stillAccepted.statusCode, 201, '超配额不阻断——归集只负责说清楚，阻断是策略层的事');
+
+  const over = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/summary', headers: headers('tok-admin') });
+  assert.equal(over.json().data.quota.overQuota, true);
+  assert.equal(over.json().data.quota.remaining, 0);
+});
+
+test('导出：JSONL 与 CSV 都只含计数与归属，不含内容', async () => {
+  clock.mark = '2026-12-31T09:15:00.000Z';
+  const server = app();
+  await record(server, 'tok-alice', { inputTokens: 100, outputTokens: 50, model: 'm1' });
+
+  const jsonl = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/export?format=jsonl', headers: headers('tok-alice') });
+  const lines = jsonl.json().data.content.trim().split('\n');
+  assert.equal(lines.length, 1);
+  const parsed = JSON.parse(lines[0]);
+  assert.equal(parsed.principalId, 'alice');
+  assert.equal(parsed.totalTokens, 150);
+  assert.equal(parsed.prompt, undefined, '导出里不该有任何内容字段');
+
+  const csv = await server.inject({ method: 'GET', url: '/api/roam/v1/usage/export?format=csv', headers: headers('tok-alice') });
+  const rows = csv.json().data.content.trim().split('\n');
+  assert.equal(rows[0], 'at,principalId,model,taskId,projectId,inputTokens,outputTokens,cachedTokens,totalTokens,source');
+  assert.ok(rows[1].includes('alice'));
+});
+
+test('时间范围过滤：from/to 都按 ISO 字符串比较', async () => {
+  clock.mark = '2026-12-31T10:00:00.000Z';
+  const server = app();
+  await record(server, 'tok-admin', { inputTokens: 100, outputTokens: 0, at: '2026-12-01T00:00:00.000Z' });
+  await record(server, 'tok-admin', { inputTokens: 200, outputTokens: 0, at: '2026-12-15T00:00:00.000Z' });
+
+  const ranged = await server.inject({
+    method: 'GET',
+    url: '/api/roam/v1/usage/summary?from=2026-12-10T00:00:00.000Z&to=2026-12-20T00:00:00.000Z',
+    headers: headers('tok-admin'),
+  });
+  assert.equal(ranged.json().data.totals.totalTokens, 200);
+  assert.equal(ranged.json().data.records, 1);
+});

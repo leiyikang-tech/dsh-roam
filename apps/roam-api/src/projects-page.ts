@@ -137,7 +137,10 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       <tbody id="assets"></tbody>
     </table>
 
-    <h2 style="margin-top:16px">动态</h2>
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0">动态</h2>
+      <span class="hint" id="usage-cost"></span>
+    </div>
     <div class="feed" id="activity"><div class="empty">还没加载</div></div>
   </section>
 </main>
@@ -345,6 +348,19 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     });
   }
 
+  async function loadCost() {
+    if (!state.current) return;
+    var data = await api("GET", "/usage/summary?groupBy=project");
+    var mine = (data.groups || []).find(function (g) { return g.key === state.current.projectId; });
+    var quota = data.quota || {};
+    var parts = ["本项目 " + (mine ? mine.totalTokens : 0) + " tokens"];
+    if (quota.monthlyTokens) {
+      parts.push("本月 " + quota.usedThisMonth + " / " + quota.monthlyTokens + (quota.overQuota ? "（超配额）" : ""));
+    }
+    parts.push(data.scope === "tenant" ? "全员口径" : "仅我的口径");
+    el("usage-cost").textContent = "成本：" + parts.join(" · ");
+  }
+
   async function loadUnread() {
     var data = await api("GET", "/feed/unread");
     el("unread-count").textContent = String(data.total || 0);
@@ -432,6 +448,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadAssets();
     await loadPlan();
     await loadUnread();
+    await loadCost();
   }
 
   function decide(decision) {

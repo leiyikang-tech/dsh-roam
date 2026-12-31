@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T06:59:25.036Z",
+  "generatedAt": "2026-12-31T07:02:54.217Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3595,6 +3595,96 @@
         "401",
         "403",
         "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "recordUsage": {
+      "method": "POST",
+      "path": "/usage/records",
+      "source": "paths",
+      "requestProps": [
+        "at",
+        "cachedTokens",
+        "inputTokens",
+        "model",
+        "outputTokens",
+        "sessionId",
+        "source",
+        "taskId"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "getUsageSummary": {
+      "method": "GET",
+      "path": "/usage/summary",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403"
+      ],
+      "params": [
+        "from:query:optional",
+        "groupBy:query:optional",
+        "to:query:optional"
+      ],
+      "enums": {}
+    },
+    "exportUsage": {
+      "method": "GET",
+      "path": "/usage/export",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403"
+      ],
+      "params": [
+        "format:query:optional",
+        "from:query:optional",
+        "to:query:optional"
+      ],
+      "enums": {}
+    },
+    "setUsageQuota": {
+      "method": "POST",
+      "path": "/usage/quota",
+      "source": "paths",
+      "requestProps": [
+        "monthlyTokens"
+      ],
+      "requestRequired": [
+        "monthlyTokens"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
         "409",
         "422"
       ],

@@ -76,6 +76,10 @@ try {
   });
   await call("POST", `/plan-items/${overdue.json.data.planItemId}/status`, { status: "doing" });
 
+  // 上报两笔 token 用量（D10），截图里能看到"本项目 X tokens"
+  await call("POST", "/usage/records", { taskId, inputTokens: 12800, outputTokens: 3400, model: "deepseek-chat" });
+  await call("POST", "/usage/records", { taskId, inputTokens: 4100, outputTokens: 900, model: "deepseek-chat" });
+
   await sleep(600);
   mkdirSync('dist/screens', { recursive: true });
   const shot = 'dist/screens/projects-ui.png';

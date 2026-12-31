@@ -22,6 +22,12 @@ import {
   listAssets,
 } from './assets.ts';
 import {
+  exportUsage,
+  getUsageSummary,
+  recordUsage,
+  setUsageQuota,
+} from './usage.ts';
+import {
   getFeedUnread,
   listFeed,
   markFeedRead,
@@ -2683,6 +2689,12 @@ export function domainRoutes(): RouteSpec[] {
           },
         };
       }),
+
+    // API-PL-USAGE：成本归集（只收 token 计数，不收内容）
+    r('recordUsage', 'POST', '/usage/records', 'API-PL-USAGE', scope('task', 'write'), recordUsage),
+    r('getUsageSummary', 'GET', '/usage/summary', 'API-PL-USAGE', scope('task', 'read'), getUsageSummary),
+    r('exportUsage', 'GET', '/usage/export', 'API-PL-USAGE', scope('task', 'read'), exportUsage),
+    r('setUsageQuota', 'POST', '/usage/quota', 'API-PL-USAGE', scope('task', 'write'), setUsageQuota),
 
     // API-PL-FEED：三路动态 + 未读汇总 + 水印
     r('listFeed', 'GET', '/feed', 'API-PL-FEED', scope('task', 'read'), listFeed),
