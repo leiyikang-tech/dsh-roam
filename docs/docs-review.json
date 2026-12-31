@@ -1,0 +1,151 @@
+{
+  "note": "被 docs-audit 标记但已人工复核的文件。version 字段是审计当时的当前版本。",
+  "version": "0.1.78",
+  "entries": [
+    {
+      "file": "mandatory-checks.md",
+      "reason": "清单本体：里面的版本号是各条目的验证时间，不是文档年龄",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "requirements-integration.md",
+      "reason": "对照基线文档：开头的对照数字已随版本更新",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "architecture.md",
+      "reason": "设计说明：版本号只是举例，机制未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "why-polling.md",
+      "reason": "设计取舍说明：解释为什么轮询而不是长连，机制未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "why-restart-again.md",
+      "reason": "事故记录：当时为什么又重启一次，属于历史事实",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "audit-and-testing.md",
+      "reason": "测试方法论：工具与流程仍然适用",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "testing-discipline.md",
+      "reason": "测试纪律：原则未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "board-testing.md",
+      "reason": "看板测试方法：仍然适用（另见 checks-status.md）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "restart-gate.md",
+      "reason": "重启前检查清单：流程未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "plugin-recovery.md",
+      "reason": "插件恢复手段：仍然适用",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "task-provenance.md",
+      "reason": "来源追踪说明：机制未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "task-discussion.md",
+      "reason": "讨论功能说明：功能仍在，见 API-TS-BOARD",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "a2a-gateway-and-card.md",
+      "reason": "A2A 网关说明：协议层未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "upgrade-without-restart.md",
+      "reason": "热换流程：方法未变（另有 tools/plugin-survive-upgrade.mjs 验证）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "two-machine.md",
+      "reason": "双机部署说明：步骤未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "two-machine-mechanism.md",
+      "reason": "双机机制说明：机制未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "deploy-vps.md",
+      "reason": "VPS 部署步骤：未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "multi-node.md",
+      "reason": "多节点说明：未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "control-plane-startup.md",
+      "reason": "控制面启动说明：未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "branch-and-release.md",
+      "reason": "分支与发布纪律：未变",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "npm-publish.md",
+      "reason": "npm 发布手册：步骤未变（当前走 GitHub Release + tgz）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "implementation-status.md",
+      "reason": "已加历史快照横幅（0.1.2 时的口径分档），保留原样",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "deployment-status.md",
+      "reason": "已加历史快照横幅（2026-12-29 时的部署位置）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "sprint0-plan.md",
+      "reason": "已加历史快照横幅（开工前的验收口径）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "roadmap.md",
+      "reason": "已加历史快照横幅（2026-12-25 的完成时间表）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "demo.md",
+      "reason": "已加历史快照横幅（演示脚本，命令可能需按当前版本微调）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "open-source-plan.md",
+      "reason": "已加历史快照横幅（开源发布计划）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "market-scan.md",
+      "reason": "已加历史快照横幅（2026-12-27 的生态扫描）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "cross-machine-sync.md",
+      "reason": "已加历史快照横幅（0.1.14 的跨机做法，机制现由 relay/handoff 演练覆盖）",
+      "reviewedAt": "2026-12-31"
+    }
+  ]
+}

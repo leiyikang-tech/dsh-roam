@@ -104,6 +104,7 @@ node tools/tool-layer-check.mjs                                  # 工具渲染 
 | 版本账 | [version-ledger.md](version-ledger.md) |
 | 任务接续与事件链 | [task-continuity.md](task-continuity.md) |
 | 五份研究材料怎么合的 | [requirements-integration.md](requirements-integration.md) |
+| 哪些文档旧了、为什么还留着 | [docs-audit.md](docs-audit.md) |
 
 ---
 

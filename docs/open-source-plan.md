@@ -1,5 +1,8 @@
 # 开源发布计划（GitHub + npm → dsh market）
 
+> ⚠️ **历史快照（0.1.x）**：开源发布计划。本文保留当时的样子，不随版本更新。
+> 当前状态请看 [README.md](README.md)（交付说明）与 [version-ledger.md](version-ledger.md)（版本账）。
+
 > 状态：骨架已生成并自测通过（`D:\work\dsh-roam-comm`，24 项测试、`npm pack` 12.6 kB→17.7 kB 带 dist）。
 > 本章写"怎么发出去"，以及发布前必须满足的门槛。
 

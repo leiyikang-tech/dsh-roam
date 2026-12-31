@@ -1,5 +1,8 @@
 # 市场扫描：DSH 生态里有没有 Roam 这类插件（2026-12-27）
 
+> ⚠️ **历史快照（2026-12-27）**：生态里的同类插件扫描。本文保留当时的样子，不随版本更新。
+> 当前状态请看 [README.md](README.md)（交付说明）与 [version-ledger.md](version-ledger.md)（版本账）。
+
 数据源：
 - 官方 catalog：`plugin_manager list_bundles` → 42 条（其中 27 条 `@deepseek-ai/*` 官方 bundle）
 - 社区市场：dshmarket 1.85.1 的注册表 `https://awesome-dsh-plugin.com/plugins.json`
