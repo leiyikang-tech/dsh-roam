@@ -22,6 +22,11 @@ import {
   listAssets,
 } from './assets.ts';
 import {
+  getFeedUnread,
+  listFeed,
+  markFeedRead,
+} from './feed.ts';
+import {
   createPlanItem,
   deletePlanItem,
   listProjectPlanItems,
@@ -2678,6 +2683,11 @@ export function domainRoutes(): RouteSpec[] {
           },
         };
       }),
+
+    // API-PL-FEED：三路动态 + 未读汇总 + 水印
+    r('listFeed', 'GET', '/feed', 'API-PL-FEED', scope('task', 'read'), listFeed),
+    r('getFeedUnread', 'GET', '/feed/unread', 'API-PL-FEED', scope('task', 'read'), getFeedUnread),
+    r('markFeedRead', 'POST', '/feed/read', 'API-PL-FEED', scope('task', 'write'), markFeedRead),
 
     // API-PL-PLAN：任务计划项（待办 / 处理人 / 起止 / 状态）
     r('createPlanItem', 'POST', '/tasks/{taskId}/plan-items', 'API-PL-PLAN', scope('task', 'write'), createPlanItem),

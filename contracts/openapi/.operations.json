@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T06:54:44.872Z",
-  "total": 139,
+  "generatedAt": "2026-12-31T06:59:25.653Z",
+  "total": 142,
   "transport": {
-    "rest": 129,
+    "rest": 132,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -30,6 +30,7 @@
     "API-SG-POLICY-ADMIN": 6,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
+    "API-PL-FEED": 3,
     "API-TH-LIFECYCLE": 2,
     "API-TH-SCHEMA": 4,
     "API-SS-001": 1,
@@ -1954,6 +1955,33 @@
       ]
     },
     {
+      "operationId": "getFeedUnread",
+      "method": "GET",
+      "path": "/feed/unread",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-FEED",
+      "summary": "未读汇总：按项目分组，回答\"我错过了什么\"",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403
+      ],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "getMediaStatus",
       "method": "GET",
       "path": "/media/{mediaId}",
@@ -2901,6 +2929,60 @@
       ]
     },
     {
+      "operationId": "listFeed",
+      "method": "GET",
+      "path": "/feed",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-FEED",
+      "summary": "三路动态：project（项目）/ task（任务）/ person（我做过什么）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "stream",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "projectId",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "taskId",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "since",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "listHostFiles",
       "method": "GET",
       "path": "/hosts/{hostId}/files",
@@ -3684,6 +3766,42 @@
         }
       ],
       "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "markFeedRead",
+      "method": "POST",
+      "path": "/feed/read",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-FEED",
+      "summary": "把某项目的水位线推到 now（只进不退，不推未来）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
       "requestSchema": null,
       "responseSchema": null,
       "security": [

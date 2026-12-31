@@ -63,6 +63,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   <span class="pill" id="mode-pill">…</span>
   <span class="pill" id="user-pill"></span>
   <span class="spacer"></span>
+  <button class="ghost" id="btn-unread">未读 <span id="unread-count">0</span></button>
   <span class="hint" id="identity-hint"></span>
   <a href="/board" style="color:var(--accent);font-size:13px;text-decoration:none">任务看板 →</a>
 </header>
@@ -87,6 +88,8 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     <div class="row" style="margin:6px 0 12px">
       <button id="btn-invite">生成邀请链接</button>
       <button id="btn-activity">看动态</button>
+      <button class="ghost" id="btn-read">标为已读</button>
+      <span class="hint" id="unread-hint"></span>
     </div>
     <div class="err" id="err"></div>
     <div class="okmsg" id="msg"></div>
@@ -342,6 +345,24 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     });
   }
 
+  async function loadUnread() {
+    var data = await api("GET", "/feed/unread");
+    el("unread-count").textContent = String(data.total || 0);
+    if (state.current) {
+      var mine = (data.byProject || []).find(function (item) { return item.projectId === state.current.projectId; });
+      el("unread-hint").textContent = mine && mine.unread ? ("本项目未读 " + mine.unread + " 条") : "";
+    }
+    return data;
+  }
+
+  async function markRead() {
+    if (!state.current) return;
+    var data = await api("POST", "/feed/read", { projectId: state.current.projectId });
+    ok("已标为已读（水位线 " + String(data.readAt).slice(0, 19).replace("T", " ") + "）");
+    await loadUnread();
+    await loadActivity();
+  }
+
   var PLAN_NEXT = { todo: "doing", doing: "done", blocked: "doing" };
 
   async function loadPlan() {
@@ -410,6 +431,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadActivity();
     await loadAssets();
     await loadPlan();
+    await loadUnread();
   }
 
   function decide(decision) {
@@ -426,6 +448,8 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   el("btn-new").onclick = function () { el("dlg-new").showModal(); };
   el("btn-activity").onclick = function () { loadActivity().catch(fail); };
   el("btn-upload").onclick = function () { uploadAsset().catch(fail); };
+  el("btn-read").onclick = function () { markRead().catch(fail); };
+  el("btn-unread").onclick = function () { loadUnread().then(function (data) { ok("未读合计 " + (data.total || 0) + " 条"); }).catch(fail); };
   el("btn-invite").onclick = function () {
     if (!state.current) return;
     api("POST", "/projects/" + state.current.projectId + "/invites", { role: el("invite-role").value })

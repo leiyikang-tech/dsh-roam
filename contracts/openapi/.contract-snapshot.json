@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T06:54:44.258Z",
+  "generatedAt": "2026-12-31T06:59:25.036Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3538,6 +3538,68 @@
       "params": [
         "Idempotency-Key:header:required",
         "planItemId:path:required"
+      ],
+      "enums": {}
+    },
+    "listFeed": {
+      "method": "GET",
+      "path": "/feed",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "limit:query:optional",
+        "projectId:query:optional",
+        "since:query:optional",
+        "stream:query:optional",
+        "taskId:query:optional"
+      ],
+      "enums": {}
+    },
+    "getFeedUnread": {
+      "method": "GET",
+      "path": "/feed/unread",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403"
+      ],
+      "params": [],
+      "enums": {}
+    },
+    "markFeedRead": {
+      "method": "POST",
+      "path": "/feed/read",
+      "source": "paths",
+      "requestProps": [
+        "projectId",
+        "upTo"
+      ],
+      "requestRequired": [
+        "projectId"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
       ],
       "enums": {}
     },

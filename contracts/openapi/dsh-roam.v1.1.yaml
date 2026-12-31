@@ -7719,6 +7719,250 @@ paths:
         "422":
           $ref: "#/components/responses/Unprocessable"
 
+  /feed:
+    get:
+      operationId: listFeed
+      summary: 三路动态：project（项目）/ task（任务）/ person（我做过什么）
+      description: "只读合并 project_activity 与 audit_event，不改两者写入方式。Contract: API-PL-FEED. Requirements: D8. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: stream
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - project
+              - task
+              - person
+            default: project
+        - name: projectId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: taskId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      stream:
+                        type: string
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            stream:
+                              type: string
+                              enum:
+                                - project
+                                - task
+                                - person
+                            kind:
+                              type: string
+                            actor:
+                              type: string
+                            at:
+                              type: string
+                            projectId:
+                              type: string
+                              nullable: true
+                            taskId:
+                              type: string
+                              nullable: true
+                            detail:
+                              type: object
+                              nullable: true
+                              additionalProperties: true
+                            unread:
+                              type: boolean
+                          required:
+                            - id
+                            - stream
+                            - kind
+                            - actor
+                            - at
+                            - unread
+                          additionalProperties: true
+                      total:
+                        type: integer
+                      unread:
+                        type: integer
+                      cursor:
+                        type: string
+                        nullable: true
+                    required:
+                      - stream
+                      - items
+                      - total
+                    additionalProperties: true
+                  meta: &a1
+                    $ref: "#/components/schemas/ResponseMeta"
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /feed/unread:
+    get:
+      operationId: getFeedUnread
+      summary: 未读汇总：按项目分组，回答"我错过了什么"
+      description: '按"人+项目"的水位线统计，没标过已读就全算未读。Contract: API-PL-FEED. Requirements: D8. Implementation classification: ROAM_NEW.'
+      tags:
+        - PL
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                      projects:
+                        type: integer
+                      byProject:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            projectId:
+                              type: string
+                            name:
+                              type: string
+                            role:
+                              type: string
+                            unread:
+                              type: integer
+                            latestAt:
+                              type: string
+                              nullable: true
+                          required:
+                            - projectId
+                            - unread
+                          additionalProperties: true
+                    required:
+                      - total
+                      - byProject
+                    additionalProperties: true
+                  meta: *a1
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /feed/read:
+    post:
+      operationId: markFeedRead
+      summary: 把某项目的水位线推到 now（只进不退，不推未来）
+      description: "往回推会让已读的变未读，推未来等于把明天的消息预先读掉——两者都被夹住。Contract: API-PL-FEED. Requirements: D8. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                projectId:
+                  type: string
+                upTo:
+                  type: string
+                  format: date-time
+              required:
+                - projectId
+              additionalProperties: false
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      projectId:
+                        type: string
+                      readAt:
+                        type: string
+                      changed:
+                        type: boolean
+                    required:
+                      - projectId
+                      - readAt
+                    additionalProperties: true
+                  meta: *a1
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
 components:
   securitySchemes:
     bearerAuth:
