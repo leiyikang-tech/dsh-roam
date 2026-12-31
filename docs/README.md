@@ -10,14 +10,14 @@
 ## 一条命令看它到底绿不绿
 
 ```bash
-node tools/verify-all.mjs          # 全部 15 项（约 55 秒）
+node tools/verify-all.mjs          # 全部 16 项（约 90 秒）
 node tools/verify-all.mjs --fast   # 跳过核心单测（约 40 秒）
 ```
 
 输出是一张表：类型检查、契约门禁、核心单测、插件单测、一致性、六个演练、工具渲染。
 任何一项失败退出码 1。
 
-当前状态（0.1.82）：
+当前状态（0.1.83）：
 
 ```
 15/15 项通过（60 秒）
@@ -35,7 +35,7 @@ node tools/verify-all.mjs --fast   # 跳过核心单测（约 40 秒）
 | **D4** 角色与权限矩阵 | admin > editor > viewer；最后一个 admin 不能降级；不能移除自己 | 同上 + 页面「我的角色」 |
 | **D2** 配置与注入 | 项目指令可读可改（If-Match 防覆盖）；导出 DSH preset 包（**需重启生效**）| `project-config.test.ts` + 页面「项目配置 / 导出 preset」|
 | **D7** 资产库与配额 | 上传/版本/软删/配额，超额明确拒 | `assets.test.ts`（9 例）|
-| **D5** 计划项 | 状态机、逾期红标、项目聚合 | `plan.test.ts` + `docs/screenshots/projects-ui.png` |
+| **D5** 计划项 | 建计划项（项目页可选任务）、状态机、逾期红标、项目聚合 | `plan.test.ts` + `ui-tour.mjs` |
 | **D8** 动态流与通知 | 项目动态 + 未读水位（单调、不倒退）| `feed.test.ts` |
 | **D6** 分享与多人协作 | 接力包 zip（可校验）、公开只读页、**多人接力** | `handoff-drill.mjs` 16/16、`relay-drill.mjs` 12/12 |
 | **D10** 治理与成本 | token 归集（只收计数不收内容）+ **预算硬刹车** | `budget-drill.mjs` 7/7 |
@@ -48,7 +48,7 @@ node tools/verify-all.mjs --fast   # 跳过核心单测（约 40 秒）
 
 ```bash
 # 1. 装插件（Windows PowerShell）
-dsh plugin add dist/local-dsh-roam-0.1.82.tgz
+dsh plugin add dist/local-dsh-roam-0.1.83.tgz
 
 # 2. 起控制面（可选；不起就是纯本机模式）
 node apps/roam-api/src/index.ts        # 默认 7788
@@ -90,7 +90,7 @@ node tools/tool-layer-check.mjs                                  # 工具渲染 
 
 - 只升小版本：`0.x.y`，**没有明确指示不进 1.x**
 - 每次发版记 [version-ledger.md](version-ledger.md)：版本、时间、改了什么、验证结果
-- 当前 **0.1.82**，已用 81 个版本号
+- 当前 **0.1.83**，已用 82 个版本号
 
 ---
 

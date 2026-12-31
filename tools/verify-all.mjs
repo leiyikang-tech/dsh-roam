@@ -43,6 +43,7 @@ const steps = [
   { id: 'budget', label: '演练·预算刹车', cmd: [process.execPath, '--experimental-strip-types', 'tools/budget-drill.mjs'] },
   { id: 'dedupe', label: '演练·跨机去重', cmd: [process.execPath, '--experimental-strip-types', 'tools/dedupe-drill.mjs'] },
   { id: 'toollayer', label: '检查·工具渲染', cmd: [process.execPath, '--experimental-strip-types', 'tools/tool-layer-check.mjs'] },
+  ...(HAS_CHROME ? [{ id: 'tour', label: '巡检·项目页 9 个按钮', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-tour.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   ...(HAS_CHROME ? [{ id: 'ui', label: '真点一遍·项目页', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-click-check.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   // 这一项要一个活的服务：用到时起，跑完关（见 runStep 里的特殊处理）
   { id: 'checklist', label: '清单·行为 54 项', cmd: [process.execPath, 'tools/checklist-run.mjs', '--base', CHECKLIST_BASE, '--tenant', 'tenant-default', '--token', 'Bearer tok-check', '--board-token', 'Bearer tok-check-ro'], needsServer: true, parse: (out) => (out.match(/合计 [\s\S]*?项：[^\n]*/)?.[0] ?? '') },

@@ -1,0 +1,213 @@
+/**
+ * 把项目页每个按钮真点一遍：不是看它有没有报错，而是看**点完之后服务端/界面真的变了吗**。
+ *
+ * 为什么单独一个脚本：0.1.80/0.1.81 的两个问题（令牌不在表里、审批只有当场有效）
+ * 都是"按钮能点、但点了等于没点"。这类问题只有"点完再核对结果"能抓到。
+ *
+ *   node tools/ui-tour.mjs
+ */
+
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+const PORT = 7846;
+const BASE = `http://127.0.0.1:${PORT}`;
+const CHROME = 'C:\\Users\\JA093188\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1223\\chrome-headless-shell-win64\\chrome-headless-shell.exe';
+const DEBUG_PORT = 9335;
+const sleep = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+
+const checks = [];
+const check = (name, ok, extra = '') => {
+  checks.push({ name, ok, extra });
+  console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
+};
+
+const server = spawn(process.execPath, ['--experimental-strip-types', 'apps/roam-api/src/index.ts'], {
+  env: {
+    ...process.env,
+    PORT: String(PORT),
+    ROAM_TOKENS: 'tok-tour=alice|tenant-tour|task.read,task.write,task.read.all; tok-other=bob|tenant-tour|task.read,task.write',
+    ROAM_STORE: 'memory',
+  },
+  stdio: ['ignore', 'ignore', 'pipe'],
+});
+
+let chrome = null;
+try {
+  let ready = false;
+  for (let i = 0; i < 80; i += 1) {
+    try { if ((await fetch(`${BASE}/healthz`)).ok) { ready = true; break; } } catch { /* 等 */ }
+    await sleep(250);
+  }
+  if (!ready) throw new Error('控制面没起来');
+
+  mkdirSync('dist/screens', { recursive: true });
+  chrome = spawn(CHROME, [
+    '--headless', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
+    `--remote-debugging-port=${DEBUG_PORT}`,
+    '--window-size=1440,1000',
+    `--user-data-dir=${process.env.TEMP}\\roam-tour-${Date.now().toString(36)}`,
+    'about:blank',
+  ], { stdio: 'ignore' });
+
+  let target = null;
+  for (let i = 0; i < 60; i += 1) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
+      target = list.find((item) => item.type === 'page');
+      if (target) break;
+    } catch { /* 等 */ }
+    await sleep(250);
+  }
+  if (!target) throw new Error('CDP 连不上');
+
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolvePromise, rejectPromise) => {
+    ws.onopen = resolvePromise;
+    ws.onerror = () => rejectPromise(new Error('WebSocket 打不开'));
+  });
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      pending.get(message.id)(message);
+      pending.delete(message.id);
+    }
+  };
+  const send = (method, params = {}) => new Promise((resolvePromise) => {
+    const messageId = ++id;
+    pending.set(messageId, resolvePromise);
+    ws.send(JSON.stringify({ id: messageId, method, params }));
+  });
+  const evaluate = async (expression) => {
+    const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (result.result?.exceptionDetails) return { error: result.result.exceptionDetails.text };
+    return { value: result.result?.result?.value };
+  };
+  const clickAndSettle = async (id2, waitMs = 1200) => {
+    await evaluate(`document.getElementById('${id2}')?.click()`);
+    await sleep(waitMs);
+  };
+  const text = async (id2) => (await evaluate(`document.getElementById('${id2}')?.textContent ?? ''`)).value ?? '';
+
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('Page.navigate', { url: `${BASE}/projects-ui` });
+  await sleep(1600);
+
+  // 前置：建一个项目，后面所有按钮都在它上面点
+  await evaluate(`(async function(){
+    document.getElementById('btn-new').click();
+    await new Promise(function(r){ setTimeout(r, 400); });
+    document.getElementById('new-name').value = '巡检项目';
+    [...document.querySelectorAll('#form-new button')].find(function(b){ return b.value === 'create'; }).click();
+  })()`);
+  await sleep(1600);
+
+  const opened = await evaluate(`JSON.stringify({ title: document.getElementById('proj-title')?.textContent ?? '', detailHidden: document.getElementById('detail')?.hidden })`);
+  const project = JSON.parse(opened.value ?? '{}');
+  const projectId = await evaluate(`(function(){ var el = document.querySelector('#projects li.active, #projects li'); if (!el) return ''; return el.getAttribute('data-id') || ''; })()`);
+  check('前置：建好项目并打开详情', project.title === '巡检项目' && project.detailHidden === false, JSON.stringify(project));
+
+  // 1) 看动态
+  await clickAndSettle('btn-activity');
+  const activity = await text('activity');
+  check('看动态：点完有内容区（空项目也说清楚）', typeof activity === 'string', activity.slice(0, 40).replace(/\s+/g, ' '));
+
+  // 2) 标为已读
+  await clickAndSettle('btn-read');
+  const unreadAfter = await text('unread-count');
+  check('标为已读：未读数字归零', unreadAfter.trim() === '0', `未读=${unreadAfter}`);
+
+  // 3) 项目配置：打开 → 改指令 → 保存
+  await clickAndSettle('btn-config');
+  const dialogOpen = (await evaluate(`document.getElementById('dlg-config')?.open === true`)).value;
+  check('项目配置：对话框能打开', dialogOpen === true);
+  await evaluate(`(function(){ var t = document.getElementById('cfg-instruction'); t.value = '巡检写入的指令'; })()`);
+  await clickAndSettle('cfg-save', 1500);
+  const cfgErr = await text('cfg-err');
+  const cfgSaved = await (await fetch(`${BASE}/api/roam/v1/projects`, {
+    headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write' },
+  })).json();
+  const savedProject = (cfgSaved?.data?.items ?? [])[0];
+  check('项目配置：保存后服务端真的改了', String(savedProject?.instruction ?? '').includes('巡检写入的指令'), `instruction=${String(savedProject?.instruction ?? '').slice(0, 20)} err=${cfgErr}`);
+
+  // 4) 导出 preset
+  const presetDownload = await evaluate(`(async function(){
+    var seen = null;
+    var original = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { seen = this.href ? this.href.slice(0, 30) : 'no-href'; };
+    try {
+      document.getElementById('btn-preset').click();
+      await new Promise(function(r){ setTimeout(r, 1500); });
+    } finally { HTMLAnchorElement.prototype.click = original; }
+    return JSON.stringify({ download: seen, err: document.getElementById('err')?.textContent ?? '' });
+  })()`);
+  const preset = JSON.parse(presetDownload.value ?? '{}');
+  check('导出 preset：能下载（或明确说重启才生效）', Boolean(preset.download) || /重启/.test(preset.err ?? ''), JSON.stringify(preset).slice(0, 90));
+
+  // 5) 上传资产
+  const upload = await evaluate(`(async function(){
+    var input = document.getElementById('file-input');
+    if (!input) return JSON.stringify({ missing: true });
+    var file = new File(['巡检文件内容'], '巡检.txt', { type: 'text/plain' });
+    var dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    document.getElementById('btn-upload').click();
+    await new Promise(function(r){ setTimeout(r, 2200); });
+    return JSON.stringify({ assets: [...document.querySelectorAll('#assets tr')].map(function(tr){ return tr.textContent.trim().slice(0, 24); }), err: document.getElementById('err')?.textContent ?? '' });
+  })()`);
+  const assets = JSON.parse(upload.value ?? '{}');
+  check('上传资产：文件真的入库了', (assets.assets ?? []).some((row) => row.includes('巡检.txt')), `assets=${(assets.assets ?? []).join('|')} err=${assets.err}`);
+
+  // 6) 计划项：项目里没有任务时先建一个，再加计划项
+  await fetch(`${BASE}/api/roam/v1/tasks`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'tour-task-' + Date.now() },
+    body: JSON.stringify({ title: '巡检任务', projectId: (await (await fetch(`${BASE}/api/roam/v1/projects`, { headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write' } })).json()).data.items[0].projectId }),
+  });
+  // 刷新后页面回到项目列表，得先重新打开项目（真实用户也会这么做）
+  await evaluate(`location.reload()`);
+  await sleep(1800);
+  await evaluate(`(async function(){
+    var item = document.querySelector('#projects li');
+    if (item) item.click();
+    await new Promise(function(r){ setTimeout(r, 1500); });
+  })()`);
+  await sleep(800);
+  const plan = await evaluate(`(async function(){
+    var input = document.getElementById('plan-title');
+    if (!input) return JSON.stringify({ missing: true });
+    input.value = '巡检计划项';
+    var button = document.getElementById('btn-plan-add');
+    if (!button) return JSON.stringify({ missing: 'btn-plan-add' });
+    button.click();
+    await new Promise(function(r){ setTimeout(r, 1600); });
+    return JSON.stringify({
+      rows: [...document.querySelectorAll('#plan-items tr')].map(function(tr){ return tr.textContent.trim().slice(0, 24); }),
+      hint: document.getElementById('plan-hint')?.textContent ?? '',
+      options: [...(document.getElementById('plan-task')?.options ?? [])].map(function(o){ return o.textContent; }),
+      taskValue: document.getElementById('plan-task')?.value ?? '',
+      err: document.getElementById('err')?.textContent ?? ''
+    });
+  })()`);
+  const planState = JSON.parse(plan.value ?? '{}');
+  check('计划项：能新建并出现在表里', (planState.rows ?? []).some((row) => row.includes('巡检计划项')), `rows=${(planState.rows ?? []).join('|')} options=${(planState.options ?? []).join('/')} hint=${planState.hint}`);
+
+  // 7) 刷新按钮
+  await clickAndSettle('btn-refresh', 1500);
+  const errAfterRefresh = await text('err');
+  check('刷新：不报错', !/错误|失败/.test(errAfterRefresh), errAfterRefresh.slice(0, 40));
+
+  const failed = checks.filter((item) => !item.ok);
+  console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
+  if (failed.length > 0) process.exitCode = 1;
+} catch (error) {
+  console.error('  巡检崩了：', error?.message ?? error);
+  process.exitCode = 1;
+} finally {
+  chrome?.kill();
+  server.kill();
+}

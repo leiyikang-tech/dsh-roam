@@ -151,6 +151,12 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       <h2 style="margin:0">计划</h2>
       <span class="hint" id="plan-counts"></span>
     </div>
+    <div class="row" style="margin:8px 0 10px">
+      <select id="plan-task" style="min-width:240px"></select>
+      <input id="plan-title" placeholder="计划项标题（如：整理验收材料）" style="min-width:240px" />
+      <button id="btn-plan-add">加计划项</button>
+      <span class="hint" id="plan-hint">计划项挂在任务上；项目里还没有任务时，先去任务板建一个</span>
+    </div>
     <table>
       <thead><tr><th>待办</th><th>处理人</th><th>到期</th><th>状态</th><th></th></tr></thead>
       <tbody id="plan-items"></tbody>
@@ -590,6 +596,30 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       .catch(fail);
   }
 
+
+  // 计划项要能加：之前项目页只能看聚合结果，没有任何入口，D5 演示不出来
+  async function loadPlanTaskOptions() {
+    if (!state.current) return [];
+    var data = await api("GET", "/tasks?projectId=" + encodeURIComponent(state.current.projectId) + "&limit=50");
+    var select = el("plan-task");
+    if (!select) return data.items || [];
+    select.innerHTML = "";
+    if ((data.items || []).length === 0) {
+      var option = document.createElement("option");
+      option.value = "";
+      option.textContent = "（本项目还没有任务）";
+      select.appendChild(option);
+      return [];
+    }
+    (data.items || []).forEach(function (task) {
+      var item = document.createElement("option");
+      item.value = task.taskId;
+      item.textContent = task.title || task.taskId;
+      select.appendChild(item);
+    });
+    return data.items || [];
+  }
+
   async function openProject(projectId) {
     var data = await api("GET", "/projects/" + projectId);
     state.current = data;
@@ -606,6 +636,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadProjects();
     await loadActivity();
     await loadAssets();
+    await loadPlanTaskOptions().catch(function () {});
     await loadPlan();
     await loadUnread();
     await loadCost();
@@ -657,6 +688,23 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       })
       .catch(function (error) {
         el("join-hint").textContent = "没成功：" + (error && error.message ? error.message : "未知错误");
+      });
+  });
+
+
+  bind("btn-plan-add", function () {
+    var taskId = el("plan-task") ? el("plan-task").value : "";
+    var title = (el("plan-title").value || "").trim();
+    if (!taskId) { el("plan-hint").textContent = "先选一个任务（或去任务板建一个）"; return; }
+    if (!title) { el("plan-hint").textContent = "计划项标题不能为空"; return; }
+    api("POST", "/tasks/" + taskId + "/plan-items", { title: title })
+      .then(function () {
+        el("plan-title").value = "";
+        el("plan-hint").textContent = "已加入：" + title;
+        return openProject(state.current.projectId);
+      })
+      .catch(function (error) {
+        el("plan-hint").textContent = "没加成：" + (error && error.message ? error.message : "未知错误");
       });
   });
 
