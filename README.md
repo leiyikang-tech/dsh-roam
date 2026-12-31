@@ -1,3 +1,15 @@
+# DSH Roam
+
+跨设备任务协作层（DSH 插件 + 独立控制面）。
+
+**从这里开始读：[docs/README.md](docs/README.md)** —— 一条命令验全部、D1–D10 对照、安装与边界。
+
+```bash
+node tools/verify-all.mjs      # 12 项检查一次跑完
+```
+
+---
+
 # DSH Roam（Sprint 0 骨架）
 
 DSH Roam 是围绕 DSH Agent Runtime 的**跨端访问、远程执行、移动协作与企业治理**控制层，不是新的 Agent Runtime。
