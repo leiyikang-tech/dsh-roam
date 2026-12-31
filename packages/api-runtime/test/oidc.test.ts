@@ -91,6 +91,9 @@ const config = (overrides: Partial<OidcConfig> = {}): OidcConfig => ({
   sessionSecret: 'test-session-secret-至少三十二个字符-0123456789',
   clockSkewSeconds: 60,
   jwksTtlMs: 10 * 60_000,
+  requireAudience: true,
+  requireIssuer: true,
+  useUserinfo: false,
   ...overrides,
 });
 

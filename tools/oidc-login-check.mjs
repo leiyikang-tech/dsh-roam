@@ -28,6 +28,8 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');
 const keep = process.argv.includes('--keep');
+const shapeArg = process.argv.find((item) => item.startsWith('--shape='));
+const SHAPE = (shapeArg ? shapeArg.split('=')[1] : 'standard') === 'idaas' ? 'idaas' : 'standard';
 
 const IDP_PORT = 7910;
 const API_PORT = 7911;
@@ -58,6 +60,7 @@ const idp = createServer(async (req, res) => {
         authorization_endpoint: `${ISSUER}/authorize`,
         token_endpoint: `${ISSUER}/token`,
         jwks_uri: `${ISSUER}/jwks`,
+        ...(SHAPE === 'idaas' ? { userinfo_endpoint: `${ISSUER}/userinfo`, scopes_supported: ['openid'] } : {}),
       }),
     );
     return;
@@ -69,7 +72,25 @@ const idp = createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === '/userinfo') {
+    const auth = String(req.headers.authorization ?? '');
+    if (!auth.startsWith('Bearer ')) {
+      res.writeHead(401, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_token' }));
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ sub: 'u-7788', name: '张三（自检）', department: '数字化中心（userinfo）' }));
+    return;
+  }
+
   if (url.pathname === '/authorize') {
+    if (SHAPE === 'idaas' && url.searchParams.get('scope') !== null && url.searchParams.get('scope') !== 'openid') {
+      // 公司 IdP 的行为：未知 scope 直接拒
+      res.writeHead(400, { 'content-type': 'text/plain' });
+      res.end('invalid_scope');
+      return;
+    }
     // 真 IdP 这里会让人登录；自检里直接"已登录"，把 code 发回去
     const state = url.searchParams.get('state') ?? '';
     const challenge = url.searchParams.get('code_challenge') ?? '';
@@ -127,8 +148,22 @@ const idp = createServer(async (req, res) => {
     signer.update(`${head}.${payload}`);
     const idToken = `${head}.${payload}.${signer.sign(privateKey).toString('base64url')}`;
 
+    const accessToken = (() => {
+      const head2 = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: KID }));
+      const claims = { iss: ISSUER, sub: pending.sub, name: '张三（自检）', tenant: 'tenant-oidc-check', roles: ['roam-member'], exp: now + 600, iat: now };
+      const payload2 = base64url(JSON.stringify(SHAPE === 'idaas' ? claims : { ...claims, aud: CLIENT_ID }));
+      const signer2 = createSign('RSA-SHA256');
+      signer2.update(`${head2}.${payload2}`);
+      return `${head2}.${payload2}.${signer2.sign(privateKey).toString('base64url')}`;
+    })();
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ id_token: idToken, token_type: 'Bearer', expires_in: 600 }));
+    res.end(
+      JSON.stringify(
+        SHAPE === 'idaas'
+          ? { access_token: accessToken, token_type: 'Bearer', expires_in: 600 }
+          : { id_token: idToken, token_type: 'Bearer', expires_in: 600 },
+      ),
+    );
     return;
   }
 
@@ -148,6 +183,7 @@ const env = {
   ROAM_OIDC_CLIENT_ID: CLIENT_ID,
   ROAM_OIDC_REDIRECT_URI: REDIRECT_URI,
   ROAM_OIDC_ROLE_SCOPES: 'roam-member=task.read,task.write',
+  ...(SHAPE === 'idaas' ? { ROAM_OIDC_SCOPES: '', ROAM_OIDC_REQUIRE_AUD: '0', ROAM_OIDC_USERINFO: '1' } : {}),
   ROAM_SESSION_SECRET: randomBytes(32).toString('hex'),
   ROAM_OIDC_JWKS_TTL_MS: '1000',
 };

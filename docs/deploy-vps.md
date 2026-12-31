@@ -45,6 +45,46 @@ sudo ufw allow 22,80,443/tcp && sudo ufw enable
 > 如果用的是 Keycloak：`https://<host>/realms/<realm>`，角色 claim 常配成 `realm_access.roles` ——
 > 这种嵌套结构目前不支持，需要在 IdP 侧加一个 mapper 把角色摊平到顶层 `roles`。
 
+## 二点五、公司 IDaaS 的真实形状（照 DSH 桌面端的登录插件抄的）
+
+公司这套是**钉钉 SSO 背后的 IDaaS**（`https://oauth2.jasolar.com`），DSH 桌面端自带一个
+`dsh-idass-login` 插件在用它。要点是——它**不是标准 OIDC**，照标准写会登录必失败：
+
+| 项目 | 公司这套的实际行为 | 我们怎么适配 |
+|---|---|---|
+| scope | 只支持 `openid`，传别的直接拒 | `ROAM_OIDC_SCOPES` 留空 → **不传 scope** |
+| client 类型 | 公共客户端 + PKCE（S256），不要 secret | `ROAM_OIDC_CLIENT_SECRET` 留空 |
+| token 响应 | 只给 `access_token`（JWT），**没有 id_token** | 两个都认，验签规则一样 |
+| `sub` | 工号（如 `JA093188`） | 直接当 principal |
+| `aud` | 可能不带 | `ROAM_OIDC_REQUIRE_AUD=0`（带了才校验） |
+| userinfo | 有，`/userinfo`，是当前事实 | `ROAM_OIDC_USERINFO=1`，以它为准 |
+| 发现文档 | 有 `/.well-known/openid-configuration`，含 jwks_uri | 走标准发现 + JWKS 验签 |
+
+**我们比 DSH 那边多一道**：DSH 的插件只把 access_token 的 payload **解码**出来看 `sub`，
+不验签（`lib/index.js` 里的 `decodeJwtClaims`）；我们走 JWKS 做 RS256 验签，签名不对一律 401。
+「采用同样的机制」是同一套授权流程和同一个 client，不是同一套信任假设。
+
+一个容易踩的点：DSH 插件里 `rejectUnauthorized: false`（跳过 TLS 证书校验）。
+我们**不跳过**——如果公司网关是自签证书，请用 `NODE_EXTRA_CA_CERTS=/path/ca.pem` 把根证书加进来，
+不要关校验。
+
+配置样例（`deploy/.env` 里已经按这个填好了）：
+
+```ini
+ROAM_OIDC_ISSUER=https://oauth2.jasolar.com
+ROAM_OIDC_CLIENT_ID=ef6ad559-2675-4036-a5f2-4765dd8d07c2
+ROAM_OIDC_SCOPES=
+ROAM_OIDC_REQUIRE_AUD=0
+ROAM_OIDC_USERINFO=1
+ROAM_OIDC_DEFAULT_TENANT=tenant-default
+```
+
+在 IdP 侧要登记的 Redirect URI：`https://<你的域名>/auth/callback`。
+如果这个 client 是共用的（DSH 桌面端在用它回调 `http://127.0.0.1:18080/callback`），
+需要 IT 把新地址加进白名单，别新建一个 client——那样工号体系可能对不上。
+
+---
+
 ## 三、部署
 
 ```bash

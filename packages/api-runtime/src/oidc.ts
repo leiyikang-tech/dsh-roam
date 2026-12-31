@@ -40,6 +40,11 @@ export interface OidcConfig {
   sessionSecret: string;
   clockSkewSeconds: number;
   jwksTtlMs: number;
+  /** 有的 IdP 的 access_token 不带 aud（晶澳 IDaaS 就不带）——放宽但要在日志里说清 */
+  requireAudience: boolean;
+  requireIssuer: boolean;
+  /** 有 userinfo 端点时以它为准：比只看 token claim 可靠 */
+  useUserinfo: boolean;
 }
 
 export interface Identity {
@@ -120,24 +125,29 @@ export function oidcConfigFromEnv(env: NodeJS.ProcessEnv = process.env): OidcCon
     clientId,
     ...(env.ROAM_OIDC_CLIENT_SECRET?.trim() ? { clientSecret: env.ROAM_OIDC_CLIENT_SECRET.trim() } : {}),
     redirectUri: (env.ROAM_OIDC_REDIRECT_URI ?? 'http://127.0.0.1:7788/auth/callback').trim(),
-    scopes: (env.ROAM_OIDC_SCOPES ?? 'openid profile email').split(/\s+/).filter(Boolean),
+    // 晶澳 IDaaS 只认 openid，传未知 scope 会直接被拒；留空则不传 scope
+  scopes: (env.ROAM_OIDC_SCOPES ?? 'openid').split(/\s+/).filter(Boolean),
     tenantClaim: (env.ROAM_OIDC_TENANT_CLAIM ?? 'tenant').trim(),
     defaultTenant: (env.ROAM_OIDC_DEFAULT_TENANT ?? 'tenant-default').trim(),
     roleClaim: (env.ROAM_OIDC_ROLE_CLAIM ?? 'roles').trim(),
     roleScopes,
     sessionSecret: (env.ROAM_SESSION_SECRET ?? '').trim() || randomBytes(32).toString('hex'),
     clockSkewSeconds: Number(env.ROAM_OIDC_CLOCK_SKEW_SECONDS ?? 60),
+    requireAudience: (env.ROAM_OIDC_REQUIRE_AUD ?? '1') !== '0',
+    requireIssuer: (env.ROAM_OIDC_REQUIRE_ISS ?? '1') !== '0',
+    useUserinfo: (env.ROAM_OIDC_USERINFO ?? '1') !== '0',
     jwksTtlMs: Number(env.ROAM_OIDC_JWKS_TTL_MS ?? 10 * 60_000),
   };
 }
 
 export interface OidcClient {
   config: OidcConfig;
-  discovery: () => Promise<{ authorizationEndpoint: string; tokenEndpoint: string; jwksUri: string; issuer: string }>;
+  discovery: () => Promise<{ authorizationEndpoint: string; tokenEndpoint: string; jwksUri: string; issuer: string; userinfoEndpoint?: string }>;
   verifyJwt: (token: string) => Promise<JwtPayload>;
   identityFromClaims: (claims: JwtPayload) => Identity;
   authorizeUrl: (params: { state: string; nonce: string; codeChallenge: string }) => Promise<string>;
-  exchangeCode: (params: { code: string; codeVerifier: string }) => Promise<{ idToken: string; claims: JwtPayload }>;
+  exchangeCode: (params: { code: string; codeVerifier: string }) => Promise<{ token: string; claims: JwtPayload }>;
+  userinfo: (accessToken: string) => Promise<JwtPayload>;
   signSession: (identity: Identity & { exp: number }) => string;
   readSession: (cookie: string | undefined) => (Identity & { exp: number }) | null;
 }
@@ -163,6 +173,7 @@ export function createOidcClient(
       authorizationEndpoint: String(document.authorization_endpoint ?? ''),
       tokenEndpoint: String(document.token_endpoint ?? ''),
       jwksUri: String(document.jwks_uri ?? ''),
+      userinfoEndpoint: String(document.userinfo_endpoint ?? ''),
     };
     if (!value.authorizationEndpoint || !value.tokenEndpoint || !value.jwksUri) {
       throw new OidcError('discovery_incomplete', 'OIDC 发现文档缺 authorization_endpoint / token_endpoint / jwks_uri');
@@ -231,12 +242,16 @@ export function createOidcClient(
     if (typeof claims.nbf === 'number' && nowSeconds + skew < claims.nbf) throw new OidcError('not_yet', 'JWT 尚未生效');
 
     const issuer = String(claims.iss ?? '');
-    if (issuer.replace(/\/$/, '') !== config.issuer) {
+    if (config.requireIssuer && issuer.replace(/\/$/, '') !== config.issuer) {
       throw new OidcError('bad_issuer', `iss 不匹配：${issuer || '(空)'} ≠ ${config.issuer}`);
     }
     const audiences = Array.isArray(claims.aud) ? claims.aud.map(String) : [String(claims.aud ?? '')];
-    if (!audiences.includes(config.clientId)) {
-      throw new OidcError('bad_audience', `aud 不含 ${config.clientId}：${audiences.join(',')}`);
+    // requireAudience=false 时只跳过"没带 aud"的情况；带了 aud 却不对，仍旧拒
+    const hasAudience = audiences.some((item) => item.length > 0);
+    if (config.requireAudience || hasAudience) {
+      if (!audiences.includes(config.clientId)) {
+        throw new OidcError('bad_audience', `aud 不含 ${config.clientId}：${audiences.join(',')}`);
+      }
     }
     return claims;
   };
@@ -272,12 +287,32 @@ export function createOidcClient(
     url.searchParams.set('response_type', 'code');
     url.searchParams.set('client_id', config.clientId);
     url.searchParams.set('redirect_uri', config.redirectUri);
-    url.searchParams.set('scope', config.scopes.join(' '));
+    if (config.scopes.length > 0) url.searchParams.set('scope', config.scopes.join(' '));
     url.searchParams.set('state', params.state);
     url.searchParams.set('nonce', params.nonce);
     url.searchParams.set('code_challenge', params.codeChallenge);
     url.searchParams.set('code_challenge_method', 'S256');
     return url.toString();
+  };
+
+  /**
+   * userinfo：拿 access_token 去问 IdP "这人是谁"。
+   * 比"只看 token 里的 claim"更可靠——claim 是签发时的快照，userinfo 是当前事实。
+   */
+  const userinfo = async (accessToken: string): Promise<JwtPayload> => {
+    const discoveryDoc = await discovery();
+    // 发现文档里没有 userinfo_endpoint 时是空串（不是 undefined），必须用 || 兜底，
+    // 否则会去 fetch('') —— 报的是 "Failed to parse URL"，看起来像登录逻辑坏了
+    const endpoint = (discoveryDoc.userinfoEndpoint || '').trim() || `${config.issuer}/userinfo`;
+    try {
+      const response = await doFetch(endpoint, { headers: { authorization: `Bearer ${accessToken}` } });
+      if (!response.ok) throw new OidcError('userinfo_failed', `userinfo 不可用：${response.status} ${endpoint}`);
+      return (await response.json()) as JwtPayload;
+    } catch (error) {
+      if (error instanceof OidcError) throw error;
+      // 网络/解析错误一律归到 userinfo_failed：调用方据此回落到"只信已验签的 token"
+      throw new OidcError('userinfo_failed', `userinfo 请求失败：${(error as Error).message}`);
+    }
   };
 
   const exchangeCode = async (params: { code: string; codeVerifier: string }) => {
@@ -295,12 +330,28 @@ export function createOidcClient(
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: form.toString(),
     });
-    const body = (await response.json()) as { id_token?: string; error?: string; error_description?: string };
-    if (!response.ok || !body.id_token) {
+    const body = (await response.json()) as { id_token?: string; access_token?: string; error?: string; error_description?: string };
+    if (!response.ok) {
       throw new OidcError('token_exchange_failed', `换 token 失败：${body.error ?? response.status} ${body.error_description ?? ''}`.trim());
     }
-    const claims = await verifyJwt(body.id_token);
-    return { idToken: body.id_token, claims };
+    // 标准 OIDC 给 id_token；晶澳 IDaaS 只给 access_token（本身就是 JWT，sub 是工号）。
+    // 两条都认，但验签规则一致——不能因为"叫 access_token"就少验一道。
+    const token = body.id_token ?? body.access_token;
+    if (!token) throw new OidcError('token_exchange_failed', `token 端点没给 id_token 也没给 access_token（${response.status}）`);
+
+    const claims = await verifyJwt(token);
+    // 配了 userinfo 就以它为准补全/覆盖（尤其 department、name 这类展示字段）
+    if (config.useUserinfo) {
+      try {
+        const extra = await userinfo(token);
+        return { token, claims: { ...claims, ...extra } };
+      } catch (error) {
+        // userinfo 失败不该把登录卡死：token 本身已经验过签了
+        if (error instanceof OidcError && error.code === 'userinfo_failed') return { token, claims };
+        throw error;
+      }
+    }
+    return { token, claims };
   };
 
   const sign = (value: string) => createHmac('sha256', config.sessionSecret).update(value).digest('base64url');
@@ -329,5 +380,5 @@ export function createOidcClient(
     }
   };
 
-  return { config, discovery, verifyJwt, identityFromClaims, authorizeUrl, exchangeCode, signSession, readSession };
+  return { config, discovery, verifyJwt, identityFromClaims, authorizeUrl, exchangeCode, userinfo, signSession, readSession };
 }
