@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T05:56:33.791Z",
+  "generatedAt": "2026-12-31T06:37:53.319Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -2968,6 +2968,253 @@
       "params": [
         "Idempotency-Key:header:required",
         "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "listProjects": {
+      "method": "GET",
+      "path": "/projects",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403"
+      ],
+      "params": [],
+      "enums": {}
+    },
+    "createProject": {
+      "method": "POST",
+      "path": "/projects",
+      "source": "paths",
+      "requestProps": [
+        "assetQuotaBytes",
+        "instruction",
+        "mountedConnectors",
+        "mountedSkills",
+        "name",
+        "visibility"
+      ],
+      "requestRequired": [
+        "name"
+      ],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {
+        "visibility": [
+          "org",
+          "external"
+        ]
+      }
+    },
+    "getProject": {
+      "method": "GET",
+      "path": "/projects/{projectId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listProjectMembers": {
+      "method": "GET",
+      "path": "/projects/{projectId}/members",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "createProjectInvite": {
+      "method": "POST",
+      "path": "/projects/{projectId}/invites",
+      "source": "paths",
+      "requestProps": [
+        "note",
+        "role"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {
+        "role": [
+          "admin",
+          "editor",
+          "viewer"
+        ]
+      }
+    },
+    "applyProjectInvite": {
+      "method": "POST",
+      "path": "/project-invites/{inviteId}/apply",
+      "source": "paths",
+      "requestProps": [
+        "note"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "inviteId:path:required"
+      ],
+      "enums": {}
+    },
+    "decideProjectInvite": {
+      "method": "POST",
+      "path": "/project-invites/{inviteId}/decide",
+      "source": "paths",
+      "requestProps": [
+        "decision",
+        "role"
+      ],
+      "requestRequired": [
+        "decision"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "inviteId:path:required"
+      ],
+      "enums": {
+        "decision": [
+          "approve",
+          "reject"
+        ],
+        "role": [
+          "admin",
+          "editor",
+          "viewer"
+        ]
+      }
+    },
+    "changeMemberRole": {
+      "method": "POST",
+      "path": "/projects/{projectId}/members/{principalId}/role",
+      "source": "paths",
+      "requestProps": [
+        "role"
+      ],
+      "requestRequired": [
+        "role"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "principalId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {
+        "role": [
+          "admin",
+          "editor",
+          "viewer"
+        ]
+      }
+    },
+    "removeMember": {
+      "method": "POST",
+      "path": "/projects/{projectId}/members/{principalId}/remove",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "principalId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listProjectActivity": {
+      "method": "GET",
+      "path": "/projects/{projectId}/activity",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "limit:query:optional",
+        "projectId:path:required"
       ],
       "enums": {}
     },

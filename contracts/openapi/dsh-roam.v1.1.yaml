@@ -6283,6 +6283,624 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /projects:
+    post:
+      operationId: createProject
+      summary: 建项目（创建者自动成为 admin）
+      description: "项目是协作容器：配置文档 + 成员 + 资产 + 动态。Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - &a3
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                instruction:
+                  type: string
+                  maxLength: 8000
+                mountedSkills:
+                  type: array
+                  items:
+                    type: string
+                mountedConnectors:
+                  type: array
+                  items:
+                    type: string
+                visibility:
+                  type: string
+                  enum:
+                    - org
+                    - external
+                assetQuotaBytes:
+                  type: integer
+                  minimum: 0
+              required:
+                - name
+              additionalProperties: false
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: &a1
+                    type: object
+                    properties:
+                      projectId:
+                        type: string
+                      name:
+                        type: string
+                      instruction:
+                        type: string
+                      visibility:
+                        type: string
+                        enum:
+                          - org
+                          - external
+                      status:
+                        type: string
+                        enum:
+                          - ACTIVE
+                          - ARCHIVED
+                      assetQuotaBytes:
+                        type: integer
+                      myRole:
+                        type: string
+                        enum:
+                          - admin
+                          - editor
+                          - viewer
+                      members:
+                        type: array
+                        items:
+                          type: object
+                      version:
+                        type: integer
+                    required:
+                      - projectId
+                      - name
+                    additionalProperties: true
+                  meta: &a2
+                    $ref: "#/components/schemas/ResponseMeta"
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    get:
+      operationId: listProjects
+      summary: 我参与的项目
+      description: "只返回本人是 active 成员且未归档的项目。Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items: *a1
+                      total:
+                        type: integer
+                    required:
+                      - items
+                      - total
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /projects/{projectId}:
+    get:
+      operationId: getProject
+      summary: 项目详情（含成员与我的角色）
+      description: '非成员一律拒绝，不做"返回空壳"。Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW.'
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a1
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/members:
+    get:
+      operationId: listProjectMembers
+      summary: 成员列表（含已移除，状态字段区分）
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                      total:
+                        type: integer
+                    required:
+                      - items
+                      - total
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/invites:
+    post:
+      operationId: createProjectInvite
+      summary: 发邀请链接（任何成员可发，放人由 admin 决定）
+      description: "两段式：社交传播与治理审批分离。Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a3
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum:
+                    - admin
+                    - editor
+                    - viewer
+                note:
+                  type: string
+                  maxLength: 200
+              additionalProperties: false
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      inviteId:
+                        type: string
+                      token:
+                        type: string
+                      role:
+                        type: string
+                      status:
+                        type: string
+                    required:
+                      - inviteId
+                      - token
+                      - status
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /project-invites/{inviteId}/apply:
+    post:
+      operationId: applyProjectInvite
+      summary: 申请人提交（此时还不是成员）
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: inviteId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a3
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 200
+              additionalProperties: false
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      inviteId:
+                        type: string
+                      applicantId:
+                        type: string
+                      status:
+                        type: string
+                    required:
+                      - inviteId
+                      - status
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /project-invites/{inviteId}/decide:
+    post:
+      operationId: decideProjectInvite
+      summary: 审批邀请（仅 admin）
+      description: "批准时按邀请里的角色入组；已入组的重复批准按不降级幂等处理。Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: inviteId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  type: string
+                  enum:
+                    - approve
+                    - reject
+                role:
+                  type: string
+                  enum:
+                    - admin
+                    - editor
+                    - viewer
+              required:
+                - decision
+              additionalProperties: false
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      inviteId:
+                        type: string
+                      status:
+                        type: string
+                    required:
+                      - inviteId
+                      - status
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/members/{principalId}/role:
+    post:
+      operationId: changeMemberRole
+      summary: 改成员角色（admin 专属；最后一名 admin 不能降级）
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: principalId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum:
+                    - admin
+                    - editor
+                    - viewer
+              required:
+                - role
+              additionalProperties: false
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      principalId:
+                        type: string
+                      role:
+                        type: string
+                    required:
+                      - principalId
+                      - role
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/members/{principalId}/remove:
+    post:
+      operationId: removeMember
+      summary: 移除成员（admin 专属；不能移除自己与最后一名 admin）
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: principalId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a3
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      principalId:
+                        type: string
+                      status:
+                        type: string
+                    required:
+                      - principalId
+                      - status
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/activity:
+    get:
+      operationId: listProjectActivity
+      summary: 项目动态（谁动了什么）
+      description: "D8 成员动态流的第一块。Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                      total:
+                        type: integer
+                    required:
+                      - items
+                      - total
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
 components:
   securitySchemes:
     bearerAuth:

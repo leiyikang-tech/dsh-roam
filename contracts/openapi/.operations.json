@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T05:57:39.712Z",
-  "total": 117,
+  "generatedAt": "2026-12-31T06:37:26.878Z",
+  "total": 127,
   "transport": {
-    "rest": 107,
+    "rest": 117,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -12,6 +12,7 @@
     "API-DURABLE": 6,
     "API-TS-BOARD": 8,
     "API-TS-CONTINUITY": 6,
+    "API-PL-PROJECT": 10,
     "API-WS-TEMPLATE": 4,
     "API-SS-SESSION": 4,
     "API-WS-ARCHIVE": 3,
@@ -157,6 +158,46 @@
         }
       ],
       "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "applyProjectInvite",
+      "method": "POST",
+      "path": "/project-invites/{inviteId}/apply",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "申请人提交（此时还不是成员）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "parameters": [
+        {
+          "name": "inviteId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
       "requestSchema": null,
       "responseSchema": null,
       "security": [
@@ -511,6 +552,52 @@
         }
       ],
       "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "changeMemberRole",
+      "method": "POST",
+      "path": "/projects/{projectId}/members/{principalId}/role",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "改成员角色（admin 专属；最后一名 admin 不能降级）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "principalId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
       "requestSchema": null,
       "responseSchema": null,
       "security": [
@@ -955,6 +1042,81 @@
       ]
     },
     {
+      "operationId": "createProject",
+      "method": "POST",
+      "path": "/projects",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "建项目（创建者自动成为 admin）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createProjectInvite",
+      "method": "POST",
+      "path": "/projects/{projectId}/invites",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "发邀请链接（任何成员可发，放人由 admin 决定）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "createRemoteTerminal",
       "method": "POST",
       "path": "/hosts/{hostId}/terminals",
@@ -1177,6 +1339,47 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/CreateWorkspaceTemplateRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "decideProjectInvite",
+      "method": "POST",
+      "path": "/project-invites/{inviteId}/decide",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "审批邀请（仅 admin）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "inviteId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {
@@ -1574,6 +1777,41 @@
       "parameters": [
         {
           "name": "reminderId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getProject",
+      "method": "GET",
+      "path": "/projects/{projectId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "项目详情（含成员与我的角色）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
           "in": "path",
           "required": true
         }
@@ -2507,6 +2745,108 @@
           "required": false
         }
       ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listProjectActivity",
+      "method": "GET",
+      "path": "/projects/{projectId}/activity",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "项目动态（谁动了什么）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listProjectMembers",
+      "method": "GET",
+      "path": "/projects/{projectId}/members",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "成员列表（含已移除，状态字段区分）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listProjects",
+      "method": "GET",
+      "path": "/projects",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "我参与的项目",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403
+      ],
+      "parameters": [],
       "requestBodyRequired": false,
       "requestSchema": null,
       "responseSchema": null,
@@ -3850,6 +4190,52 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/RegisterWidgetSchemaRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "removeMember",
+      "method": "POST",
+      "path": "/projects/{projectId}/members/{principalId}/remove",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "移除成员（admin 专属；不能移除自己与最后一名 admin）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "principalId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

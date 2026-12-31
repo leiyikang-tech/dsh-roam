@@ -13,6 +13,18 @@ import { MACHINES, apply as applyTransition, type Machine } from '../../state-ma
 import { decide as decideApproval, evaluate as evaluateApproval } from '../../approval/src/index.ts';
 import { advance as advanceWorkflow, type WorkflowDoc } from './durable.ts';
 import {
+  applyProjectInvite,
+  changeMemberRole,
+  createProject,
+  createProjectInvite,
+  decideProjectInvite,
+  getProject,
+  listProjectActivity,
+  listProjectMembers,
+  listProjects,
+  removeMember,
+} from './project.ts';
+import {
   appendTaskEvents,
   downloadTaskArtifact,
   listTaskArtifacts,
@@ -2642,6 +2654,18 @@ export function domainRoutes(): RouteSpec[] {
           },
         };
       }),
+
+    // API-PL-PROJECT：项目容器 + 成员与邀请 + 角色（D1/D3/D4）
+    r('createProject', 'POST', '/projects', 'API-PL-PROJECT', scope('task', 'write'), createProject),
+    r('listProjects', 'GET', '/projects', 'API-PL-PROJECT', scope('task', 'read'), listProjects),
+    r('getProject', 'GET', '/projects/{projectId}', 'API-PL-PROJECT', scope('task', 'read'), getProject),
+    r('listProjectMembers', 'GET', '/projects/{projectId}/members', 'API-PL-PROJECT', scope('task', 'read'), listProjectMembers),
+    r('createProjectInvite', 'POST', '/projects/{projectId}/invites', 'API-PL-PROJECT', scope('task', 'write'), createProjectInvite),
+    r('applyProjectInvite', 'POST', '/project-invites/{inviteId}/apply', 'API-PL-PROJECT', scope('task', 'write'), applyProjectInvite),
+    r('decideProjectInvite', 'POST', '/project-invites/{inviteId}/decide', 'API-PL-PROJECT', scope('task', 'write'), decideProjectInvite),
+    r('changeMemberRole', 'POST', '/projects/{projectId}/members/{principalId}/role', 'API-PL-PROJECT', scope('task', 'write'), changeMemberRole),
+    r('removeMember', 'POST', '/projects/{projectId}/members/{principalId}/remove', 'API-PL-PROJECT', scope('task', 'write'), removeMember),
+    r('listProjectActivity', 'GET', '/projects/{projectId}/activity', 'API-PL-PROJECT', scope('task', 'read'), listProjectActivity),
 
     // API-TS-CONTINUITY：执行过程（事件流）+ 产物 + 断点
     r('appendTaskEvents', 'POST', '/tasks/{taskId}/events', 'API-TS-CONTINUITY', scope('task', 'write'), appendTaskEvents),
