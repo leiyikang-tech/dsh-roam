@@ -13,6 +13,14 @@ import { MACHINES, apply as applyTransition, type Machine } from '../../state-ma
 import { decide as decideApproval, evaluate as evaluateApproval } from '../../approval/src/index.ts';
 import { advance as advanceWorkflow, type WorkflowDoc } from './durable.ts';
 import {
+  appendTaskEvents,
+  downloadTaskArtifact,
+  listTaskArtifacts,
+  listTaskEvents,
+  putTaskCheckpoint,
+  uploadTaskArtifact,
+} from './continuity.ts';
+import {
   evaluatePolicy,
   gradeDeviceRisk,
   hmacAttestationVerifier,
@@ -303,11 +311,41 @@ async function claimOne(input: HandlerInput, doc: Document) {
   const assignee = typeof doc.data.assignee === 'string' ? doc.data.assignee : '';
   const me = input.ctx.principalId;
 
+  // 租约到期后允许另一台机器接管（takeover）：这是"换台电脑接着干"的入口。
+  // 没有显式 takeover:true 就一律拒——免得网络抖动时两台机器同时以为自己是主人。
+  const leaseExpired =
+    typeof doc.data.leaseExpiresAt === 'string' && doc.data.leaseExpiresAt.length > 0
+      ? Date.parse(String(doc.data.leaseExpiresAt)) <= input.deps.clock.now().getTime()
+      : false;
+  const wantsTakeover = (input.body as Record<string, unknown> | undefined)?.takeover === true;
+
   if (assignee.length > 0 && assignee !== me) {
-    throw new RoamError('STATE_CONFLICT', `任务已被 ${assignee} 认领`, { assignee });
+    if (current === 'RUNNING' && wantsTakeover && leaseExpired) {
+      await appendAudit(input, {
+        type: 'task',
+        action: 'lease.takeover',
+        taskId: doc.id,
+        detail: { from: assignee, to: me, leaseExpiresAt: doc.data.leaseExpiresAt ?? null, leaseEpoch: Number(doc.data.leaseEpoch ?? 0) },
+      });
+    } else {
+      throw new RoamError('STATE_CONFLICT', `任务已被 ${assignee} 认领`, {
+        assignee,
+        leaseExpiresAt: doc.data.leaseExpiresAt ?? null,
+        leaseExpired,
+        hint: leaseExpired ? '租约已过期：带 takeover:true 可接管' : '租约仍有效，等它过期或让持有者释放',
+      });
+    }
   }
-  if (current === 'RUNNING' && assignee === me) return doc; // 幂等：我认领过的不再重复推
-  if (current !== 'QUEUED') {
+  // 同一个人换设备接着干：租约过期 + 设备变了（或显式 takeover）→ 重新认领并推进 epoch，
+  // 让旧设备手里的 epoch 立刻失效。否则"我在另一台电脑上继续"会让两台机器同时写。
+  const sameeButOtherDevice =
+    current === 'RUNNING' &&
+    assignee === me &&
+    leaseExpired &&
+    (wantsTakeover || String(doc.data.claimedDeviceId ?? '') !== String(input.ctx.deviceId ?? ''));
+  if (current === 'RUNNING' && assignee === me && !sameeButOtherDevice) return doc; // 幂等：同一台设备重复认领
+  const sameeDeviceSwitch = current === 'RUNNING' && assignee === me && leaseExpired;
+  if (current !== 'QUEUED' && !(current === 'RUNNING' && (wantsTakeover || sameeDeviceSwitch) && leaseExpired)) {
     throw new RoamError('STATE_CONFLICT', `状态 ${current} 不可认领，只有 QUEUED 可以`, { state: current });
   }
 
@@ -340,6 +378,9 @@ async function claimOne(input: HandlerInput, doc: Document) {
       assignee: me,
       claimedAt: now.toISOString(),
       leaseExpiresAt: new Date(now.getTime() + leaseSeconds * 1000).toISOString(),
+      // 围栏代次：每认领一次 +1。换机器（takeover）后旧机器手里的 epoch 就失效，
+      // 它再写事件/产物会被拒——这是"两台机器接续执行"不互相踩的唯一硬约束。
+      leaseEpoch: Number(doc.data.leaseEpoch ?? 0) + 1,
       ...(input.ctx.deviceId ? { claimedDeviceId: input.ctx.deviceId } : {}),
       updatedBy: me,
     },
@@ -348,7 +389,11 @@ async function claimOne(input: HandlerInput, doc: Document) {
     type: 'task',
     action: 'claimed',
     taskId: doc.id,
-    detail: { leaseExpiresAt: updated.data.leaseExpiresAt ?? null, approval: approvalOf(doc) },
+    detail: {
+      leaseExpiresAt: updated.data.leaseExpiresAt ?? null,
+      leaseEpoch: updated.data.leaseEpoch ?? null,
+      approval: approvalOf(doc),
+    },
   });
   return updated;
 }
@@ -2597,6 +2642,14 @@ export function domainRoutes(): RouteSpec[] {
           },
         };
       }),
+
+    // API-TS-CONTINUITY：执行过程（事件流）+ 产物 + 断点
+    r('appendTaskEvents', 'POST', '/tasks/{taskId}/events', 'API-TS-CONTINUITY', scope('task', 'write'), appendTaskEvents),
+    r('listTaskEvents', 'GET', '/tasks/{taskId}/events', 'API-TS-CONTINUITY', scope('task', 'read'), listTaskEvents),
+    r('uploadTaskArtifact', 'POST', '/tasks/{taskId}/artifacts', 'API-TS-CONTINUITY', scope('task', 'write'), uploadTaskArtifact),
+    r('listTaskArtifacts', 'GET', '/tasks/{taskId}/artifacts', 'API-TS-CONTINUITY', scope('task', 'read'), listTaskArtifacts),
+    r('downloadTaskArtifact', 'GET', '/tasks/{taskId}/artifacts/{artifactId}', 'API-TS-CONTINUITY', scope('task', 'read'), downloadTaskArtifact),
+    r('putTaskCheckpoint', 'POST', '/tasks/{taskId}/checkpoint', 'API-TS-CONTINUITY', scope('task', 'write'), putTaskCheckpoint),
 
     // API-TS-RETRY
     r('retryTask', 'POST', '/tasks/{taskId}/retry', 'API-TS-RETRY', scope('task', 'write'), retryTask),

@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-30T09:47:17.328Z",
-  "total": 111,
+  "generatedAt": "2026-12-31T05:57:39.712Z",
+  "total": 117,
   "transport": {
-    "rest": 101,
+    "rest": 107,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -11,6 +11,7 @@
   "contracts": {
     "API-DURABLE": 6,
     "API-TS-BOARD": 8,
+    "API-TS-CONTINUITY": 6,
     "API-WS-TEMPLATE": 4,
     "API-SS-SESSION": 4,
     "API-WS-ARCHIVE": 3,
@@ -67,6 +68,11 @@
           "name": "workflowId",
           "in": "path",
           "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
         }
       ],
       "requestBodyRequired": false,
@@ -107,6 +113,47 @@
           "name": "Idempotency-Key",
           "in": "header",
           "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "appendTaskEvents",
+      "method": "POST",
+      "path": "/tasks/{taskId}/events",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-CONTINUITY",
+      "summary": "追加任务执行事件（幂等 + 哈希链）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
         }
       ],
       "requestBodyRequired": true,
@@ -996,8 +1043,19 @@
       "contract": "API-DURABLE",
       "summary": "Create a durable workflow (one big task, many steps)",
       "successStatus": 201,
-      "errorStatuses": [],
-      "parameters": [],
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        500
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/WorkflowCreate",
       "responseSchema": null,
@@ -1191,6 +1249,11 @@
           "name": "workflowId",
           "in": "path",
           "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
         }
       ],
       "requestBodyRequired": true,
@@ -1333,6 +1396,46 @@
         },
         {
           "name": "fileId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "downloadTaskArtifact",
+      "method": "GET",
+      "path": "/tasks/{taskId}/artifacts/{artifactId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-CONTINUITY",
+      "summary": "下载产物（带 content-sha256）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "artifactId",
           "in": "path",
           "required": true
         }
@@ -2505,6 +2608,40 @@
       ]
     },
     {
+      "operationId": "listTaskArtifacts",
+      "method": "GET",
+      "path": "/tasks/{taskId}/artifacts",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-CONTINUITY",
+      "summary": "产物清单（不含内容）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "listTaskAttempts",
       "method": "GET",
       "path": "/tasks/{taskId}/attempts",
@@ -2582,6 +2719,50 @@
         },
         {
           "name": "cursor",
+          "in": "query",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listTaskEvents",
+      "method": "GET",
+      "path": "/tasks/{taskId}/events",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-CONTINUITY",
+      "summary": "按 seq 补拉执行事件并校验完整性",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "after",
           "in": "query",
           "required": false
         },
@@ -3142,6 +3323,46 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/UploadMediaChunkRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "putTaskCheckpoint",
+      "method": "POST",
+      "path": "/tasks/{taskId}/checkpoint",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-CONTINUITY",
+      "summary": "记录接续断点（换机器时的唯一依据）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {
@@ -4303,6 +4524,11 @@
           "name": "workflowId",
           "in": "path",
           "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
         }
       ],
       "requestBodyRequired": false,
@@ -4492,6 +4718,46 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/UpdateResourceAclGrantRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "uploadTaskArtifact",
+      "method": "POST",
+      "path": "/tasks/{taskId}/artifacts",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-CONTINUITY",
+      "summary": "上传产物（按内容寻址，sha256 校验）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

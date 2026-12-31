@@ -42,12 +42,12 @@ const headers = {
   'idempotency-key': 'idem-domain-0001',
 };
 
-test('101 条 REST 路由全部注册成功', () => {
+test('107 条 REST 路由全部注册成功', () => {
   const { runtime, specs } = build();
-  assert.equal(specs.length, 101, `domainRoutes() 返回 ${specs.length} 条`);
-  assert.equal(runtime.routeCount, 101);
+  assert.equal(specs.length, 107, `domainRoutes() 返回 ${specs.length} 条`);
+  assert.equal(runtime.routeCount, 107);
   const operations = new Set(runtime.listRoutes().map((route) => route.operationId));
-  assert.equal(operations.size, 101, 'operationId 不应重复');
+  assert.equal(operations.size, 107, 'operationId 不应重复');
 });
 
 test('无路径参数的 GET：每条都执行且返回 200 + 包络', async () => {
@@ -107,7 +107,7 @@ test('空账本下读接口返回空集合而不是 404', async () => {
   }
 });
 
-test('每个 operationId 都能在契约矩阵里找到（domain 与 97 操作对齐）', async () => {
+test('每个 operationId 都能在契约矩阵里找到（domain 与 103 操作对齐）', async () => {
   const { readFileSync } = await import('node:fs');
   const inventory = JSON.parse(
     readFileSync(new URL('../../../contracts/openapi/.operations.json', import.meta.url), 'utf8'),

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-30T09:47:54.054Z",
+  "generatedAt": "2026-12-31T05:56:33.791Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -2826,6 +2826,148 @@
       "params": [
         "Idempotency-Key:header:required",
         "policyId:path:required"
+      ],
+      "enums": {}
+    },
+    "listTaskEvents": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/events",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "after:query:optional",
+        "limit:query:optional",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "appendTaskEvents": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/events",
+      "source": "paths",
+      "requestProps": [
+        "epoch",
+        "events"
+      ],
+      "requestRequired": [
+        "events"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "listTaskArtifacts": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/artifacts",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "uploadTaskArtifact": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/artifacts",
+      "source": "paths",
+      "requestProps": [
+        "contentBase64",
+        "contentType",
+        "epoch",
+        "kind",
+        "name",
+        "sha256"
+      ],
+      "requestRequired": [
+        "contentBase64",
+        "name",
+        "sha256"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "downloadTaskArtifact": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/artifacts/{artifactId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "params": [
+        "artifactId:path:required",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "putTaskCheckpoint": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/checkpoint",
+      "source": "paths",
+      "requestProps": [
+        "artifactIds",
+        "epoch",
+        "note",
+        "seq"
+      ],
+      "requestRequired": [
+        "seq"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "taskId:path:required"
       ],
       "enums": {}
     },
