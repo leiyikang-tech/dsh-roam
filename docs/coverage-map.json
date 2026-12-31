@@ -52,6 +52,14 @@
     "11.3": {
       "by": "tools/handoff-drill.mjs",
       "what": "接力包可校验"
+    },
+    "2.4": {
+      "by": "tools/offline-check.mjs",
+      "what": "断网/慢网时页面是否说人话"
+    },
+    "2.5": {
+      "by": "tools/offline-check.mjs",
+      "what": "慢网不静默"
     }
   }
 }

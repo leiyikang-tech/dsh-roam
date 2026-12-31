@@ -125,6 +125,7 @@ export const BOARD_HTML = String.raw`<!doctype html>
 </style>
 </head>
 <body>
+<div id="offline" hidden style="background:#5a1f1f;color:#ffd9d9;padding:8px 14px;font-size:13px">连不上控制面：现在看到的是上次加载的数据，恢复后会自动更新</div>
 <header>
   <h1>DSH Roam 任务板</h1>
   <span class="pill" id="status">连接中…</span>
@@ -249,7 +250,9 @@ const api = async (path, init = {}) => {
   const token = tokenOf();
   if (token) localStorage.setItem('roam-token', token);
   const method = (init.method || 'GET').toUpperCase();
-  const response = await fetch(BASE + path, {
+  let response;
+  try {
+    response = await fetch(BASE + path, {
     ...init,
     // OIDC 模式：同源请求自动带上 HttpOnly 会话 cookie
     ...(OIDC_MODE ? { credentials: 'same-origin' } : {}),
@@ -263,6 +266,14 @@ const api = async (path, init = {}) => {
       ...(init.headers || {}),
     },
   });
+  } catch (networkError) {
+    // 断网/控制面挂了：必须说人话，否则用户以为"刷新了但没变化"
+    setOffline(true);
+    throw new Error('连不上控制面（' + (networkError && networkError.message ? networkError.message : '网络错误') + '）');
+  } finally {
+    if (response && response.ok) setOffline(false);
+  }
+
   const text = await response.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text }; }
@@ -272,6 +283,18 @@ const api = async (path, init = {}) => {
   }
   return body;
 };
+
+/** 离线提示：断网时顶部长条，恢复后自动消失 */
+const setOffline = (off) => {
+  const bar = document.getElementById('offline');
+  if (bar) bar.hidden = !off;
+};
+
+// 兜底：任何没被接住的异步错误都要说出来，不能静默
+window.addEventListener('unhandledrejection', (event) => {
+  const message = String(event?.reason?.message ?? event?.reason ?? '未知错误');
+  toast(/连不上|Failed to fetch|NetworkError/i.test(message) ? message : ('操作失败：' + message), true);
+});
 
 const toast = (text, isError) => {
   const el = document.getElementById('toast');
@@ -687,6 +710,10 @@ async function load() {
     if (currentView !== 'board') renderInsights();
   } catch (error) {
     status.textContent = '读取失败：' + error.message;
+    if (/连不上控制面|Failed to fetch|NetworkError/i.test(String(error.message))) {
+      setOffline(true);
+      toast('连不上控制面：现在看到的是上次加载的数据', true);
+    }
     if (/401|UNAUTHENTICATED/.test(error.message)) {
       status.textContent = BOARD_MODE === 'readonly'
     ? '读不到任务：页面自带的是只读令牌，写操作需要在地址栏加 #token=<有写权限的令牌>'
@@ -855,7 +882,17 @@ for (const tab of document.querySelectorAll('.tab')) {
   tab.onclick = () => switchView(tab.dataset.view);
 }
 
-document.getElementById('refresh').onclick = load;
+document.getElementById('refresh').onclick = refreshWithFeedback;
+
+// 刷新失败必须说出来：用户点了"刷新"看到没变化，会以为任务本来就没更新
+async function refreshWithFeedback() {
+  try {
+    await load();
+    toast('已刷新');
+  } catch (error) {
+    toast(String(error?.message ?? '刷新失败'), true);
+  }
+}
 document.getElementById('new').onclick = () => document.getElementById('dialog').showModal();
 
 document.getElementById('form').addEventListener('submit', async (event) => {

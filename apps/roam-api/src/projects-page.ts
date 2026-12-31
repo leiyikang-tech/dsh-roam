@@ -784,6 +784,13 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   });
 
 
+  // 断网/控制面挂掉时，任何没接住的错误都要落在页面上——白屏等于让人以为产品坏了
+  window.addEventListener('unhandledrejection', function (event) {
+    var message = String(event && event.reason && event.reason.message ? event.reason.message : (event && event.reason) || '未知错误');
+    var box = el('err');
+    if (box) box.textContent = (/连不上|Failed to fetch|NetworkError/i.test(message) ? '连不上控制面：' : '出错了：') + message + '（刷新页面重试）';
+  });
+
   bind("btn-notify", function () {
     var panel = el("notify-panel");
     panel.hidden = !panel.hidden;
