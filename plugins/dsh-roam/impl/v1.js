@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.53';
+export const IMPL_VERSION = '0.1.54';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -207,6 +207,10 @@ const LIST_OUTPUT = {
         counts: { type: 'object', additionalProperties: true },
         board: { type: 'object', additionalProperties: true },
         pendingSync: { type: 'integer' },
+        // 后加的字段不进 required：老调用方不受影响，但 additionalProperties:false 要求先声明
+        hasMore: { type: 'boolean' },
+        nextCursor: { type: 'string' },
+        truncated: { type: 'boolean' },
       },
       required: ['items', 'total', 'counts'],
     },
@@ -267,6 +271,10 @@ const renderList = (value) => {
     lines.push(`· ${task.taskId} ｜ ${cnState(task.state)} ｜ ${task.title ?? '(无标题)'}`);
   }
   if (items.length > 12) lines.push(`…另有 ${items.length - 12} 个未列出，可加 limit 或按 state 过滤`);
+  // 被截断就说出来：别让人以为"看到的就是全部"
+  if (value.hasMore) {
+    lines.push(`（还有更多：本次显示 ${items.length} 条，共 ${value.total ?? '?'} 条；可用 nextCursor 继续翻）`);
+  }
   const board = value.board;
   if (board) {
     lines.push(
@@ -830,6 +838,57 @@ async function flushOutbox(ledger) {
   return { flushed, pending: remaining.length };
 }
 
+/**
+ * 把"一页一页取"抽出来：注入 fetchPage，测试里就能造重复页、造不前进的游标。
+ *
+ * 为什么要去重：控制面游标是 (updatedAt, id) 键值对，而 updatedAt 会变
+ * （认领、租约回收、看板轮询都会动它），翻页期间同一个任务可能再出现一次，
+ * 不能假定"翻完就是全量且不重复"。
+ */
+async function collectBoardPages(fetchPage, { limit, maxPages = 20, deadlineMs = 8000, now = () => Date.now() }) {
+  const startedAt = now();
+  const deadline = startedAt + deadlineMs;
+  const seen = new Map();
+  let cursor = null;
+  let pages = 0;
+  let stoppedBy = 'complete';
+  while (pages < maxPages) {
+    const budget = deadline - now();
+    if (budget <= 0) {
+      stoppedBy = 'deadline';
+      break;
+    }
+    const page = await fetchPage(cursor, budget);
+    pages += 1;
+    if (page.error) return { error: page.error, pages };
+    for (const item of page.items ?? []) {
+      const key = item.taskId ?? item.id;
+      if (key) seen.set(key, item);
+    }
+    const more = page.hasMore === true && typeof page.nextCursor === 'string' && page.nextCursor.length > 0;
+    if (!more) {
+      cursor = null;
+      break;
+    }
+    cursor = page.nextCursor;
+    if (seen.size >= limit) {
+      stoppedBy = 'limit';
+      break;
+    }
+  }
+  if (pages >= maxPages && cursor != null) stoppedBy = 'maxPages';
+  const items = [...seen.values()].slice(0, limit);
+  return {
+    items,
+    pages,
+    elapsedMs: now() - startedAt,
+    hasMore: cursor != null,
+    nextCursor: cursor,
+    truncated: cursor != null,
+    stoppedBy,
+  };
+}
+
 async function fetchRemoteBoard({ limit }) {
   const config = remoteConfig();
   if (config === null) return { configured: false };
@@ -839,28 +898,42 @@ async function fetchRemoteBoard({ limit }) {
   const tenantId = identity.tenantId;
   const started = Date.now();
   try {
-    const response = await fetch(`${baseUrl.replace(/\/$/, '')}/api/roam/v1/tasks?limit=${limit}`, {
-      headers: {
-        authorization: `Bearer ${token || 'roam-local'}`,
-        'x-tenant-id': tenantId,
-        'x-principal-id': identity.principalId,
-        'x-device-id': identity.deviceId,
-        // 宿主按 x-scopes 判权：缺了 task.read 会 403（不是 401），套件 BOARD-1 抓过这个坑
-        'x-scopes': 'task.read',
-      },
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!response.ok) {
-      return { configured: true, ok: false, error: `HTTP ${response.status}`, baseUrl, tenantId };
+    const pageSize = Math.min(limit, 200);
+    const headers = {
+      authorization: `Bearer ${token || 'roam-local'}`,
+      'x-tenant-id': tenantId,
+      'x-principal-id': identity.principalId,
+      'x-device-id': identity.deviceId,
+      // 宿主按 x-scopes 判权：缺了 task.read 会 403（不是 401），套件 BOARD-1 抓过这个坑
+      'x-scopes': 'task.read',
+    };
+    const fetchPage = async (cursor, budget) => {
+      const url = `${baseUrl.replace(/\/$/, '')}/api/roam/v1/tasks?limit=${pageSize}`
+        + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(Math.max(1000, Math.min(3000, budget))) });
+      if (!response.ok) return { error: `HTTP ${response.status}`, items: [] };
+      const payload = await response.json();
+      return {
+        items: Array.isArray(payload?.data?.items) ? payload.data.items : [],
+        hasMore: payload?.data?.hasMore === true,
+        nextCursor: typeof payload?.data?.nextCursor === 'string' ? payload.data.nextCursor : null,
+      };
+    };
+    const collected = await collectBoardPages(fetchPage, { limit });
+    if (collected.error) {
+      return { configured: true, ok: false, error: collected.error, baseUrl, tenantId };
     }
-    const payload = await response.json();
-    const items = Array.isArray(payload?.data?.items) ? payload.data.items : [];
+    const items = collected.items;
     return {
       configured: true,
       ok: true,
       baseUrl,
       tenantId,
       elapsedMs: Date.now() - started,
+      pages: collected.pages,
+      hasMore: collected.hasMore,
+      nextCursor: collected.nextCursor,
+      truncated: collected.truncated,
       items: items.map((task) => ({
         taskId: String(task.taskId ?? task.id ?? ''),
         title: String(task.title ?? ''),
@@ -898,16 +971,24 @@ async function listBoard(args) {
   const mergedCounts = {};
   for (const task of merged) mergedCounts[task.state] = (mergedCounts[task.state] ?? 0) + 1;
 
+  const limit = args.limit ?? DEFAULT_LIST_LIMIT;
+  const shown = merged.slice(0, limit);
+  const remoteHasMore = remote.hasMore === true;
+  const croppedLocally = merged.length > shown.length;
   return {
-    items: merged.slice(0, args.limit ?? DEFAULT_LIST_LIMIT),
+    items: shown,
     total: merged.length,
     counts: mergedCounts,
+    ...(remoteHasMore || croppedLocally ? { hasMore: true } : {}),
+    ...(remoteHasMore && typeof remote.nextCursor === 'string' ? { nextCursor: remote.nextCursor } : {}),
+    ...(remoteHasMore ? { truncated: true } : {}),
     board: {
       mode: 'shared',
       peer: remote.baseUrl,
       tenantId: remote.tenantId,
       remoteCount: remote.items.length,
       localCount: local.items.length,
+      pages: remote.pages,
       elapsedMs: remote.elapsedMs,
     },
   };
@@ -1785,7 +1866,11 @@ async function guardDecision(exec) {
  * 仅给测试用：把渲染器暴露出来，好按 DSH 的 (args, value) 约定真的调一遍。
  * DSH 只认 apply / handleHttpRequest / name / inject，这个导出不影响运行。
  */
-export const __renderers = { render, renderThread, renderDiscussion };
+export const __renderers = { render, renderList, renderThread, renderDiscussion };
+// 仅给测试用：翻页采集器本身是纯逻辑，注入 fetchPage 就能造重复页/死循环
+export const __collectBoardPages = collectBoardPages;
+// 仅给测试用：真机验证翻页是否把远端任务取全
+export const __fetchRemoteBoard = fetchRemoteBoard;
 
 export function apply(ctx) {
   const disposers = [];

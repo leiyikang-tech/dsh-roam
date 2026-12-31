@@ -1,6 +1,6 @@
 {
   "name": "@dsh-roam/comm",
-  "version": "0.1.53",
+  "version": "0.1.54",
   "description": "Communication layer for DSH Roam: transport, discovery and policy adapters over standard protocols (MCP, DNS-SD, mDNS, registry). Never executes peer code.",
   "type": "module",
   "license": "MIT",
