@@ -284,3 +284,20 @@ test('预算刹车：被拦下要留痕，项目里查得到原因', async () =>
   assert.ok(first.used >= 10, `应记下当时已用，实际 ${first.used}`);
   assert.ok(first.taskId);
 });
+test('预算面板的开关跟着权限走：能改的人才看得到', async () => {
+  const app = buildServer({ clock: new FixedClock('2026-12-31T08:00:00.000Z') } as never);
+  const headers = (token: string) => ({ authorization: `Bearer ${token}`, 'x-tenant-id': 'tenant-use', 'x-scopes': 'task.read,task.write', 'idempotency-key': 'k' + Math.random() });
+
+  const project = await app.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '权限项目' } });
+  const projectId = project.json().data.projectId;
+
+  const mine = await app.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/token-usage`, headers: headers('tok-alice') });
+  assert.equal(mine.json().data.canManageBudget, false, '普通成员不该看到预算面板');
+
+  const admin = await app.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/token-usage`, headers: { ...headers('tok-admin'), 'x-scopes': 'task.read,task.write,usage.read.all' } });
+  assert.equal(admin.json().data.canManageBudget, true, '带 usage.read.all 的人应该能改');
+
+  // 界面上不给按钮，接口上也要挡住
+  const denied = await app.inject({ method: 'POST', url: '/api/roam/v1/usage/quota', headers: headers('tok-alice'), payload: { monthlyTokens: 10 } });
+  assert.equal(denied.statusCode, 403, denied.body);
+});

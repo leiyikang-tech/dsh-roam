@@ -182,6 +182,15 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     </div>
     <div id="cost-people"></div>
     <div class="hint" id="cost-blocked"></div>
+    <div id="budget-panel" hidden>
+      <div class="row" style="margin:8px 0">
+        <label>月度上限 <input id="budget-monthly" type="number" min="0" style="width:120px" /></label>
+        <label>单任务上限 <input id="budget-task" type="number" min="0" style="width:120px" /></label>
+        <label><input id="budget-enforce" type="checkbox" /> 开启刹车</label>
+        <button id="btn-budget-save">保存预算</button>
+        <span class="hint" id="budget-hint">0 表示不限</span>
+      </div>
+    </div>
 
     <div class="row" style="justify-content:space-between;margin-top:16px">
       <h2 style="margin:0">动态</h2>
@@ -463,6 +472,17 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
         return "<tr><td>" + esc(row.principalId) + "</td><td>" + row.totalTokens + "</td><td>" + row.share + "%</td><td>" + row.records + "</td></tr>";
       }).join("") + "</tbody></table>";
 
+    // 预算设置：只有能改的人看到按钮，回填当前值
+    var panel = el("budget-panel");
+    if (panel) {
+      panel.hidden = !data.canManageBudget;
+      if (data.canManageBudget) {
+        el("budget-monthly").value = String(budget.monthlyTokens || 0);
+        el("budget-task").value = String(budget.perTaskTokens || 0);
+        el("budget-enforce").checked = Boolean(budget.enforce);
+      }
+    }
+
     // 被预算拦过几次、为什么——不然「没跑成」只能靠人回忆
     var blockedBox = el("cost-blocked");
     if (!blockedBox) return;
@@ -727,6 +747,21 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       });
   });
 
+
+  bind("btn-budget-save", function () {
+    var monthly = Number(el("budget-monthly").value || 0);
+    var perTask = Number(el("budget-task").value || 0);
+    var enforce = el("budget-enforce").checked;
+    el("budget-hint").textContent = "保存中…";
+    api("POST", "/usage/quota", { monthlyTokens: monthly, perTaskTokens: perTask, enforce: enforce })
+      .then(function () {
+        el("budget-hint").textContent = "已保存：" + (enforce ? "刹车开" : "刹车关") + "，月度 " + monthly + " / 单任务 " + perTask;
+        return loadCost();
+      })
+      .catch(function (error) {
+        el("budget-hint").textContent = "没保存成：" + (error && error.message ? error.message : "未知错误");
+      });
+  });
 
   bind("btn-plan-add", function () {
     var taskId = el("plan-task") ? el("plan-task").value : "";

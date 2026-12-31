@@ -274,6 +274,8 @@ export const getProjectTokenUsage: Handler = async (input) => {
       byPrincipal,
       byTask,
       budget: await budgetSummaryFor(input),
+      // 能不能在页面上改预算：和改配额接口同一条权限，避免「看得见按钮、点了 403」
+      canManageBudget: (input.ctx.scopes ?? []).includes('usage.read.all'),
       blocked: await countBlocksFor(input, projectId),
     },
   };

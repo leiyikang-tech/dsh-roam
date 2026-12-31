@@ -265,6 +265,36 @@ try {
     check('预算刹车：页面说得出为什么被拦', /预算拦截：1 次/.test(blockedText) && /本月总额度 \d+\/1/.test(blockedText), blockedText.slice(0, 80));
   }
 
+
+  // 10) 预算设置：能改的人在页面上直接改，改完服务端要对
+  if (pid) {
+    const panelVisible = await evaluate(`(function(){
+      var panel = document.getElementById('budget-panel');
+      return JSON.stringify({
+        hidden: panel ? panel.hidden : null,
+        monthly: document.getElementById('budget-monthly')?.value ?? '',
+        enforce: document.getElementById('budget-enforce')?.checked ?? null
+      });
+    })()`);
+    const panelState = JSON.parse(panelVisible.value ?? '{}');
+    check('预算设置：管理员看得到面板', panelState.hidden === false, JSON.stringify(panelState));
+
+    await evaluate(`(async function(){
+      document.getElementById('budget-monthly').value = '5000';
+      document.getElementById('budget-task').value = '800';
+      document.getElementById('budget-enforce').checked = true;
+      document.getElementById('btn-budget-save').click();
+      await new Promise(function(r){ setTimeout(r, 1600); });
+    })()`);
+    const quota = await (await fetch(`${BASE}/api/roam/v1/usage/summary?groupBy=project`, {
+      headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write,usage.read.all' },
+    })).json();
+    const budgetNow = quota?.data?.budget ?? {};
+    check('预算设置：保存后服务端真的改了', Number(budgetNow.monthlyTokens) === 5000 && Number(budgetNow.perTaskTokens) === 800 && budgetNow.enforce === true, JSON.stringify(budgetNow));
+    const hint = await text('budget-hint');
+    check('预算设置：页面上给了保存结果', /已保存/.test(hint), hint.slice(0, 40));
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;
