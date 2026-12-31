@@ -12,6 +12,7 @@ import { DocumentTaskPort } from '../../../packages/a2a/src/task-port.ts';
 import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
 import { verifyBpmSignature } from '../../../packages/security/src/index.ts';
 import { BOARD_HTML } from './board-page.ts';
+import { PROJECTS_HTML } from './projects-page.ts';
 import { auditedTaskPort, withA2AIdentity } from './a2a-audit.ts';
 import { contextOf, tokenBoundIdentity } from '../../../packages/api-runtime/src/index.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
@@ -28,7 +29,7 @@ const escapeHtml = (value: string): string =>
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.62';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.63';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -240,12 +241,24 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
         .send(),
     );
 
-    app.get('/auth/me', async (req, reply) => {
-      const session = sessionOf(req);
-      if (!session) return reply.code(401).send({ error: { code: 'UNAUTHENTICATED', message: '未登录' } });
-      return reply.code(200).send({ data: { principalId: session.principalId, tenantId: session.tenantId, scopes: session.scopes, displayName: session.displayName ?? null } });
-    });
   }
+
+  // 我是谁：会话优先，其次看静态令牌。两类客户端都要能问，否则页面只能猜。
+  app.get('/auth/me', async (req, reply) => {
+    const session = sessionOf(req);
+    if (session) {
+      return reply.code(200).send({ data: { principalId: session.principalId, tenantId: session.tenantId, scopes: session.scopes, displayName: session.displayName ?? null } });
+    }
+    // 没有会话时退回"令牌里的身份"：静态令牌模式下页面也要能知道自己是谁
+    // （项目页据此把"自己那一行"的移除按钮藏掉——服务端本来也会拒，但界面不该让人白点）
+    const authorization = String(req.headers.authorization ?? '');
+    const bearer = authorization.toLowerCase().startsWith('bearer ') ? authorization.slice(7).trim() : '';
+    const bound = bearer ? tokenBoundIdentity(bearer) : null;
+    if (!bound) return reply.code(401).send({ error: { code: 'UNAUTHENTICATED', message: '未登录' } });
+    return reply.code(200).send({
+      data: { principalId: bound.principalId, tenantId: bound.tenantId, scopes: bound.scopes, displayName: null, via: 'token' },
+    });
+  });
 
   // 保留原始请求体：BPM 签名针对字节计算，不能拿解析后的对象重算
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
@@ -515,6 +528,24 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     const user = identity ? String(identity.displayName ?? identity.principalId) : '';
     const html = BOARD_HTML
       .replace('__ROAM_BOARD_TOKEN__', oidc ? '' : boardToken)
+      .replace('__ROAM_BOARD_MODE__', mode)
+      .replace('__ROAM_USER__', escapeHtml(user));
+    return reply.code(200).type('text/html; charset=utf-8').send(html);
+  });
+
+  // 项目页：P1 的接口得能点开，否则"能演示"没兑现。
+  // 身份口径与 /board 一致：配了 OIDC 用会话身份，没配就嵌看板令牌并明说身份是共享的。
+  app.get('/projects-ui', async (req, reply) => {
+    const identity = boardIdentity(req);
+    if (oidc && !identity) {
+      return reply.code(302).header('location', '/auth/login?next=/projects-ui').send();
+    }
+    const readOnly = process.env.ROAM_BOARD_READONLY === '1';
+    const boardToken = (process.env.ROAM_BOARD_TOKEN ?? (readOnly ? 'roam-board-ro' : 'roam-board')).trim();
+    const mode = oidc ? 'oidc' : readOnly ? 'readonly' : 'write';
+    const user = identity ? String(identity.displayName ?? identity.principalId) : '';
+    const html = PROJECTS_HTML
+      .replace('__ROAM_PROJECTS_TOKEN__', oidc ? '' : boardToken)
       .replace('__ROAM_BOARD_MODE__', mode)
       .replace('__ROAM_USER__', escapeHtml(user));
     return reply.code(200).type('text/html; charset=utf-8').send(html);

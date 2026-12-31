@@ -321,3 +321,35 @@ test('权限矩阵是纯函数：叠加规则可单测（不靠"看代码觉得�
   assert.equal(resolveProjectPermission({ projectRole: null, taskRole: 'assignee', action: 'task.write' }).allowed, true);
   assert.equal(resolveProjectPermission({ projectRole: null, taskRole: 'collaborator', action: 'task.write' }).allowed, false);
 });
+
+test('项目页能打开：token 模式下渲染外壳并注入令牌', async () => {
+  const server = app();
+  const page = await server.inject({ method: 'GET', url: '/projects-ui' });
+  assert.equal(page.statusCode, 200, page.body.slice(0, 200));
+  assert.match(page.headers['content-type'] ?? '', /text\/html/);
+  assert.match(page.body, /data-testid="projects-app"/);
+  assert.equal(page.body.includes('__ROAM_PROJECTS_TOKEN__'), false, '占位符必须被替换');
+  assert.match(page.body, /Bearer roam-board|var TOKEN = "roam-board"/);
+  assert.match(page.body, /\/projects\//, '页面要真的调项目接口');
+});
+
+test('项目页：配了 OIDC 且没会话 → 跳登录（不是把令牌漏出去）', async () => {
+  process.env.ROAM_TOKENS = TOKENS;
+  process.env.ROAM_OIDC_ISSUER = 'https://idp.example.com';
+  process.env.ROAM_OIDC_CLIENT_ID = 'roam-test';
+  process.env.ROAM_OIDC_CLIENT_SECRET = 'secret';
+  process.env.ROAM_OIDC_REDIRECT_URI = 'https://roam.example.com/auth/callback';
+  process.env.ROAM_SESSION_SECRET = 'session-secret-at-least-16-chars';
+  process.env.ROAM_PUBLIC_BASE_URL = 'https://roam.example.com';
+  try {
+    const server = buildServer({ clock: new FixedClock('2026-12-31T07:00:00.000Z') });
+    const page = await server.inject({ method: 'GET', url: '/projects-ui' });
+    assert.equal(page.statusCode, 302, page.body.slice(0, 200));
+    assert.match(String(page.headers.location), /\/auth\/login\?next=\/projects-ui/);
+    assert.equal(page.body.includes('roam-board'), false, '跳转响应里不能带令牌');
+  } finally {
+    for (const key of ['ROAM_OIDC_ISSUER', 'ROAM_OIDC_CLIENT_ID', 'ROAM_OIDC_CLIENT_SECRET', 'ROAM_OIDC_REDIRECT_URI', 'ROAM_SESSION_SECRET', 'ROAM_PUBLIC_BASE_URL']) {
+      delete process.env[key];
+    }
+  }
+});

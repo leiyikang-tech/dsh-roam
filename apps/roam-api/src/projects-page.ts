@@ -1,0 +1,336 @@
+/**
+ * 项目页：把 P1 的接口做成能点开的东西。
+ *
+ * 只有接口没有页面，等于"能演示"这四个字没兑现——演示时讲的人只能 curl。
+ * 所以这里是一个自包含页面（不引外部资源、不依赖构建），和 /board 同一套身份口径：
+ *   - 配了 OIDC：用会话里的真实身份，页面不嵌任何令牌
+ *   - 没配 OIDC：嵌看板令牌，页面上明确写"身份是共享的"
+ */
+export const PROJECTS_HTML = String.raw`<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>项目 · DSH Roam</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --card:#171a21; --line:#252a34; --ink:#e6e9ef; --dim:#8b93a3; --accent:#4f8cff; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 -apple-system,"Segoe UI",system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  header .spacer { flex:1; }
+  .pill { font-size:12px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; color:var(--dim); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); }
+  .pill.warn { color:var(--warn); border-color:var(--warn); }
+  main { display:grid; grid-template-columns:280px 1fr; gap:16px; padding:16px 20px 40px; align-items:start; }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .card h2 { font-size:13px; margin:0 0 10px; color:var(--dim); font-weight:600; letter-spacing:.02em; }
+  input, select, textarea, button { font:inherit; color:inherit; background:#11141a; border:1px solid var(--line); border-radius:8px; padding:7px 9px; }
+  input:focus, select:focus, textarea:focus { outline:1px solid var(--accent); }
+  button { cursor:pointer; background:#1b2130; border-color:#2b3446; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.ghost { background:transparent; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .proj { padding:9px 10px; border-radius:8px; cursor:pointer; border:1px solid transparent; }
+  .proj:hover { background:#1c212b; }
+  .proj.active { border-color:var(--accent); background:#1a2333; }
+  .proj .name { font-weight:600; }
+  .proj .meta { font-size:12px; color:var(--dim); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); font-size:13px; }
+  th { color:var(--dim); font-weight:500; font-size:12px; }
+  .role { font-size:12px; padding:1px 7px; border-radius:999px; border:1px solid var(--line); }
+  .role.admin { color:#ffb4a2; border-color:#7d3b33; }
+  .role.editor { color:#8fd0ff; border-color:#2b4a66; }
+  .role.viewer { color:var(--dim); }
+  .feed div { padding:6px 0; border-bottom:1px dashed var(--line); font-size:13px; }
+  .feed div:last-child { border-bottom:0; }
+  .feed .t { color:var(--dim); font-size:12px; }
+  .hint { color:var(--dim); font-size:12px; }
+  .err { color:var(--bad); font-size:13px; min-height:18px; }
+  .okmsg { color:var(--ok); font-size:13px; }
+  .empty { color:var(--dim); padding:10px 0; }
+  .token { font-family:ui-monospace,Consolas,monospace; font-size:12px; word-break:break-all; color:var(--warn); }
+  dialog { border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); padding:16px; }
+  dialog::backdrop { background:#000a; }
+</style>
+</head>
+<body data-testid="projects-app">
+<header>
+  <h1>项目</h1>
+  <span class="pill" id="mode-pill">…</span>
+  <span class="pill" id="user-pill"></span>
+  <span class="spacer"></span>
+  <span class="hint" id="identity-hint"></span>
+  <a href="/board" style="color:var(--accent);font-size:13px;text-decoration:none">任务看板 →</a>
+</header>
+
+<main>
+  <section class="card">
+    <h2>我参与的项目</h2>
+    <div class="row" style="margin-bottom:10px">
+      <button class="primary" id="btn-new">新建项目</button>
+      <button class="ghost" id="btn-refresh">刷新</button>
+    </div>
+    <div id="projects"></div>
+  </section>
+
+  <section class="card" id="detail" hidden>
+    <div class="row" style="justify-content:space-between">
+      <h2 id="proj-title" style="font-size:15px;color:var(--ink)"></h2>
+      <span class="pill" id="proj-role"></span>
+    </div>
+    <p class="hint" id="proj-instruction" style="white-space:pre-wrap"></p>
+
+    <div class="row" style="margin:6px 0 12px">
+      <button id="btn-invite">生成邀请链接</button>
+      <button id="btn-activity">看动态</button>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="okmsg" id="msg"></div>
+    <div id="invite-box" hidden>
+      <div class="hint">把这段发给对方（一次性）：</div>
+      <div class="token" id="invite-token"></div>
+      <div class="row" style="margin:6px 0 12px">
+        <span class="hint">对方申请后，你在这里批：</span>
+        <button id="btn-decide-approve" class="primary">批准</button>
+        <button id="btn-decide-reject">拒绝</button>
+        <select id="invite-role">
+          <option value="editor">editor</option>
+          <option value="viewer">viewer</option>
+          <option value="admin">admin</option>
+        </select>
+      </div>
+    </div>
+
+    <h2>成员</h2>
+    <table>
+      <thead><tr><th>成员</th><th>角色</th><th>加入时间</th><th></th></tr></thead>
+      <tbody id="members"></tbody>
+    </table>
+
+    <h2 style="margin-top:16px">动态</h2>
+    <div class="feed" id="activity"><div class="empty">还没加载</div></div>
+  </section>
+</main>
+
+<dialog id="dlg-new">
+  <form method="dialog" id="form-new" style="display:grid;gap:10px;min-width:320px">
+    <strong>新建项目</strong>
+    <input id="new-name" placeholder="名称（必填）" required maxlength="120" />
+    <textarea id="new-instruction" placeholder="项目指令：所有任务都继承的行为规则（可留空）" rows="3" maxlength="8000"></textarea>
+    <div class="row" style="justify-content:flex-end">
+      <button value="cancel">取消</button>
+      <button value="create" class="primary">创建</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  var TOKEN = "__ROAM_PROJECTS_TOKEN__";
+  var MODE = "__ROAM_BOARD_MODE__";
+  var USER = "__ROAM_USER__";
+  var BASE = "/api/roam/v1";
+  var state = { projects: [], current: null, invite: null, me: null };
+
+  var el = function (id) { return document.getElementById(id); };
+  var esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  };
+
+  function headers() {
+    var h = { "x-tenant-id": "tenant-default", "x-scopes": "task.read,task.write" };
+    if (TOKEN) h.authorization = "Bearer " + TOKEN;
+    return h;
+  }
+  function idem() { return "ui-" + Math.random().toString(36).slice(2, 14); }
+
+  async function whoami() {
+    var res = await fetch("/auth/me", { headers: headers(), credentials: "same-origin" });
+    if (!res.ok) return null;
+    var json = await res.json();
+    return json && json.data ? json.data : null;
+  }
+
+  async function api(method, path, body) {
+    var opt = { method: method, headers: headers(), credentials: "same-origin" };
+    if (body !== undefined) {
+      opt.headers["content-type"] = "application/json";
+      opt.headers["idempotency-key"] = idem();
+      opt.body = JSON.stringify(body);
+    }
+    var res = await fetch(BASE + path, opt);
+    var text = await res.text();
+    var json = null;
+    try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+    if (!res.ok) {
+      var err = new Error((json && json.error && json.error.message) || ("HTTP " + res.status));
+      err.detail = json && json.error;
+      throw err;
+    }
+    return json && json.data;
+  }
+
+  function fail(e) {
+    el("err").textContent = e.message || String(e);
+    el("msg").textContent = "";
+  }
+  function ok(text) { el("err").textContent = ""; el("msg").textContent = text || ""; }
+
+  function paintMode() {
+    var pill = el("mode-pill");
+    pill.textContent = MODE === "oidc" ? "OIDC 登录" : MODE === "readonly" ? "只读令牌" : "看板令牌";
+    pill.className = "pill " + (MODE === "oidc" ? "ok" : "warn");
+    el("user-pill").textContent = USER ? ("当前身份：" + USER) : "";
+    el("identity-hint").textContent = MODE === "oidc" ? "" : "身份由共享令牌决定，所有人看到的是同一个 principal";
+  }
+
+  function meId() { return state.me ? String(state.me.principalId) : ""; }
+
+  async function loadProjects() {
+    var data = await api("GET", "/projects");
+    state.projects = data.items || [];
+    var box = el("projects");
+    if (state.projects.length === 0) {
+      box.innerHTML = '<div class="empty">还没有项目。点“新建项目”。</div>';
+      return;
+    }
+    box.innerHTML = "";
+    state.projects.forEach(function (p) {
+      var div = document.createElement("div");
+      div.className = "proj" + (state.current && state.current.projectId === p.projectId ? " active" : "");
+      div.innerHTML = '<div class="name">' + esc(p.name) + '</div><div class="meta">' +
+        esc(p.role) + ' · ' + esc(p.memberCount) + ' 人</div>';
+      div.onclick = function () { openProject(p.projectId).catch(fail); };
+      box.appendChild(div);
+    });
+  }
+
+  function row(m) {
+    var tr = document.createElement("tr");
+    var isMe = meId() && String(m.principalId) === meId();
+    var canAdmin = state.current && state.current.myRole === "admin";
+    tr.innerHTML = '<td>' + esc(m.principalId) + (isMe ? ' <span class="hint">（我）</span>' : '') + '</td>' +
+      '<td><span class="role ' + esc(m.role) + '">' + esc(m.role) + '</span></td>' +
+      '<td class="hint">' + esc(String(m.joinedAt || "").slice(0, 19).replace("T", " ")) + '</td>' +
+      '<td></td>';
+    var cell = tr.lastElementChild;
+    // 自己那一行不给"移除"：服务端会拒，界面也不该给这个按钮让人白点一次
+    if (canAdmin && !isMe) {
+      var sel = document.createElement("select");
+      ["admin", "editor", "viewer"].forEach(function (r) {
+        var o = document.createElement("option");
+        o.value = r; o.textContent = r;
+        if (r === m.role) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.onchange = function () {
+        api("POST", "/projects/" + state.current.projectId + "/members/" + encodeURIComponent(m.principalId) + "/role", { role: sel.value })
+          .then(function () { ok("角色已改"); return openProject(state.current.projectId); })
+          .catch(fail);
+      };
+      var rm = document.createElement("button");
+      rm.textContent = "移除";
+      rm.onclick = function () {
+        api("POST", "/projects/" + state.current.projectId + "/members/" + encodeURIComponent(m.principalId) + "/remove", {})
+          .then(function () { ok("已移除"); return openProject(state.current.projectId); })
+          .catch(fail);
+      };
+      cell.appendChild(sel);
+      cell.appendChild(rm);
+    }
+    return tr;
+  }
+
+  async function loadActivity() {
+    if (!state.current) return;
+    var data = await api("GET", "/projects/" + state.current.projectId + "/activity?limit=30");
+    var box = el("activity");
+    if (!data.items || data.items.length === 0) { box.innerHTML = '<div class="empty">还没有动态</div>'; return; }
+    box.innerHTML = "";
+    data.items.slice().reverse().forEach(function (a) {
+      var d = document.createElement("div");
+      d.innerHTML = '<span class="t">' + esc(String(a.at || "").slice(0, 19).replace("T", " ")) + '</span> ' +
+        esc(a.action) + ' <span class="t">by ' + esc(a.actor) + '</span>';
+      box.appendChild(d);
+    });
+  }
+
+  async function openProject(projectId) {
+    var data = await api("GET", "/projects/" + projectId);
+    state.current = data;
+    el("detail").hidden = false;
+    el("proj-title").textContent = data.name;
+    el("proj-role").textContent = "我的角色：" + data.myRole;
+    el("proj-instruction").textContent = data.instruction ? ("指令：" + data.instruction) : "";
+    var tb = el("members");
+    tb.innerHTML = "";
+    (data.members || []).forEach(function (m) { tb.appendChild(row(m)); });
+    el("invite-box").hidden = true;
+    await loadProjects();
+    await loadActivity();
+  }
+
+  function decide(decision) {
+    if (!state.invite) return;
+    api("POST", "/project-invites/" + state.invite.inviteId + "/decide", { decision: decision, role: el("invite-role").value })
+      .then(function () {
+        ok(decision === "approve" ? "已批准" : "已拒绝");
+        return openProject(state.current.projectId);
+      })
+      .catch(fail);
+  }
+
+  el("btn-refresh").onclick = function () { loadProjects().catch(fail); };
+  el("btn-new").onclick = function () { el("dlg-new").showModal(); };
+  el("btn-activity").onclick = function () { loadActivity().catch(fail); };
+  el("btn-invite").onclick = function () {
+    if (!state.current) return;
+    api("POST", "/projects/" + state.current.projectId + "/invites", { role: el("invite-role").value })
+      .then(function (data) {
+        state.invite = data;
+        el("invite-box").hidden = false;
+        el("invite-token").textContent = data.token;
+        ok("邀请已生成（对方用这个 token 申请）");
+      })
+      .catch(fail);
+  };
+  el("btn-decide-approve").onclick = function () { decide("approve"); };
+  el("btn-decide-reject").onclick = function () { decide("reject"); };
+  el("form-new").addEventListener("submit", function (ev) {
+    if (ev.submitter && ev.submitter.value === "cancel") return;
+    ev.preventDefault();
+    var name = el("new-name").value.trim();
+    if (!name) return;
+    api("POST", "/projects", { name: name, instruction: el("new-instruction").value.trim() })
+      .then(function (data) {
+        el("dlg-new").close();
+        el("new-name").value = "";
+        el("new-instruction").value = "";
+        ok("项目已创建");
+        return openProject(data.projectId);
+      })
+      .catch(fail);
+  });
+
+  paintMode();
+  // 先认人（自己那一行不给"移除"），再拉项目，最后自动进第一个项目：
+  // 演示时少一次点击，也让"成员/动态"直接可见。
+  whoami()
+    .then(function (me) { state.me = me; })
+    .catch(function () { state.me = null; })
+    .then(loadProjects)
+    .then(function () {
+      if (!state.current && state.projects.length > 0) return openProject(state.projects[0].projectId);
+      return null;
+    })
+    .catch(fail);
+})();
+</script>
+</body>
+</html>`;
