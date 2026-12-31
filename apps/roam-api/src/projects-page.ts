@@ -89,6 +89,8 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       <button id="btn-invite">生成邀请链接</button>
       <button id="btn-activity">看动态</button>
       <button class="ghost" id="btn-read">标为已读</button>
+      <button class="ghost" id="btn-config">项目配置</button>
+      <button class="ghost" id="btn-preset">导出 preset</button>
       <span class="hint" id="unread-hint"></span>
     </div>
     <div class="err" id="err"></div>
@@ -145,6 +147,20 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   </section>
 </main>
 
+    <dialog id="dlg-config">
+      <div style="display:grid;gap:10px;min-width:420px">
+        <strong>项目配置</strong>
+        <span class="hint">指令会进 preset 的 persona；只有 admin 能改，且基于最新版本保存（避免覆盖别人的修改）</span>
+        <textarea id="cfg-instruction" rows="6" maxlength="8000" placeholder="项目指令：所有任务都继承的行为规则"></textarea>
+        <input id="cfg-skills" placeholder="挂载技能，逗号分隔，例如 office-docx, data-viz-gen" />
+        <div class="row" style="justify-content:flex-end">
+          <button id="cfg-cancel">取消</button>
+          <button class="primary" id="cfg-save">保存</button>
+        </div>
+        <div class="err" id="cfg-err"></div>
+      </div>
+    </dialog>
+
 <dialog id="dlg-new">
   <form method="dialog" id="form-new" style="display:grid;gap:10px;min-width:320px">
     <strong>新建项目</strong>
@@ -166,6 +182,12 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   var state = { projects: [], current: null, invite: null, me: null };
 
   var el = function (id) { return document.getElementById(id); };
+  // 页面元素缺失时不能把整段脚本带崩：以前一次漏个 dialog，整页就白屏且无报错
+  var bind = function (id, handler) {
+    var node = el(id);
+    if (!node) { console.warn("缺少元素: " + id); return; }
+    node.onclick = handler;
+  };
   var esc = function (s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
@@ -186,8 +208,9 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     return json && json.data ? json.data : null;
   }
 
-  async function api(method, path, body) {
+  async function api(method, path, body, extraHeaders) {
     var opt = { method: method, headers: headers(), credentials: "same-origin" };
+    if (extraHeaders) Object.keys(extraHeaders).forEach(function (k) { opt.headers[k] = extraHeaders[k]; });
     if (body !== undefined) {
       opt.headers["content-type"] = "application/json";
       opt.headers["idempotency-key"] = idem();
@@ -361,6 +384,39 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     el("usage-cost").textContent = "成本：" + parts.join(" · ");
   }
 
+  async function loadConfig() {
+    if (!state.current) return null;
+    var config = await api("GET", "/projects/" + state.current.projectId + "/config");
+    state.config = config;
+    return config;
+  }
+
+  async function saveConfig() {
+    if (!state.current) return;
+    var config = state.config || (await loadConfig());
+    var body = {
+      instruction: el("cfg-instruction").value,
+      mountedSkills: el("cfg-skills").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean),
+    };
+    await api("PUT", "/projects/" + state.current.projectId + "/config", body, { "if-match": String(config.version) });
+    el("dlg-config").close();
+    ok("配置已保存（版本 " + (config.version + 1) + "）");
+    await openProject(state.current.projectId);
+  }
+
+  async function downloadPreset() {
+    if (!state.current) return;
+    var data = await api("GET", "/projects/" + state.current.projectId + "/preset-package");
+    var bytes = Uint8Array.from(atob(data.packageBase64), function (c) { return c.charCodeAt(0); });
+    var blob = new Blob([bytes], { type: "application/zip" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = data.filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    ok("已导出 " + data.filename + "（" + data.size + " 字节）—— 放好后需要重启 DSH 才生效");
+  }
+
   async function loadUnread() {
     var data = await api("GET", "/feed/unread");
     el("unread-count").textContent = String(data.total || 0);
@@ -449,6 +505,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadPlan();
     await loadUnread();
     await loadCost();
+    await loadConfig();
   }
 
   function decide(decision) {
@@ -461,13 +518,26 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       .catch(fail);
   }
 
-  el("btn-refresh").onclick = function () { loadProjects().catch(fail); };
-  el("btn-new").onclick = function () { el("dlg-new").showModal(); };
-  el("btn-activity").onclick = function () { loadActivity().catch(fail); };
-  el("btn-upload").onclick = function () { uploadAsset().catch(fail); };
-  el("btn-read").onclick = function () { markRead().catch(fail); };
-  el("btn-unread").onclick = function () { loadUnread().then(function (data) { ok("未读合计 " + (data.total || 0) + " 条"); }).catch(fail); };
-  el("btn-invite").onclick = function () {
+  bind("btn-refresh", function () { loadProjects().catch(fail); });
+  bind("btn-new", function () { el("dlg-new").showModal(); });
+  bind("btn-activity", function () { loadActivity().catch(fail); });
+  bind("btn-upload", function () { uploadAsset().catch(fail); });
+  bind("btn-read", function () { markRead().catch(fail); });
+  bind("btn-config", function () {
+    loadConfig().then(function (config) {
+      el("cfg-instruction").value = config.instruction || "";
+      el("cfg-skills").value = (config.mountedSkills || []).join(", ");
+      el("cfg-err").textContent = "";
+      el("dlg-config").showModal();
+    }).catch(fail);
+  });
+  bind("cfg-cancel", function () { el("dlg-config").close(); });
+  bind("cfg-save", function () {
+    saveConfig().catch(function (e) { el("cfg-err").textContent = e.message; });
+  });
+  bind("btn-preset", function () { downloadPreset().catch(fail); });
+  bind("btn-unread", function () { loadUnread().then(function (data) { ok("未读合计 " + (data.total || 0) + " 条"); }).catch(fail); });
+  bind("btn-invite", function () {
     if (!state.current) return;
     api("POST", "/projects/" + state.current.projectId + "/invites", { role: el("invite-role").value })
       .then(function (data) {
@@ -477,9 +547,9 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
         ok("邀请已生成（对方用这个 token 申请）");
       })
       .catch(fail);
-  };
-  el("btn-decide-approve").onclick = function () { decide("approve"); };
-  el("btn-decide-reject").onclick = function () { decide("reject"); };
+  });
+  bind("btn-decide-approve", function () { decide("approve"); });
+  bind("btn-decide-reject", function () { decide("reject"); });
   el("form-new").addEventListener("submit", function (ev) {
     if (ev.submitter && ev.submitter.value === "cancel") return;
     ev.preventDefault();

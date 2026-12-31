@@ -526,11 +526,11 @@ export const rules: Rule[] = [
           });
         }
       };
-      expect('REST 操作', rest, 139);
+      expect('REST 操作', rest, 142);
       expect('内部契约操作', internal, 7);
       expect('SSE 操作', sse, 2);
       expect('WS 操作', ws, 1);
-      expect('总操作', rest + internal + sse + ws, 149);
+      expect('总操作', rest + internal + sse + ws, 152);
       expect('契约包', contracts.size, EXPECTED_CONTRACTS.length);
 
       const missing = EXPECTED_CONTRACTS.filter((c) => !contracts.has(c));
@@ -589,6 +589,8 @@ export const EXPECTED_CONTRACTS: readonly string[] = [
   'API-PL-USAGE',
   // 接力包 + 分享链接：0.1.68 新增
   'API-PL-HANDOFF',
+  // 项目配置 + preset 包导出：0.1.70 新增
+  'API-PL-CONFIG',
   'API-DURABLE',
   'API-SS-001',
   'API-SS-003',

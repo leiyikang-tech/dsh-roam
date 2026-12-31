@@ -8466,6 +8466,202 @@ paths:
         "422":
           $ref: "#/components/responses/Unprocessable"
 
+  /projects/{projectId}/config:
+    get:
+      operationId: getProjectConfig
+      summary: 读项目配置（指令/挂载技能/配额 + 版本号）
+      description: "项目成员都能读；version 用于 PUT 的 If-Match。Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: &a1
+                    type: object
+                    properties:
+                      projectId:
+                        type: string
+                      name:
+                        type: string
+                      instruction:
+                        type: string
+                      mountedSkills:
+                        type: array
+                        items:
+                          type: string
+                      assetQuotaBytes:
+                        type: integer
+                      updatedAt:
+                        type: string
+                      version:
+                        type: integer
+                    required:
+                      - projectId
+                      - instruction
+                      - mountedSkills
+                      - version
+                    additionalProperties: true
+                  meta: &a2
+                    $ref: "#/components/schemas/ResponseMeta"
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateProjectConfig
+      summary: 改项目配置（仅 admin；必须带 If-Match）
+      description: "版本不匹配返回 409 并给出当前版本，避免两人同时改互相覆盖。Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+          description: GET /config 返回的 version
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                instruction:
+                  type: string
+                  maxLength: 8000
+                mountedSkills:
+                  type: array
+                  items:
+                    type: string
+                  maxItems: 50
+                assetQuotaBytes:
+                  type: integer
+                  minimum: 0
+              additionalProperties: false
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a1
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/preset-package:
+    get:
+      operationId: exportPresetPackage
+      summary: 导出 DSH preset 包（ZIP：preset.yml + agent.cordis.yml + config.json + README）
+      description: 'applies="restart-required"：preset 由 Host 启动时读取，插件侧没有系统提示注入钩子，热加载未验证。Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW.'
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      projectId:
+                        type: string
+                      slug:
+                        type: string
+                      filename:
+                        type: string
+                      size:
+                        type: integer
+                      sha256:
+                        type: string
+                      files:
+                        type: array
+                        items:
+                          type: string
+                      applies:
+                        type: string
+                        enum:
+                          - restart-required
+                      note:
+                        type: string
+                      packageBase64:
+                        type: string
+                    required:
+                      - projectId
+                      - filename
+                      - sha256
+                      - packageBase64
+                      - applies
+                    additionalProperties: true
+                  meta: *a2
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerAuth:

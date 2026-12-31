@@ -21,6 +21,8 @@ import {
   getProjectUsage,
   listAssets,
 } from './assets.ts';
+import { getProjectConfig, updateProjectConfig } from './project-config.ts';
+import { exportPresetPackage } from './preset-package.ts';
 import {
   createShareLink,
   exportHandoffPackage,
@@ -2694,6 +2696,11 @@ export function domainRoutes(): RouteSpec[] {
           },
         };
       }),
+
+    // API-PL-CONFIG：项目配置文档 + preset 包导出（D2）
+    r('getProjectConfig', 'GET', '/projects/{projectId}/config', 'API-PL-CONFIG', scope('task', 'read'), getProjectConfig),
+    r('updateProjectConfig', 'PUT', '/projects/{projectId}/config', 'API-PL-CONFIG', scope('task', 'write'), updateProjectConfig),
+    r('exportPresetPackage', 'GET', '/projects/{projectId}/preset-package', 'API-PL-CONFIG', scope('task', 'read'), exportPresetPackage),
 
     // API-PL-HANDOFF：接力包 + 分享链接（D6）
     r('exportHandoffPackage', 'GET', '/tasks/{taskId}/handoff-package', 'API-PL-HANDOFF', scope('task', 'read'), exportHandoffPackage),

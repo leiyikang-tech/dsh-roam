@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T07:06:43.418Z",
+  "generatedAt": "2026-12-31T07:17:32.381Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3752,6 +3752,68 @@
       "params": [
         "Idempotency-Key:header:required",
         "shareId:path:required"
+      ],
+      "enums": {}
+    },
+    "getProjectConfig": {
+      "method": "GET",
+      "path": "/projects/{projectId}/config",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "updateProjectConfig": {
+      "method": "PUT",
+      "path": "/projects/{projectId}/config",
+      "source": "paths",
+      "requestProps": [
+        "assetQuotaBytes",
+        "instruction",
+        "mountedSkills"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "exportPresetPackage": {
+      "method": "GET",
+      "path": "/projects/{projectId}/preset-package",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "projectId:path:required"
       ],
       "enums": {}
     },

@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T07:06:44.070Z",
-  "total": 149,
+  "generatedAt": "2026-12-31T07:17:33.033Z",
+  "total": 152,
   "transport": {
-    "rest": 139,
+    "rest": 142,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -31,6 +31,7 @@
     "API-PL-HANDOFF": 3,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
+    "API-PL-CONFIG": 3,
     "API-PL-USAGE": 4,
     "API-PL-FEED": 3,
     "API-TH-LIFECYCLE": 2,
@@ -1991,6 +1992,40 @@
       ]
     },
     {
+      "operationId": "exportPresetPackage",
+      "method": "GET",
+      "path": "/projects/{projectId}/preset-package",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "导出 DSH preset 包（ZIP：preset.yml + agent.cordis.yml + config.json + README）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "exportUsage",
       "method": "GET",
       "path": "/usage/export",
@@ -2214,6 +2249,40 @@
         403,
         404,
         422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getProjectConfig",
+      "method": "GET",
+      "path": "/projects/{projectId}/config",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "读项目配置（指令/挂载技能/配额 + 版本号）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
       ],
       "parameters": [
         {
@@ -5912,6 +5981,52 @@
         {
           "name": "planItemId",
           "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "updateProjectConfig",
+      "method": "PUT",
+      "path": "/projects/{projectId}/config",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "改项目配置（仅 admin；必须带 If-Match）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
           "required": true
         },
         {
