@@ -24,8 +24,9 @@ node tools/tool-layer-check.mjs
 | `checklist-run.mjs`（HTTP 行为） | 54 | 48 通过 / 0 失败 / 6 跳过 |
 | `checklist-static.mjs`（文件一致性） | 7 | 7 通过 / 0 失败 |
 | `tool-layer-check.mjs`（工具渲染） | 6 | 6 通过 / 0 失败 |
+| `dedupe-drill.mjs`（跨机去重） | 8 | 8 通过 / 0 失败 |
 
-**覆盖 60 / 72 项 AUTO**（部分项由不同执行器分别覆盖）。
+**覆盖 61 / 72 项 AUTO**（部分项由不同执行器分别覆盖）。
 
 ## 还没自动化的 17 项，以及为什么
 
@@ -33,7 +34,7 @@ node tools/tool-layer-check.mjs
 |---|---|
 | 2.4 / 2.5 对端降级与超时 | 验的是**客户端**行为（插件侧），要真会话里看 `degraded` 与本机可用性 |
 | 3.5 / 3.6 / 3.7 / 3.8 / 5.5 渲染与口径 | **0.1.75 已自动化**（见下方"工具层怎么验的"） |
-| 7.5 本机+对端去重 | 需要第二台机器/对端，单机环境没有对端 |
+| 7.5 本机+对端去重 | **0.1.76 已自动化**（两实例模拟两台机器，见 `tools/dedupe-drill.mjs`） |
 | 11.1 / 11.5 升级与回滚位 | 要在 Host 里跑 `plugin_manager` 与代际清单，见 `tools/plugin-survive-upgrade.mjs` |
 | 12.1 / 12.2 / 12.3 / 12.5 / 12.6 / 12.7 OIDC 全链 | 需要真的 IdP，见 `tools/oidc-login-check.mjs` |
 
@@ -89,3 +90,13 @@ token 模式 → SKIP 并说明原因；OIDC 模式若仍嵌令牌 → FAIL。
 加上测试服务里的 7 条，合并成 14 条——合并去重逻辑是对的，是检查环境脏了。
 
 修法：把 `DSH_HOME` 指到临时目录再 import 插件。这条也提醒：**凡是"插件读本地状态"的检查，都要先隔离账本**。
+
+
+## 手工部分去哪了（0.1.76）
+
+22 项 MANUAL 与剩下的 11 项环境依赖项，整理成了 [manual-checks-handout.md](manual-checks-handout.md)：
+分 A 本机 / B 第二台机器 / C 真界面 / D IdP / E Host 内部五组，
+每项写清"在哪看、看什么、什么算通过"，全程约 10 分钟。
+
+为什么不再往自动化里塞：剩下这些要么需要第二台物理机、要么需要真 IdP、要么需要 Host 内的
+plugin_manager——用假环境模拟出来的"通过"没有意义，反而会掩盖真问题。
