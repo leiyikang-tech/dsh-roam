@@ -38,6 +38,7 @@ const FORBIDDEN_FIELDS = ['prompt', 'content', 'messages', 'text', 'body', 'tran
 const MAX_TOKENS_PER_RECORD = 10_000_000;
 const nowIso = (input: HandlerInput): string => input.deps.clock.now().toISOString();
 const newId = (prefix: string): string => `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
+const param = (input: HandlerInput, name: string): string => String((input.params as Record<string, string>)[name] ?? '');
 const q = (input: HandlerInput, name: string): string => String((input.query as Record<string, unknown>)[name] ?? '').trim();
 
 function tokensOf(value: unknown, field: string): number {
@@ -140,6 +141,81 @@ function bump(map: Map<string, Aggregate>, key: string, row: Record<string, unkn
  * 汇总。默认只看自己的用量；带 `usage.read.all` 作用域的人能看全租户。
  * 这不是"多此一举"——成本数据比任务标题敏感，默认最小可见面。
  */
+
+/**
+ * 项目里谁花了多少 token。
+ *
+ * 之前只有 /usage/summary?groupBy=project（整个项目一个数）——回答不了
+ * "这个项目花了多少、是谁花的"。而 D10 要的正是这个。
+ *
+ * 口径：没有 usage.read.all 的人只看得到自己的行；有的话看全项目。
+ */
+async function budgetSummaryFor(input: HandlerInput): Promise<{ enforce: boolean; monthlyTokens: number; perTaskTokens: number; monthlyQuota: number; spentThisMonth: number }> {
+  const budget = await budgetOf(input);
+  const monthlyQuota = await quotaFor(input);
+  const listed = await input.deps.store.list(input.ctx.tenantId, usageRecords.collection, { limit: 5000 });
+  const month = nowIso(input).slice(0, 7);
+  const spentThisMonth = listed.items
+    .map((doc) => doc.data as Record<string, unknown>)
+    .filter((row) => String(row.month) === month)
+    .reduce((sum, row) => sum + Number(row.totalTokens ?? 0), 0);
+  return { enforce: budget.enforce, monthlyTokens: budget.monthlyTokens, perTaskTokens: budget.perTaskTokens, monthlyQuota, spentThisMonth };
+}
+
+export const getProjectTokenUsage: Handler = async (input) => {
+  const projectId = param(input, 'projectId');
+  const scopes = input.ctx.scopes ?? [];
+  const seeAll = scopes.includes('usage.read.all');
+  const listed = await input.deps.store.list(input.ctx.tenantId, usageRecords.collection, { limit: 5000 });
+  const rows = listed.items
+    .map((doc) => doc.data as Record<string, unknown>)
+    .filter((row) => String(row.projectId ?? '') === projectId)
+    .filter((row) => (seeAll ? true : String(row.principalId) === input.ctx.principalId));
+
+  const byPrincipalMap = new Map<string, { principalId: string; totalTokens: number; inputTokens: number; outputTokens: number; records: number }>();
+  const byTaskMap = new Map<string, { taskId: string; totalTokens: number }>();
+  let totalTokens = 0;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  for (const row of rows) {
+    const principalId = String(row.principalId ?? '未知');
+    const total = Number(row.totalTokens ?? 0);
+    totalTokens += total;
+    inputTokens += Number(row.inputTokens ?? 0);
+    outputTokens += Number(row.outputTokens ?? 0);
+    const entry = byPrincipalMap.get(principalId) ?? { principalId, totalTokens: 0, inputTokens: 0, outputTokens: 0, records: 0 };
+    entry.totalTokens += total;
+    entry.inputTokens += Number(row.inputTokens ?? 0);
+    entry.outputTokens += Number(row.outputTokens ?? 0);
+    entry.records += 1;
+    byPrincipalMap.set(principalId, entry);
+
+    const taskKey = String(row.taskId ?? '未关联任务');
+    const taskEntry = byTaskMap.get(taskKey) ?? { taskId: taskKey, totalTokens: 0 };
+    taskEntry.totalTokens += total;
+    byTaskMap.set(taskKey, taskEntry);
+  }
+
+  const byPrincipal = [...byPrincipalMap.values()]
+    .sort((left, right) => right.totalTokens - left.totalTokens)
+    .map((entry) => ({ ...entry, share: totalTokens > 0 ? Math.round((entry.totalTokens / totalTokens) * 1000) / 10 : 0 }));
+  const byTask = [...byTaskMap.values()].sort((left, right) => right.totalTokens - left.totalTokens);
+
+  return {
+    data: {
+      projectId,
+      scope: seeAll ? 'project' : 'mine',
+      totalTokens,
+      inputTokens,
+      outputTokens,
+      records: rows.length,
+      byPrincipal,
+      byTask,
+      budget: await budgetSummaryFor(input),
+    },
+  };
+};
+
 export const getUsageSummary: Handler = async (input) => {
   const from = q(input, 'from');
   const to = q(input, 'to');

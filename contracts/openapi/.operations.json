@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T08:21:02.482Z",
-  "total": 157,
+  "generatedAt": "2026-12-31T08:56:43.819Z",
+  "total": 158,
   "transport": {
-    "rest": 147,
+    "rest": 148,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -32,7 +32,7 @@
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
     "API-PL-CONFIG": 3,
-    "API-PL-USAGE": 4,
+    "API-PL-USAGE": 5,
     "API-PL-FEED": 3,
     "API-TH-LIFECYCLE": 2,
     "API-TH-SCHEMA": 4,
@@ -2384,6 +2384,40 @@
       ],
       "contract": "API-PL-CONFIG",
       "summary": "读项目配置（指令/挂载技能/配额 + 版本号）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getProjectTokenUsage",
+      "method": "GET",
+      "path": "/projects/{projectId}/token-usage",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-USAGE",
+      "summary": "项目里谁花了多少 token（按人与按任务）",
       "successStatus": 200,
       "errorStatuses": [
         400,

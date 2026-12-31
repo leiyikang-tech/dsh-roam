@@ -42,12 +42,12 @@ const headers = {
   'idempotency-key': 'idem-domain-0001',
 };
 
-test('147 条 REST 路由全部注册成功', () => {
+test('148 条 REST 路由全部注册成功', () => {
   const { runtime, specs } = build();
-  assert.equal(specs.length, 147, `domainRoutes() 返回 ${specs.length} 条`);
-  assert.equal(runtime.routeCount, 147);
+  assert.equal(specs.length, 148, `domainRoutes() 返回 ${specs.length} 条`);
+  assert.equal(runtime.routeCount, 148);
   const operations = new Set(runtime.listRoutes().map((route) => route.operationId));
-  assert.equal(operations.size, 147, 'operationId 不应重复');
+  assert.equal(operations.size, 148, 'operationId 不应重复');
 });
 
 test('无路径参数的 GET：每条都执行且返回 200 + 包络', async () => {

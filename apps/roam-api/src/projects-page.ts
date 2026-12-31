@@ -177,8 +177,13 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     </table>
 
     <div class="row" style="justify-content:space-between;margin-top:16px">
-      <h2 style="margin:0">动态</h2>
+      <h2 style="margin:0">成本</h2>
       <span class="hint" id="usage-cost"></span>
+    </div>
+    <div id="cost-people"></div>
+
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0">动态</h2>
     </div>
     <div class="feed" id="activity"><div class="empty">还没加载</div></div>
   </section>
@@ -433,17 +438,29 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     });
   }
 
+  // 成本：不光要有总数，还要说清"谁花的"——不然超了就没人认账
   async function loadCost() {
     if (!state.current) return;
-    var data = await api("GET", "/usage/summary?groupBy=project");
-    var mine = (data.groups || []).find(function (g) { return g.key === state.current.projectId; });
-    var quota = data.quota || {};
-    var parts = ["本项目 " + (mine ? mine.totalTokens : 0) + " tokens"];
-    if (quota.monthlyTokens) {
-      parts.push("本月 " + quota.usedThisMonth + " / " + quota.monthlyTokens + (quota.overQuota ? "（超配额）" : ""));
+    var data = await api("GET", "/projects/" + state.current.projectId + "/token-usage");
+    var parts = ["本项目 " + data.totalTokens + " tokens（" + data.records + " 条记录）"];
+    var budget = data.budget || {};
+    if (budget.monthlyQuota) {
+      parts.push("本月已用 " + budget.spentThisMonth + " / " + budget.monthlyQuota + (budget.spentThisMonth > budget.monthlyQuota ? "（超配额）" : ""));
     }
-    parts.push(data.scope === "tenant" ? "全员口径" : "仅我的口径");
+    if (budget.enforce) parts.push("预算刹车：开");
+    parts.push(data.scope === "project" ? "全项目口径" : "只算我自己");
     el("usage-cost").textContent = "成本：" + parts.join(" · ");
+
+    var box = el("cost-people");
+    if (!box) return;
+    if (!data.byPrincipal || data.byPrincipal.length === 0) {
+      box.innerHTML = '<div class="empty">还没有 token 记录。装了插件的人跑任务时会自动上传计数（只传数字，不传提问内容）。</div>';
+      return;
+    }
+    box.innerHTML = "<table><thead><tr><th>谁</th><th>token</th><th>占比</th><th>记录</th></tr></thead><tbody>" +
+      data.byPrincipal.map(function (row) {
+        return "<tr><td>" + esc(row.principalId) + "</td><td>" + row.totalTokens + "</td><td>" + row.share + "%</td><td>" + row.records + "</td></tr>";
+      }).join("") + "</tbody></table>";
   }
 
   async function loadConfig() {

@@ -7605,6 +7605,42 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/Unprocessable"
+
+  /projects/{projectId}/token-usage:
+    get:
+      operationId: getProjectTokenUsage
+      summary: 项目里谁花了多少 token（按人与按任务）
+      description: "Contract: API-PL-USAGE. Requirements: D10. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 项目 token 归集（scope=mine 时只含自己的记录）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /tasks/{taskId}/plan-items:
     post:
       operationId: createPlanItem

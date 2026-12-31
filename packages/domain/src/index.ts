@@ -31,6 +31,7 @@ import {
 import {
   exportUsage,
   getUsageSummary,
+  getProjectTokenUsage,
   recordUsage,
   setUsageQuota, assertBudgetAllows } from './usage.ts';
 import {
@@ -2757,6 +2758,8 @@ export function domainRoutes(): RouteSpec[] {
     r('addAssetVersion', 'POST', '/projects/{projectId}/assets/{assetId}/versions', 'API-PL-ASSET', scope('task', 'write'), addAssetVersion),
     r('deleteAsset', 'POST', '/projects/{projectId}/assets/{assetId}/delete', 'API-PL-ASSET', scope('task', 'write'), deleteAsset),
     r('getProjectUsage', 'GET', '/projects/{projectId}/usage', 'API-PL-ASSET', scope('task', 'read'), getProjectUsage),
+  // 项目里谁花了多少 token（D10：这个项目花了多少、谁花的）
+  r('getProjectTokenUsage', 'GET', '/projects/{projectId}/token-usage', 'API-PL-USAGE', scope('task', 'read'), getProjectTokenUsage),
 
     // API-PL-PROJECT：项目容器 + 成员与邀请 + 角色（D1/D3/D4）
     r('createProject', 'POST', '/projects', 'API-PL-PROJECT', scope('task', 'write'), createProject),

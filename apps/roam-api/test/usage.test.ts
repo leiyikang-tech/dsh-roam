@@ -217,3 +217,36 @@ test('时间范围过滤：from/to 都按 ISO 字符串比较', async () => {
   assert.equal(ranged.json().data.totals.totalTokens, 200);
   assert.equal(ranged.json().data.records, 1);
 });
+
+
+test('项目归集：按人拆开，没有 usage.read.all 只看自己', async () => {
+  const app = buildServer({ clock: new FixedClock('2026-12-31T08:00:00.000Z') } as never);
+  const headers = (token: string) => ({ authorization: `Bearer ${token}`, 'x-tenant-id': 'tenant-use', 'x-scopes': 'task.read,task.write', 'idempotency-key': 'k' + Math.random() });
+
+  const project = await app.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '成本项目' } });
+  assert.equal(project.statusCode, 201, project.body);
+  const projectId = project.json().data.projectId;
+
+  const task = await app.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers('tok-alice'), payload: { title: '成本任务', projectId } });
+  assert.equal(task.statusCode, 201, task.body);
+  const taskId = task.json().data.taskId;
+
+  for (const [token, input, output] of [['tok-alice', 120, 80], ['tok-bob', 30, 20]] as const) {
+    const recorded = await app.inject({ method: 'POST', url: '/api/roam/v1/usage/records', headers: headers(token), payload: { taskId, inputTokens: input, outputTokens: output } });
+    assert.equal(recorded.statusCode, 201, recorded.body);
+  }
+
+  const mine = await app.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/token-usage`, headers: headers('tok-bob') });
+  assert.equal(mine.statusCode, 200, mine.body);
+  assert.equal(mine.json().data.scope, 'mine');
+  assert.equal(mine.json().data.byPrincipal.length, 1, '没有 usage.read.all 只该看到自己');
+  assert.equal(mine.json().data.byPrincipal[0].principalId, 'bob');
+
+  const all = await app.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/token-usage`, headers: headers('tok-admin') });
+  const data = all.json().data;
+  assert.equal(data.scope, 'project');
+  assert.equal(data.totalTokens, 250);
+  assert.equal(data.byPrincipal[0].principalId, 'alice');
+  assert.equal(data.byPrincipal[0].share, 80);
+  assert.equal(data.records, 2);
+});

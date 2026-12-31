@@ -26,7 +26,7 @@ node tools/tool-layer-check.mjs
 | `tool-layer-check.mjs`（工具渲染） | 6 | 6 通过 / 0 失败 |
 | `dedupe-drill.mjs`（跨机去重） | 8 | 8 通过 / 0 失败 |
 | `ui-click-check.mjs`（真点一遍页面） | 17 | 17 通过 / 0 失败 |
-| `ui-tour.mjs`（项目页 9 个按钮巡检） | 9 | 9 通过 / 0 失败 |
+| `ui-tour.mjs`（项目页 10 个按钮巡检） | 10 | 10 通过 / 0 失败 |
 | `ui-tour-board.mjs`（任务板 10 个操作巡检） | 10 | 10 通过 / 0 失败 |
 | `ui-tour-share.mjs`（公开分享页巡检） | 7 | 7 通过 / 0 失败 |
 
@@ -319,3 +319,36 @@ D5 在项目页根本演示不出来。补了"选任务 + 填标题 + 加计划�
 2. `/share/:token/data.json` 的形状是 `{data:{...view, uses}}`，我按根层读 `uses`。
 
 这说明分享页这块之前是**真做对了**——但"这次对了"和"以后都对"是两件事，所以它现在有回归检查。
+
+
+## 0.1.86：项目里谁花了多少 token（D10 补上可演示面）
+
+之前只有 `/usage/summary?groupBy=project`——一个项目一个总数，回答不了"谁花的"。
+而超了配额要追责时，第一个问题就是"谁花的"。
+
+### 接口
+
+`GET /projects/{projectId}/token-usage`
+
+- `totalTokens` / `inputTokens` / `outputTokens` / `records`
+- `byPrincipal`：谁、多少、占比、几条记录
+- `byTask`：哪条任务烧的
+- `budget`：月度配额、本月已用、是否开刹车
+- 口径：**没有 `usage.read.all` 只看得到自己的行**（`scope: mine`），有则全项目（`scope: project`）
+
+### 页面
+
+项目页把"成本：一行字"改成一张表：
+
+```
+谁        token    占比    记录
+alice     200      80%     1
+bob        50      20%     1
+```
+
+### 检查
+
+- 巡检新增一条：记两笔用量（alice 200 / bob 50）→ 页面上两个人都在（10/10）。
+- 单测新增一条：`scope=mine` 只看自己、`scope=project` 合计 250 且 alice 占 80%。
+
+契约：REST 147→148，总操作 157→158。

@@ -26,7 +26,8 @@ const server = spawn(process.execPath, ['--experimental-strip-types', 'apps/roam
   env: {
     ...process.env,
     PORT: String(PORT),
-    ROAM_TOKENS: 'tok-tour=alice|tenant-tour|task.read,task.write,task.read.all; tok-other=bob|tenant-tour|task.read,task.write',
+    ROAM_TOKENS: 'tok-tour=alice|tenant-tour|task.read,task.write,task.read.all,usage.read.all; tok-other=bob|tenant-tour|task.read,task.write',
+    ROAM_BOARD_TOKEN: 'tok-tour',
     ROAM_STORE: 'memory',
   },
   stdio: ['ignore', 'ignore', 'pipe'],
@@ -200,6 +201,43 @@ try {
   await clickAndSettle('btn-refresh', 1500);
   const errAfterRefresh = await text('err');
   check('刷新：不报错', !/错误|失败/.test(errAfterRefresh), errAfterRefresh.slice(0, 40));
+
+
+  // 8) 成本：记两笔用量，页面上要能看出"谁花了多少"
+  // 直接从接口拿项目 id：DOM 里读容易在"还没渲染完"时读到空串
+  const projectsForCost = await (await fetch(`${BASE}/api/roam/v1/projects`, {
+    headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write' },
+  })).json();
+  const pid = (projectsForCost?.data?.items ?? []).find((item) => item.name === '巡检项目')?.projectId ?? '';
+  const taskForCost = await (await fetch(`${BASE}/api/roam/v1/tasks?projectId=${pid}&limit=5`, {
+    headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write' },
+  })).json();
+  const costTaskId = (taskForCost?.data?.items ?? [])[0]?.taskId;
+  if (costTaskId) {
+    for (const [token, input, output] of [['tok-tour', 120, 80], ['tok-other', 30, 20]]) {
+      const posted = await fetch(`${BASE}/api/roam/v1/usage/records`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'cost-' + Math.random().toString(36).slice(2, 10) },
+        body: JSON.stringify({ taskId: costTaskId, inputTokens: input, outputTokens: output, model: '巡检模型' }),
+      });
+    }
+    // 重新载入再按 id 打开：不刷新的话，成本区还是"记用量之前"渲染的那一份
+    await evaluate(`location.reload()`);
+    await sleep(1800);
+    await evaluate(`(async function(){
+      var item = document.querySelector('#projects .proj[data-project-id="${pid}"]');
+      if (item) { item.click(); await new Promise(function(r){ setTimeout(r, 1800); }); }
+    })()`);
+    await sleep(600);
+    const cost = await evaluate(`JSON.stringify({
+      summary: document.getElementById('usage-cost')?.textContent ?? '',
+      rows: [...document.querySelectorAll('#cost-people tr')].map(function(tr){ return tr.textContent.trim(); })
+    })`);
+    const costState = JSON.parse(cost.value ?? '{}');
+    const joined = (costState.rows ?? []).join(' | ');
+    check('成本：能看出谁花了多少', joined.includes('alice') && joined.includes('bob') && joined.includes('200') && joined.includes('50'), joined.slice(0, 80) || costState.summary);
+
+  }
 
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);

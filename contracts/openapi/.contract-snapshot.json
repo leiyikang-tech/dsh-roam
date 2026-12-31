@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T08:21:02.865Z",
+  "generatedAt": "2026-12-31T08:56:48.717Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3486,6 +3486,24 @@
         "403",
         "404",
         "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "getProjectTokenUsage": {
+      "method": "GET",
+      "path": "/projects/{projectId}/token-usage",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
       ],
       "params": [
         "projectId:path:required"
