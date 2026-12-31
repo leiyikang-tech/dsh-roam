@@ -8220,12 +8220,17 @@ paths:
   /usage/quota:
     post:
       operationId: setUsageQuota
-      summary: 设租户月度 token 上限（需 usage.read.all）
-      description: "归集只管记账，超配额不阻断执行。Contract: API-PL-USAGE. Requirements: D10. Implementation classification: ROAM_NEW."
+      summary: 设预算（月度上限 / 单任务上限 / 是否硬刹车）
+      description: "归集只管记账，超配额不阻断执行。Contract: API-PL-USAGE. Requirements: D10. Implementation classification: ROAM_NEW. enforce=true 时在认领前做硬刹车：超预算 422 并带回 scope/limit/used。"
       tags:
         - PL
       parameters:
-        - *a3
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
       requestBody:
         required: true
         content:
@@ -8236,6 +8241,12 @@ paths:
                 monthlyTokens:
                   type: integer
                   minimum: 0
+                perTaskTokens:
+                  type: integer
+                  minimum: 0
+                enforce:
+                  type: boolean
+                  description: true 时超预算会拦住认领（422 POLICY_DENIED）
               required:
                 - monthlyTokens
               additionalProperties: false
@@ -8257,7 +8268,8 @@ paths:
                     required:
                       - monthlyTokens
                     additionalProperties: true
-                  meta: *a2
+                  meta:
+                    $ref: "#/components/schemas/ResponseMeta"
                 required:
                   - data
                   - meta

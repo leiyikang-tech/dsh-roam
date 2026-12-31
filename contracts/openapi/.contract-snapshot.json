@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T07:17:32.381Z",
+  "generatedAt": "2026-12-31T07:32:18.880Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3675,7 +3675,9 @@
       "path": "/usage/quota",
       "source": "paths",
       "requestProps": [
-        "monthlyTokens"
+        "enforce",
+        "monthlyTokens",
+        "perTaskTokens"
       ],
       "requestRequired": [
         "monthlyTokens"

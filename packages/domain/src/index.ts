@@ -32,8 +32,7 @@ import {
   exportUsage,
   getUsageSummary,
   recordUsage,
-  setUsageQuota,
-} from './usage.ts';
+  setUsageQuota, assertBudgetAllows } from './usage.ts';
 import {
   getFeedUnread,
   listFeed,
@@ -354,6 +353,9 @@ async function assertParentAcceptable(input: HandlerInput, parentId: string, sel
 
 /** 认领一条任务：QUEUED → RUNNING，并把认领人写进 assignee。已被别人认领则 409。 */
 async function claimOne(input: HandlerInput, doc: Document) {
+  // 预算硬刹车放在最前面：超预算连认领都不给，而不是跑完再告诉你超了。
+  // 已经在跑的任务不在这里被掐断——中途杀 Agent 比让它跑完更贵。
+  await assertBudgetAllows(input, doc.id);
   const current = String(doc.data.state ?? 'QUEUED');
   const assignee = typeof doc.data.assignee === 'string' ? doc.data.assignee : '';
   const me = input.ctx.principalId;

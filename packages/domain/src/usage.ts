@@ -195,7 +195,12 @@ export const getUsageSummary: Handler = async (input) => {
       groups,
       totals,
       records: rows.length,
-      quota: {
+      budget: {
+    enforce: (await budgetOf(input)).enforce,
+    monthlyTokens: (await budgetOf(input)).monthlyTokens,
+    perTaskTokens: (await budgetOf(input)).perTaskTokens,
+  },
+  quota: {
         monthlyTokens: quota,
         usedThisMonth: thisMonth,
         overQuota: quota > 0 && thisMonth > quota,
@@ -236,17 +241,30 @@ export const exportUsage: Handler = async (input) => {
   return { data: { format, rows: rows.length, content } };
 };
 
-/** 设配额（租户级月度 token 上限）。归集只管记账，不阻断执行 */
+/**
+ * 设预算（租户级月度上限 + 单任务上限 + 是否硬刹车）。
+ *
+ * 这里的分工要说清：
+ *   · 记账永远做（recordUsage），否则你根本不知道超了多少；
+ *   · `enforce: true` 才会在**认领新活**时拦下来（422 BUDGET_EXCEEDED）；
+ *   · 已经在跑的任务不会被强制掐断——中途杀掉一个跑到一半的 Agent，
+ *     比让它跑完更贵，也更难解释。
+ */
 export const setUsageQuota: Handler = async (input) => {
   const scopes = input.ctx.scopes ?? [];
   if (!scopes.includes('usage.read.all')) {
     throw new RoamError('PERMISSION_DENIED', '只有带 usage.read.all 的账号能改配额');
   }
   const body = (input.body ?? {}) as Record<string, unknown>;
-  const monthlyTokens = Number(body.monthlyTokens);
-  if (!Number.isInteger(monthlyTokens) || monthlyTokens < 0) {
+  const monthlyTokens = body.monthlyTokens === undefined ? undefined : Number(body.monthlyTokens);
+  if (monthlyTokens !== undefined && (!Number.isInteger(monthlyTokens) || monthlyTokens < 0)) {
     throw new RoamError('INVALID_ARGUMENT', 'monthlyTokens 必须是非负整数');
   }
+  const perTaskTokens = body.perTaskTokens === undefined ? undefined : Number(body.perTaskTokens);
+  if (perTaskTokens !== undefined && (!Number.isInteger(perTaskTokens) || perTaskTokens < 0)) {
+    throw new RoamError('INVALID_ARGUMENT', 'perTaskTokens 必须是非负整数');
+  }
+  const enforce = body.enforce === undefined ? undefined : body.enforce === true;
   const existing = await input.deps.store.list(input.ctx.tenantId, usageQuotas.collection, { limit: 1 });
   const doc = existing.items[0];
   const at = nowIso(input);
@@ -256,7 +274,14 @@ export const setUsageQuota: Handler = async (input) => {
       tenantId: input.ctx.tenantId,
       collection: usageQuotas.collection,
       expectedVersion: doc.version,
-      data: { ...(doc.data as Record<string, unknown>), monthlyTokens, updatedAt: at, updatedBy: input.ctx.principalId },
+      data: {
+        ...(doc.data as Record<string, unknown>),
+        ...(monthlyTokens === undefined ? {} : { monthlyTokens }),
+        ...(perTaskTokens === undefined ? {} : { perTaskTokens }),
+        ...(enforce === undefined ? {} : { enforce }),
+        updatedAt: at,
+        updatedBy: input.ctx.principalId,
+      },
     });
   } else {
     const id = newId(usageQuotas.prefix);
@@ -264,8 +289,79 @@ export const setUsageQuota: Handler = async (input) => {
       id,
       tenantId: input.ctx.tenantId,
       collection: usageQuotas.collection,
-      data: { quotaId: id, monthlyTokens, updatedAt: at, updatedBy: input.ctx.principalId },
+      data: {
+        quotaId: id,
+        monthlyTokens: monthlyTokens ?? 0,
+        perTaskTokens: perTaskTokens ?? 0,
+        enforce: enforce ?? false,
+        updatedAt: at,
+        updatedBy: input.ctx.principalId,
+      },
     });
   }
-  return { data: { monthlyTokens, updatedAt: at } };
+  return { data: { monthlyTokens: monthlyTokens ?? 0, perTaskTokens: perTaskTokens ?? 0, enforce: enforce ?? false, updatedAt: at } };
 };
+
+type BudgetState = { enforce: boolean; monthlyTokens: number; perTaskTokens: number };
+
+async function budgetOf(input: HandlerInput): Promise<BudgetState> {
+  const found = await input.deps.store.list(input.ctx.tenantId, usageQuotas.collection, { limit: 1 });
+  const data = (found.items[0]?.data ?? {}) as Record<string, unknown>;
+  const envMonthly = Number(process.env.ROAM_USAGE_QUOTA_TOKENS ?? '') || 0;
+  return {
+    enforce: data.enforce === true,
+    monthlyTokens: Number(data.monthlyTokens ?? 0) || envMonthly,
+    perTaskTokens: Number(data.perTaskTokens ?? 0) || 0,
+  };
+}
+
+function monthSpendOf(records: Array<Record<string, unknown>>, now: Date): number {
+  const month = now.toISOString().slice(0, 7);
+  let total = 0;
+  for (const record of records) {
+    const at = String(record.at ?? record.createdAt ?? '');
+    if (!at.startsWith(month)) continue;
+    total += Number(record.totalTokens ?? Number(record.inputTokens ?? 0) + Number(record.outputTokens ?? 0));
+  }
+  return total;
+}
+
+/**
+ * 认领新活之前的预算闸门。
+ * 返回 null 表示放行；否则抛出 422，并把"哪个口径、上限多少、已经用了多少"一起带回去——
+ * 只说"超预算了"没法让人判断是加大预算还是少派活。
+ */
+export async function assertBudgetAllows(input: HandlerInput, taskId?: string): Promise<void> {
+  const budget = await budgetOf(input);
+  if (!budget.enforce) return;
+  const listed = await input.deps.store.list(input.ctx.tenantId, usageRecords.collection, { limit: 5000 });
+  const records = listed.items.map((item) => item.data as Record<string, unknown>);
+  const now = input.deps.clock.now();
+
+  if (budget.monthlyTokens > 0) {
+    const used = monthSpendOf(records, now);
+    if (used >= budget.monthlyTokens) {
+      throw new RoamError('POLICY_DENIED', `本月预算已用完（${used}/${budget.monthlyTokens} tokens），不再开新活`, {
+        scope: 'tenant-month',
+        limit: budget.monthlyTokens,
+        used,
+        hint: '调高 monthlyTokens，或把 enforce 关掉再跑',
+      });
+    }
+  }
+
+  if (budget.perTaskTokens > 0 && taskId) {
+    const used = records
+      .filter((record) => String(record.taskId ?? '') === taskId)
+      .reduce((sum, record) => sum + Number(record.totalTokens ?? Number(record.inputTokens ?? 0) + Number(record.outputTokens ?? 0)), 0);
+    if (used >= budget.perTaskTokens) {
+      throw new RoamError('POLICY_DENIED', `这条任务已用满预算（${used}/${budget.perTaskTokens} tokens），不再重开`, {
+        scope: 'task',
+        taskId,
+        limit: budget.perTaskTokens,
+        used,
+        hint: '换一条任务，或调高 perTaskTokens',
+      });
+    }
+  }
+}
