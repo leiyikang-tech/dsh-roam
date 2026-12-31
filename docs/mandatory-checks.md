@@ -1,7 +1,7 @@
 # dsh-roam 必测清单（每次发版/演示前必须过）
 
 > 哪些项已经自动化、怎么跑、还差哪些：见 [checks-status.md](checks-status.md)。
-> 自动部分：`node tools/checklist-run.mjs`（行为 54 项）+ `node tools/checklist-static.mjs`（一致性 7 项）。
+> 自动部分：`node tools/checklist-run.mjs`（行为 54 项）+ `node tools/checklist-static.mjs`（一致性 7 项）+ `node tools/tool-layer-check.mjs`（工具渲染 6 项）。
 
 > 这份是**必测项目**：发版前、演示前、换网段后、升级 DSH 后，都要跑一遍。
 > 自动部分一条命令：`node tools/checklist-run.mjs`
