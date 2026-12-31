@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.52';
+export const IMPL_VERSION = '0.1.53';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -1605,7 +1605,7 @@ async function readThread(args) {
   };
 }
 
-function renderThread(value) {
+function renderThread(_args, value) {
   if (value?.code) return [{ type: 'text', text: `没法读取讨论：${value.message}` }];
   // 渲染器拿到的值可能被裁剪过（schema 之外的东西会被丢掉），不能假定 items 一定是数组，
   // 否则输出阶段直接崩成 "value.items is not iterable"。
@@ -1621,7 +1621,7 @@ function renderThread(value) {
   return [{ type: 'text', text: lines.join('\n') }];
 }
 
-function renderDiscussion(value) {
+function renderDiscussion(_args, value) {
   if (value?.code) return [{ type: 'text', text: `没写成：${value.message}` }];
   return [
     {
@@ -1780,6 +1780,12 @@ async function guardDecision(exec) {
       '或等对方回答后再继续。',
   };
 }
+
+/**
+ * 仅给测试用：把渲染器暴露出来，好按 DSH 的 (args, value) 约定真的调一遍。
+ * DSH 只认 apply / handleHttpRequest / name / inject，这个导出不影响运行。
+ */
+export const __renderers = { render, renderThread, renderDiscussion };
 
 export function apply(ctx) {
   const disposers = [];
