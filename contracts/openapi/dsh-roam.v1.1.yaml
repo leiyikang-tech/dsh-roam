@@ -8273,6 +8273,199 @@ paths:
         "422":
           $ref: "#/components/responses/Unprocessable"
 
+  /tasks/{taskId}/handoff-package:
+    get:
+      operationId: exportHandoffPackage
+      summary: 导出接力包（ZIP：manifest + events.jsonl + checkpoint + artifacts + README）
+      description: "包里自带验证手段：逐行重算事件链、逐项核产物 sha256，不依赖导出方自证。同样输入产出同样字节。Contract: API-PL-HANDOFF. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      taskId:
+                        type: string
+                      filename:
+                        type: string
+                      size:
+                        type: integer
+                      sha256:
+                        type: string
+                      manifestSha256:
+                        type: string
+                      eventCount:
+                        type: integer
+                      artifactCount:
+                        type: integer
+                      files:
+                        type: array
+                        items:
+                          type: string
+                      packageBase64:
+                        type: string
+                        description: ZIP 的 base64（这套 API 统一走 JSON）
+                    required:
+                      - taskId
+                      - filename
+                      - sha256
+                      - packageBase64
+                    additionalProperties: true
+                  meta: &a1
+                    $ref: "#/components/schemas/ResponseMeta"
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /tasks/{taskId}/share-links:
+    post:
+      operationId: createShareLink
+      summary: 生成分享链接（只存 token 的 sha256）
+      description: "过期时间 1 分钟到 30 天。返回的 token 只出现这一次，库里存的是哈希。Contract: API-PL-HANDOFF. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+        - &a2
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresInMinutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 43200
+              additionalProperties: false
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      shareId:
+                        type: string
+                      taskId:
+                        type: string
+                      token:
+                        type: string
+                      url:
+                        type: string
+                      expiresAt:
+                        type: string
+                      permission:
+                        type: string
+                    required:
+                      - shareId
+                      - token
+                      - expiresAt
+                    additionalProperties: true
+                  meta: *a1
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /share-links/{shareId}/revoke:
+    post:
+      operationId: revokeShareLink
+      summary: 撤销分享链接（仅创建者）
+      description: "Contract: API-PL-HANDOFF. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: shareId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a2
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      shareId:
+                        type: string
+                      revokedAt:
+                        type: string
+                    required:
+                      - shareId
+                      - revokedAt
+                    additionalProperties: true
+                  meta: *a1
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
 components:
   securitySchemes:
     bearerAuth:

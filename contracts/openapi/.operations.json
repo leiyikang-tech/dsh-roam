@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T07:02:54.840Z",
-  "total": 146,
+  "generatedAt": "2026-12-31T07:06:44.070Z",
+  "total": 149,
   "transport": {
-    "rest": 136,
+    "rest": 139,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -28,6 +28,7 @@
     "API-RM-FS": 5,
     "API-PL-PLAN": 6,
     "API-SG-POLICY-ADMIN": 6,
+    "API-PL-HANDOFF": 3,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
     "API-PL-USAGE": 4,
@@ -1292,6 +1293,47 @@
       ]
     },
     {
+      "operationId": "createShareLink",
+      "method": "POST",
+      "path": "/tasks/{taskId}/share-links",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-HANDOFF",
+      "summary": "生成分享链接（只存 token 的 sha256）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "createTask",
       "method": "POST",
       "path": "/tasks",
@@ -1907,6 +1949,40 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/EvaluateDeviceRiskRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "exportHandoffPackage",
+      "method": "GET",
+      "path": "/tasks/{taskId}/handoff-package",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-HANDOFF",
+      "summary": "导出接力包（ZIP：manifest + events.jsonl + checkpoint + artifacts + README）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {
@@ -5209,6 +5285,47 @@
           "name": "If-Match",
           "in": "header",
           "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "revokeShareLink",
+      "method": "POST",
+      "path": "/share-links/{shareId}/revoke",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-HANDOFF",
+      "summary": "撤销分享链接（仅创建者）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "shareId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
         }
       ],
       "requestBodyRequired": false,

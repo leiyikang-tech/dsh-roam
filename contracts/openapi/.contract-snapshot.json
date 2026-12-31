@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T07:02:54.217Z",
+  "generatedAt": "2026-12-31T07:06:43.418Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3690,6 +3690,68 @@
       ],
       "params": [
         "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "exportHandoffPackage": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/handoff-package",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "createShareLink": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/share-links",
+      "source": "paths",
+      "requestProps": [
+        "expiresInMinutes"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "revokeShareLink": {
+      "method": "POST",
+      "path": "/share-links/{shareId}/revoke",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "shareId:path:required"
       ],
       "enums": {}
     },

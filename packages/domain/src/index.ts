@@ -22,6 +22,11 @@ import {
   listAssets,
 } from './assets.ts';
 import {
+  createShareLink,
+  exportHandoffPackage,
+  revokeShareLink,
+} from './handoff.ts';
+import {
   exportUsage,
   getUsageSummary,
   recordUsage,
@@ -2689,6 +2694,11 @@ export function domainRoutes(): RouteSpec[] {
           },
         };
       }),
+
+    // API-PL-HANDOFF：接力包 + 分享链接（D6）
+    r('exportHandoffPackage', 'GET', '/tasks/{taskId}/handoff-package', 'API-PL-HANDOFF', scope('task', 'read'), exportHandoffPackage),
+    r('createShareLink', 'POST', '/tasks/{taskId}/share-links', 'API-PL-HANDOFF', scope('task', 'write'), createShareLink),
+    r('revokeShareLink', 'POST', '/share-links/{shareId}/revoke', 'API-PL-HANDOFF', scope('task', 'write'), revokeShareLink),
 
     // API-PL-USAGE：成本归集（只收 token 计数，不收内容）
     r('recordUsage', 'POST', '/usage/records', 'API-PL-USAGE', scope('task', 'write'), recordUsage),

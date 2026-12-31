@@ -295,3 +295,52 @@ done    → []                    （终态，要重开就新建一条）
 | GET | `/usage/summary?from=&to=&groupBy=` | 汇总 + 配额状态 |
 | GET | `/usage/export?format=jsonl\|csv` | 导出（只含计数与归属） |
 | POST | `/usage/quota` | 设租户月度上限（需 `usage.read.all`） |
+
+
+---
+
+## 十二、D6 接力包与分享链接（0.1.68）
+
+### 关键不是"打个 zip"，而是包里自带验证手段
+
+拿到包的人不该需要信任导出方。所以包里有：
+
+| 文件 | 用途 |
+|---|---|
+| `manifest.json` | 清单：事件链头、操作记录数、产物逐项 sha256、每个文件的 sha256 |
+| `events.jsonl` | 事件链（每行带 seq/hash/prevHash），可离线逐行重算 |
+| `audit.jsonl` | 操作记录（认领/产物/检查点），给人看上下文 |
+| `checkpoint.json` | 续跑要点（`task.resumePoint`，原来读错了集合） |
+| `artifacts/` | 产物原文件 |
+| `README.md` | 怎么验：四步，全是标准工具能做的事 |
+
+### 三个踩出来的坑（都写进了 README，因为验证方会踩一样的）
+
+1. **哈希覆盖整条事件，不是 `payload` 字段**
+   一开始只导出 `payload`，验证方怎么算都对不上。现在原样导出整条事件（去掉 `hash` 自身）。
+2. **链起点是字面量 `genesis`，不是 `null`**
+   第一行的 `prevHash` 是 `'genesis'`；按 `null` 校验第一行永远失败。
+3. **canonical 是"键名排序 + 紧凑 JSON"，并且与 prevHash 之间有一个换行**
+   `sha256(canonical(event) + "\n" + prevHash)`。少那个换行也对不上。
+
+这三条不是文档补充，是测试逼出来的：`handoff.test.ts` 里有一份**自己实现的 canonical**（不 import 被测代码），
+模拟"外人不信我们"的验证路径。
+
+### 导出是确定的
+
+同样输入产出同样字节（时间戳取自事件与检查点），所以 `sha256` 可以直接用来做"这份包有没有被改过"的比对。
+
+### 分享链接
+
+只存 `sha256(token)`，库里没有能直接用的 token；撤销只有创建者能做。
+（公开只读页面还没做——见下面的"没做的"。）
+
+### 自动检查
+
+`node tools/handoff-drill.mjs`：真起服务、真建任务、真导出、**真解压并自己重算**，12 项全过。
+产物落 `dist/handoff-demo.zip`（5 KB，6 个文件）。
+
+### 没做的（明说）
+
+- `/share/{token}` 的公开只读页面：路由要绕开鉴权钩子，属于 server 层改动，下一轮做。
+- 多人同会话（两个 principal 驱动同一个任务会话）：与"任务级事件链 + 租约"有冲突，需要先定规则。
