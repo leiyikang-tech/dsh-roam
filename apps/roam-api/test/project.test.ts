@@ -473,3 +473,36 @@ test('直接加人：admin 能把人加进来，已在组里则改角色', async
   const byViewer = await server.inject({ method: 'POST', url: `/api/roam/v1/projects/${projectId}/members`, headers: headers('tok-bob'), payload: { principalId: 'eve', role: 'viewer' } });
   assert.equal(byViewer.statusCode, 403);
 });
+test('站内通知：加人通知到本人，申请通知到 admin，且只能读自己的', async () => {
+  const server = app();
+  const projectId = await makeProject(server);
+
+  // alice 把 carol 加进项目 → carol 应该收到一条
+  const added = await server.inject({ method: 'POST', url: `/api/roam/v1/projects/${projectId}/members`, headers: headers('tok-alice'), payload: { principalId: 'carol', role: 'viewer' } });
+  assert.equal(added.statusCode, 201, added.body);
+
+  const carolNotes = await server.inject({ method: 'GET', url: '/api/roam/v1/notifications', headers: headers('tok-carol') });
+  assert.equal(carolNotes.statusCode, 200, carolNotes.body);
+  assert.equal(carolNotes.json().data.unread, 1, carolNotes.body);
+  assert.match(carolNotes.json().data.items[0].title, /加入项目/);
+
+  // bob 用邀请链接申请 → alice（admin）收到"有人申请加入"
+  const invite = await server.inject({ method: 'POST', url: `/api/roam/v1/projects/${projectId}/invites`, headers: headers('tok-alice'), payload: { role: 'viewer' } });
+  assert.equal(invite.statusCode, 201, invite.body);
+  const applied = await server.inject({ method: 'POST', url: `/api/roam/v1/project-invites/${invite.json().data.inviteId}/apply`, headers: headers('tok-bob'), payload: {} });
+  assert.ok(applied.statusCode < 300, `申请应成功，实际 ${applied.statusCode} ${applied.body}`);
+
+  const aliceNotes = await server.inject({ method: 'GET', url: '/api/roam/v1/notifications', headers: headers('tok-alice') });
+  assert.ok(aliceNotes.json().data.items.some((item: { title: string }) => /申请加入/.test(item.title)), aliceNotes.body);
+
+  // 别人的通知不能靠 id 猜：bob 去标 carol 的那条 → 404
+  const carolNoteId = carolNotes.json().data.items[0].notifyId;
+  const stolen = await server.inject({ method: 'POST', url: `/api/roam/v1/notifications/${carolNoteId}/read`, headers: headers('tok-bob'), payload: {} });
+  assert.equal(stolen.statusCode, 404, '别人的通知应当当作不存在');
+
+  // 自己标已读 → 未读归零
+  const read = await server.inject({ method: 'POST', url: `/api/roam/v1/notifications/${carolNoteId}/read`, headers: headers('tok-carol'), payload: {} });
+  assert.equal(read.statusCode, 200, read.body);
+  const after = await server.inject({ method: 'GET', url: '/api/roam/v1/notifications?unread=1', headers: headers('tok-carol') });
+  assert.equal(after.json().data.unread, 0, after.body);
+});

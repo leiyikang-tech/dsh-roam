@@ -7676,6 +7676,102 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /notifications:
+    get:
+      operationId: listNotifications
+      summary: 我的站内通知（默认含已读，unread=1 只看未读）
+      description: "Contract: API-PL-NOTIFY. Requirements: D8. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /notifications/{notifyId}/read:
+    post:
+      operationId: readNotification
+      summary: 标一条通知已读（只能标自己的）
+      description: "Contract: API-PL-NOTIFY. Requirements: D8. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: notifyId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /notifications/read-all:
+    post:
+      operationId: readAllNotifications
+      summary: 全部标为已读
+      description: "Contract: API-PL-NOTIFY. Requirements: D8. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /tasks/{taskId}/plan-items:
     post:
       operationId: createPlanItem
@@ -7684,6 +7780,7 @@ paths:
       tags:
         - PL
       parameters:
+        - *a6
         - name: taskId
           in: path
           required: true

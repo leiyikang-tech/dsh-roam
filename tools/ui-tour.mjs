@@ -295,6 +295,69 @@ try {
     check('预算设置：页面上给了保存结果', /已保存/.test(hint), hint.slice(0, 40));
   }
 
+
+  // 11) 通知：别人把我加进项目 → 铃上有数 → 展开能看到 → 点一下变已读
+  if (pid) {
+    await fetch(`${BASE}/api/roam/v1/projects/${pid}/members`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'notify-' + Date.now() },
+      body: JSON.stringify({ principalId: 'bob', role: 'viewer' }),
+    });
+    await evaluate(`location.reload()`);
+    await sleep(1800);
+    await evaluate(`(async function(){
+      var item = document.querySelector('#projects .proj[data-project-id="${pid}"]');
+      if (item) { item.click(); await new Promise(function(r){ setTimeout(r, 1600); }); }
+    })()`);
+    await sleep(600);
+    const badge = await text('notify-badge');
+    // 让 alice 真的收到一条：bob 用邀请链接申请加入
+    const inviteFor = await (await fetch(`${BASE}/api/roam/v1/projects/${pid}/invites`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'inv-' + Date.now() },
+      body: JSON.stringify({ role: 'viewer' }),
+    })).json();
+    const inviteId = inviteFor?.data?.inviteId;
+    if (inviteId) {
+      await fetch(`${BASE}/api/roam/v1/project-invites/${inviteId}/apply`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer tok-other', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'app-' + Date.now() },
+        body: '{}',
+      });
+      await evaluate(`location.reload()`);
+      await sleep(1800);
+      await evaluate(`(async function(){
+        var item = document.querySelector('#projects .proj[data-project-id="${pid}"]');
+        if (item) { item.click(); await new Promise(function(r){ setTimeout(r, 1600); }); }
+      })()`);
+      await sleep(600);
+      const badge2 = await text('notify-badge');
+      const mine = await (await fetch(`${BASE}/api/roam/v1/notifications`, {
+        headers: { authorization: 'Bearer tok-tour', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write' },
+      })).json();
+      check('通知：有人申请加入后 admin 的红点亮起来', Number(badge2.trim()) >= 1 && badge2.trim() === String(mine?.data?.unread ?? -1), `页面=${badge2.trim()} 接口=${mine?.data?.unread}`);
+    }
+
+    // 用 bob 的令牌查他自己的通知：这正是"关掉页面也知道"的那条
+    const bobNotes = await (await fetch(`${BASE}/api/roam/v1/notifications`, {
+      headers: { authorization: 'Bearer tok-other', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write' },
+    })).json();
+    check('通知：被加进项目的人真的收到一条', (bobNotes?.data?.unread ?? 0) >= 1 && /加入项目/.test(String(bobNotes?.data?.items?.[0]?.title ?? '')), JSON.stringify(bobNotes?.data?.items?.[0] ?? {}).slice(0, 90));
+
+    const noteId = bobNotes?.data?.items?.[0]?.notifyId;
+    if (noteId) {
+      await fetch(`${BASE}/api/roam/v1/notifications/${noteId}/read`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer tok-other', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'read-' + Date.now() },
+        body: '{}',
+      });
+      const afterRead = await (await fetch(`${BASE}/api/roam/v1/notifications?unread=1`, {
+        headers: { authorization: 'Bearer tok-other', 'x-tenant-id': 'tenant-tour', 'x-scopes': 'task.read,task.write' },
+      })).json();
+      check('通知：标已读后未读归零', (afterRead?.data?.unread ?? 1) === 0, `unread=${afterRead?.data?.unread}`);
+    }
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;

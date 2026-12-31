@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T09:13:14.148Z",
+  "generatedAt": "2026-12-31T09:26:25.640Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3528,6 +3528,59 @@
       ],
       "enums": {}
     },
+    "listNotifications": {
+      "method": "GET",
+      "path": "/notifications",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [],
+      "enums": {}
+    },
+    "readNotification": {
+      "method": "POST",
+      "path": "/notifications/{notifyId}/read",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "notifyId:path:required"
+      ],
+      "enums": {}
+    },
+    "readAllNotifications": {
+      "method": "POST",
+      "path": "/notifications/read-all",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
     "listTaskPlanItems": {
       "method": "GET",
       "path": "/tasks/{taskId}/plan-items",
@@ -3572,6 +3625,7 @@
         "422"
       ],
       "params": [
+        "Idempotency-Key:header:required",
         "Idempotency-Key:header:required",
         "taskId:path:required"
       ],

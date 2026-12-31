@@ -61,6 +61,14 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
 <header>
   <h1>项目</h1>
   <span class="pill" id="mode-pill">…</span>
+<button id="btn-notify">通知 <span id="notify-badge" class="badge">0</span></button>
+<div id="notify-panel" hidden>
+  <div class="row" style="justify-content:space-between">
+    <strong>我的通知</strong>
+    <button id="btn-notify-readall" class="ghost">全部已读</button>
+  </div>
+  <div id="notify-list"></div>
+</div>
   <span class="pill" id="user-pill"></span>
   <span class="spacer"></span>
   <button class="ghost" id="btn-unread">未读 <span id="unread-count">0</span></button>
@@ -449,6 +457,33 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   }
 
   // 成本：不光要有总数，还要说清"谁花的"——不然超了就没人认账
+  // 通知：关掉页面也知道「有人在等我 / 我被拉进项目了」
+  async function loadNotifications() {
+    var data = await api("GET", "/notifications?limit=20");
+    var badge = el("notify-badge");
+    if (badge) {
+      badge.textContent = String(data.unread || 0);
+      badge.className = data.unread > 0 ? "badge hot" : "badge";
+    }
+    var list = el("notify-list");
+    if (!list) return;
+    if (!data.items || data.items.length === 0) {
+      list.innerHTML = '<div class="empty">没有通知</div>';
+      return;
+    }
+    list.innerHTML = data.items.map(function (item) {
+      return '<div class="notify' + (item.read ? "" : " unread") + '" data-id="' + esc(item.notifyId) + '">' +
+        '<div>' + esc(item.title) + '</div>' +
+        '<div class="meta">' + String(item.at).replace("T", " ").slice(0, 16) + '</div>' +
+        '</div>';
+    }).join("");
+    [...list.querySelectorAll(".notify")].forEach(function (node) {
+      node.onclick = function () {
+        var notifyId = node.getAttribute("data-id");
+        api("POST", "/notifications/" + notifyId + "/read", {}).then(loadNotifications).catch(function () {});
+      };
+    });
+  }
   async function loadCost() {
     if (!state.current) return;
     var data = await api("GET", "/projects/" + state.current.projectId + "/token-usage");
@@ -695,6 +730,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadPlanTaskOptions().catch(function () {});
     await loadPlan();
     await loadUnread();
+    await loadNotifications().catch(function () {});
     await loadCost();
     await loadConfig();
   }
@@ -747,6 +783,15 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       });
   });
 
+
+  bind("btn-notify", function () {
+    var panel = el("notify-panel");
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) loadNotifications().catch(function () {});
+  });
+  bind("btn-notify-readall", function () {
+    api("POST", "/notifications/read-all", {}).then(loadNotifications).catch(function () {});
+  });
 
   bind("btn-budget-save", function () {
     var monthly = Number(el("budget-monthly").value || 0);

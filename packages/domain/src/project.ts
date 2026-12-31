@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
 import type { Handler, HandlerInput } from '../../api-runtime/src/index.ts';
+import { notify } from './notifications.ts';
 
 export const projects = { collection: 'project', prefix: 'prj' };
 export const projectMembers = { collection: 'project_member', prefix: 'pmb' };
@@ -303,6 +304,7 @@ export const applyProjectInvite: Handler = async (input) => {
   });
   await audit(input, 'project.invite.applied', String(data.projectId), { inviteId, applicant: input.ctx.principalId });
   await writeActivity(input, String(data.projectId), 'invite.applied', { inviteId, applicant: input.ctx.principalId, role: data.role });
+  await notifyProjectAdmins(input, String(data.projectId), `有人申请加入项目（申请人：${input.ctx.principalId}）`, 'invite.applied');
   return { data: { ...(updated.data as Record<string, unknown>), version: updated.version } };
 };
 
@@ -346,10 +348,21 @@ export const applyProjectInviteByToken: Handler = async (input) => {
   });
   await audit(input, 'project.invite.applied', String(data.projectId), { inviteId, applicant: input.ctx.principalId, via: 'token' });
   await writeActivity(input, String(data.projectId), 'invite.applied', { inviteId, applicant: input.ctx.principalId, role: data.role, via: 'token' });
+  await notifyProjectAdmins(input, String(data.projectId), `有人用邀请链接申请加入（申请人：${input.ctx.principalId}）`, 'invite.applied');
   return { data: { ...(updated.data as Record<string, unknown>), version: updated.version } };
 };
 
 
+/** 有人申请加入时通知这个项目的 admin：审批人靠它知道「有人等着我批」，不用守着页面刷 */
+async function notifyProjectAdmins(input: HandlerInput, projectId: string, title: string, kind: 'invite.applied'): Promise<void> {
+  const members = await input.deps.store.list(input.ctx.tenantId, projectMembers.collection, { limit: 200, filter: { projectId } });
+  for (const doc of members.items) {
+    const data = doc.data as Record<string, unknown>;
+    if (String(data.role) !== 'admin' || String(data.status ?? 'active') !== 'active') continue;
+    if (String(data.principalId) === input.ctx.principalId) continue;
+    await notify(input, { principalId: String(data.principalId), kind, title, projectId });
+  }
+}
 /** 申请/批准这类事要进项目动态：审批人靠它知道"有人等着我批" */
 async function writeActivity(input: HandlerInput, projectId: string, action: string, detail: Record<string, unknown>): Promise<void> {
   await input.deps.store.put({
@@ -484,6 +497,7 @@ export const addProjectMemberDirect: Handler = async (input) => {
     data: { memberId, projectId, principalId, role, status: 'active', joinedAt: at, addedBy: input.ctx.principalId },
   });
   await writeActivity(input, projectId, 'member.added', { principalId, role, by: input.ctx.principalId });
+  await notify(input, { principalId, kind: 'member.added', title: `你已被加入项目，角色：${role}`, projectId });
   return { status: 201, data: { ...(doc.data as Record<string, unknown>), version: doc.version, updated: false } };
 };
 

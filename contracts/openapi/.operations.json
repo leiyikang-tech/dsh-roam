@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T09:13:13.739Z",
-  "total": 159,
+  "generatedAt": "2026-12-31T09:26:09.506Z",
+  "total": 162,
   "transport": {
-    "rest": 149,
+    "rest": 152,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -43,6 +43,7 @@
     "API-WS-HIERARCHY": 2,
     "API-RB-ACL": 4,
     "API-SG-CREDENTIAL": 3,
+    "API-PL-NOTIFY": 3,
     "API-TS-RETRY": 2,
     "API-TH-USAGE": 2,
     "API-RM-TELEMETRY": 2,
@@ -1191,6 +1192,11 @@
         422
       ],
       "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
         {
           "name": "taskId",
           "in": "path",
@@ -3447,6 +3453,34 @@
       ]
     },
     {
+      "operationId": "listNotifications",
+      "method": "GET",
+      "path": "/notifications",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-NOTIFY",
+      "summary": "我的站内通知（默认含已读，unread=1 只看未读）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "listPolicyVersions",
       "method": "GET",
       "path": "/policies/{policyId}/versions",
@@ -4842,6 +4876,79 @@
           "name": "limit",
           "in": "query",
           "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "readAllNotifications",
+      "method": "POST",
+      "path": "/notifications/read-all",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-NOTIFY",
+      "summary": "全部标为已读",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "readNotification",
+      "method": "POST",
+      "path": "/notifications/{notifyId}/read",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-NOTIFY",
+      "summary": "标一条通知已读（只能标自己的）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "notifyId",
+          "in": "path",
+          "required": true
         }
       ],
       "requestBodyRequired": false,
