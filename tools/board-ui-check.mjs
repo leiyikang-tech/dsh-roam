@@ -142,6 +142,13 @@ try {
 
   await page.screenshot({ path: join(shots, 'board-ui-check.png') });
   check('页面没有 JS 报错', pageErrors.length === 0, pageErrors[0] ?? '');
+
+  // 收尾：把自检任务取消掉，别让它堆在共享板上当噪音（终态才允许规则化清理）
+  await fetch(`${apiBase}/api/roam/v1/tasks/${taskId}/transition`, {
+    method: 'POST',
+    headers: { ...headers, 'idempotency-key': `ui-cancel-${taskId}` },
+    body: JSON.stringify({ to: 'CANCELLED', reason: '看板自检收尾' }),
+  }).catch(() => {});
 } catch (error) {
   check('检查过程本身没崩', false, String(error?.message ?? error).slice(0, 160));
   try {
