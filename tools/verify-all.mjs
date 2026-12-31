@@ -35,6 +35,7 @@ const steps = [
   ...(fast ? [] : [{ id: 'core', label: '核心单测', cmd: [process.execPath, '--experimental-strip-types', '--test', '--test-force-exit', '--test-reporter=tap'], parse: (out) => `${out.match(/^# pass (\d+)/m)?.[1] ?? '?'} 通过 / ${out.match(/^# fail (\d+)/m)?.[1] ?? '?'} 失败` }]),
   { id: 'plugin', label: '插件单测', cmd: [process.execPath, '--test', ...pluginTestFiles()], parse: (out) => `${out.match(/^ℹ pass (\d+)/m)?.[1] ?? '?'} 通过 / ${out.match(/^ℹ fail (\d+)/m)?.[1] ?? '?'} 失败` },
   { id: 'static', label: '清单·一致性', cmd: [process.execPath, 'tools/checklist-static.mjs'] },
+    { id: 'coverage', label: '清单·覆盖报告', cmd: [process.execPath, 'tools/coverage-report.mjs', '--check'], parse: (out) => (out.match(/清单 \d+ 项[^\n]*/)?.[0] ?? '') },
   { id: 'docs', label: '文档审计', cmd: [process.execPath, 'tools/docs-audit.mjs', '--check'], parse: (out) => (out.match(/文档审计：([^\n]+)/)?.[1] ?? '') },
   { id: 'continuity', label: '演练·断点续跑', cmd: [process.execPath, '--experimental-strip-types', 'tools/continuity-drill.mjs'] },
   { id: 'handoff', label: '演练·接力包', cmd: [process.execPath, '--experimental-strip-types', 'tools/handoff-drill.mjs'] },

@@ -38,8 +38,8 @@
 | 2.1 | 当前网段用哪个地址 | AUTO | `-m 5 $H/board` | 200 |
 | 2.2 | 两个地址同一账本 | MANUAL | 两台查同一 taskId | 一致 |
 | 2.3 | 换网段插件是否自动跟随 | MANUAL | 看 `roam_task_list` 来源行 | 共享；否则需改 `remote.json` |
-| 2.4 | 对端不可达降级 | AUTO | 指向错误地址 | `degraded`，本地仍可用 |
-| 2.5 | 超时设置 | AUTO | 不可达时测量耗时 | 不长时间卡住（预算 8s/上限 20 页） |
+| 2.4 | 对端不可达降级 | ENV | 指向错误地址 | `degraded`，本地仍可用 |
+| 2.5 | 超时设置 | ENV | 不可达时测量耗时 | 不长时间卡住（预算 8s/上限 20 页） |
 | 2.6 | agent card 的 `url` 与实际一致 | AUTO | 抓 `.well-known/agent-card.json` | `url` = 可达地址 |
 
 ## 三、看板读取（分页 / 汇总 / 提示）
@@ -153,24 +153,24 @@
 
 | # | 检查项 | 类型 | 验法 | 通过标准 |
 |---|---|---|---|---|
-| 11.1 | 升级流程 | AUTO | `remove_bundle`→`install_bundle` | `applied` |
+| 11.1 | 升级流程 | ENV | `remove_bundle`→`install_bundle` | `applied` |
 | 11.2 | 是否需重启 | MANUAL | 看诊断版本 | 热替换生效 |
 | 11.3 | 旧代际清理 | AUTO | `prune-generations.mjs --dry-run` | 只列非活动代际 |
 | 11.4 | 手改登记是否有效 | MANUAL | 手写 profile 后重启 | 无效（会被规范化） |
-| 11.5 | 回滚位 | AUTO | 现存代际数 | ≥2（保留上一版） |
+| 11.5 | 回滚位 | ENV | 现存代际数 | ≥2（保留上一版） |
 | 11.6 | 版本号与 impl 一致 | AUTO | 对照 | 一致 |
 
 ## 十二、OIDC 登录（公网部署必测）
 
 | # | 检查项 | 类型 | 验法 | 通过标准 |
 |---|---|---|---|---|
-| 12.1 | 未登录打开看板 | AUTO | `curl -sI $H/board` | 302 到 `/auth/login` |
-| 12.2 | 登录跳转带 PKCE/state/nonce | AUTO | 看 `/auth/login` 的 location | 带 `code_challenge`+`S256`+`state`+`nonce` |
-| 12.3 | 回调下发会话 cookie | AUTO | 走完 `/auth/callback` | `roam_session` HttpOnly |
-| 12.4 | 页面不嵌共享令牌 | AUTO | 抓 `/board` HTML | 不含 `roam-board` |
-| 12.5 | 身份来自 token claims | AUTO | `/auth/me` | principal/tenant 与 id_token 一致 |
-| 12.6 | 伪造 cookie 无效 | AUTO | 改一位再请求 | 401 或重新登录 |
-| 12.7 | 失效 token 被拒 | AUTO | 过期/换 aud 的 JWT | 401 |
+| 12.1 | 未登录打开看板 | ENV | `curl -sI $H/board` | 302 到 `/auth/login` |
+| 12.2 | 登录跳转带 PKCE/state/nonce | ENV | 看 `/auth/login` 的 location | 带 `code_challenge`+`S256`+`state`+`nonce` |
+| 12.3 | 回调下发会话 cookie | ENV | 走完 `/auth/callback` | `roam_session` HttpOnly |
+| 12.4 | 页面不嵌共享令牌 | ENV | 抓 `/board` HTML | 不含 `roam-board` |
+| 12.5 | 身份来自 token claims | ENV | `/auth/me` | principal/tenant 与 id_token 一致 |
+| 12.6 | 伪造 cookie 无效 | ENV | 改一位再请求 | 401 或重新登录 |
+| 12.7 | 失效 token 被拒 | ENV | 过期/换 aud 的 JWT | 401 |
 | 12.8 | 请求头自报身份无效 | AUTO | 带 `x-principal-id` 无 token | 401 |
 | 12.9 | 公司 IdP 真实登录 | MANUAL | 浏览器打开 `https://<域名>/board` | 跳公司登录并回到看板 |
 

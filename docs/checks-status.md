@@ -446,3 +446,31 @@ bob        50      20%     1
 单测：加人通知到本人、申请通知到 admin、**别人的通知标已读返回 404**（不能靠 id 猜别人收到过什么）。
 
 契约：REST 149→152，总操作 159→162，契约包 40→41（新增 API-PL-NOTIFY）。
+
+
+## 0.1.90：覆盖报告——说清"每一项谁验的、验到什么程度"
+
+能力越做越多，最容易出问题的是**说不清哪些真验过**。这轮做了个生成器
+`tools/coverage-report.mjs`，把三份东西绑在一起核对：
+
+- `docs/mandatory-checks.md`（清单，每项标 AUTO / MANUAL / ENV）
+- `tools/checklist-run.mjs`（真跑 AUTO 项）
+- `docs/manual-checks-handout.md`（手工项手册）
+
+### 它一上来就抓出两类问题
+
+1. **11 项标着 AUTO，其实没有脚本能自动验**：2.4/2.5（客户端降级与超时）、
+   11.1/11.5（Host 的 `plugin_manager`）、12.1–12.7（真 IdP）。已改标 **ENV**。
+2. **22 个手工项没写进手册**（包括整节 13.x 任务接续）——等于"以为有人会验，其实没人"。已补齐。
+
+### 还有一类：标 AUTO 但由别的脚本验
+
+3.5–3.8、5.5（工具层）、7.1/7.5/7.6（跨机去重）、8.2–8.4（页面真点）、10.2（总入口）、11.3（接力包）
+由 `tool-layer-check` / `dedupe-drill` / `ui-click-check` / `verify-all` / `handoff-drill` 覆盖。
+写进 `docs/coverage-map.json`，报告会核对**脚本文件存在、且真的在 verify-all 里跑**。
+
+### 现在的数
+
+清单 109 项 = 自动 61 + 手工/环境 48。
+自动里 49 项由 `checklist-run` 真跑，13 项由别的脚本验；手工 48 项全部进手册。
+`--check` 已接进 verify-all，三边对不上就红。

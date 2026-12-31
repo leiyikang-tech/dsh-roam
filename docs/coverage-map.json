@@ -1,0 +1,57 @@
+{
+  "note": "哪些 AUTO 项由哪个脚本验。coverage-report 会核对：脚本文件存在、且出现在 verify-all 的步骤里。",
+  "items": {
+    "3.5": {
+      "by": "tools/tool-layer-check.mjs",
+      "what": "看板页的工具渲染（3.5）"
+    },
+    "3.6": {
+      "by": "tools/tool-layer-check.mjs",
+      "what": "工具输出的 envelope"
+    },
+    "3.7": {
+      "by": "tools/tool-layer-check.mjs",
+      "what": "工具失败时的错误结构"
+    },
+    "3.8": {
+      "by": "tools/tool-layer-check.mjs",
+      "what": "工具渲染降级"
+    },
+    "5.5": {
+      "by": "tools/tool-layer-check.mjs",
+      "what": "讨论在工具层的呈现"
+    },
+    "7.1": {
+      "by": "tools/dedupe-drill.mjs",
+      "what": "本地账本与共享板一致（跨机去重）"
+    },
+    "7.5": {
+      "by": "tools/dedupe-drill.mjs",
+      "what": "重复投递不产生重复记录"
+    },
+    "7.6": {
+      "by": "tools/dedupe-drill.mjs",
+      "what": "重复事件的幂等处理"
+    },
+    "8.2": {
+      "by": "tools/ui-click-check.mjs",
+      "what": "页面上的写操作真的生效"
+    },
+    "8.3": {
+      "by": "tools/ui-click-check.mjs",
+      "what": "页面上的读操作与接口一致"
+    },
+    "8.4": {
+      "by": "tools/ui-tour-board.mjs",
+      "what": "看板按钮的结果级断言"
+    },
+    "10.2": {
+      "by": "tools/verify-all.mjs",
+      "what": "一条命令看全部检查"
+    },
+    "11.3": {
+      "by": "tools/handoff-drill.mjs",
+      "what": "接力包可校验"
+    }
+  }
+}
