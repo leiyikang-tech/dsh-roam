@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T08:07:22.084Z",
+  "generatedAt": "2026-12-31T08:15:17.129Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3050,6 +3050,23 @@
         "403",
         "404",
         "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listProjectInvites": {
+      "method": "GET",
+      "path": "/projects/{projectId}/invites",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "401",
+        "403",
+        "404"
       ],
       "params": [
         "projectId:path:required"

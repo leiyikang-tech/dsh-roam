@@ -403,3 +403,37 @@ test('用邀请令牌申请加入（页面上的"用令牌加入"走的就是这
   });
   assert.equal(bogus.statusCode, 404);
 });
+
+
+test('待审批列表：管理员能看到谁在等，且不泄漏令牌', async () => {
+  const server = app();
+  const projectId = await makeProject(server);
+  const invite = await server.inject({ method: 'POST', url: `/api/roam/v1/projects/${projectId}/invites`, headers: headers('tok-alice'), payload: { role: 'viewer' } });
+  const token = invite.json().data.token as string;
+
+  const before = await server.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/invites`, headers: headers('tok-alice') });
+  assert.equal(before.statusCode, 200);
+  assert.equal(before.json().data.pending, 0, '还没人申请时 pending 应为 0');
+
+  await server.inject({ method: 'POST', url: '/api/roam/v1/project-invites/apply', headers: headers('tok-bob'), payload: { token } });
+
+  const after = await server.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/invites`, headers: headers('tok-alice') });
+  assert.equal(after.json().data.pending, 1, '有人申请后 pending 应为 1');
+  assert.equal(after.json().data.items[0].applicantId, 'bob');
+  assert.equal(after.json().data.items[0].token, null, '列表不能返回令牌');
+
+  // 非管理员看不到（403），避免申请人名单外泄
+  const outsider = await server.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/invites`, headers: headers('tok-carol') });
+  assert.equal(outsider.statusCode, 403);
+});
+
+test('申请会写进项目动态（审批人靠它知道有人等着）', async () => {
+  const server = app();
+  const projectId = await makeProject(server);
+  const invite = await server.inject({ method: 'POST', url: `/api/roam/v1/projects/${projectId}/invites`, headers: headers('tok-alice'), payload: { role: 'viewer' } });
+  await server.inject({ method: 'POST', url: '/api/roam/v1/project-invites/apply', headers: headers('tok-bob'), payload: { token: invite.json().data.token } });
+
+  const activity = await server.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/activity`, headers: headers('tok-alice') });
+  const actions = (activity.json().data.items ?? []).map((item: { action: string }) => item.action);
+  assert.ok(actions.includes('invite.applied'), `动态里应含 invite.applied，实际 ${actions.join(',')}`);
+});

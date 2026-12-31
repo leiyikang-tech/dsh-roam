@@ -6514,6 +6514,67 @@ paths:
         "422":
           $ref: "#/components/responses/Unprocessable"
   /projects/{projectId}/invites:
+    get:
+      operationId: listProjectInvites
+      summary: 项目的邀请与申请（管理员看"谁在等我批"）
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 邀请列表（不含令牌）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            inviteId:
+                              type: string
+                            role:
+                              type: string
+                            status:
+                              type: string
+                            applicantId:
+                              type: string
+                            appliedAt:
+                              type: string
+                          required:
+                            - inviteId
+                            - status
+                          additionalProperties: true
+                      pending:
+                        type: integer
+                      total:
+                        type: integer
+                    required:
+                      - items
+                      - pending
+                    additionalProperties: true
+                  meta: *a5
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       operationId: createProjectInvite
       summary: 发邀请链接（任何成员可发，放人由 admin 决定）

@@ -119,6 +119,18 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       </div>
     </div>
 
+    <div id="pending-box" style="margin:10px 0">
+      <div class="row" style="justify-content:space-between">
+        <strong>待审批 <span id="pending-count">0</span></strong>
+        <button class="ghost" id="btn-refresh-pending">刷新</button>
+      </div>
+      <div class="hint" id="pending-hint">有人用邀请令牌申请后会出现在这里；批准后对方成为成员。</div>
+      <table id="pending-table" hidden>
+        <thead><tr><th>申请人</th><th>申请角色</th><th>申请时间</th><th>操作</th></tr></thead>
+        <tbody id="pending-body"></tbody>
+      </table>
+    </div>
+
     <h2>成员</h2>
     <table>
       <thead><tr><th>成员</th><th>角色</th><th>加入时间</th><th></th></tr></thead>
@@ -497,6 +509,52 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await openProject(state.current.projectId);
   }
 
+
+  // 待审批：常驻区块。之前只有"刚生成过邀请"的那一次会话里才能批，一刷新就找不到入口。
+  async function loadPending() {
+    if (!state.current) return;
+    var data = await api("GET", "/projects/" + state.current.projectId + "/invites");
+    var waiting = (data.items || []).filter(function (item) { return item.status === "open" && item.applicantId; });
+    el("pending-count").textContent = String(waiting.length);
+    var body = el("pending-body");
+    body.innerHTML = "";
+    el("pending-table").hidden = waiting.length === 0;
+    el("pending-hint").textContent = waiting.length === 0
+      ? "暂时没有人等着审批。"
+      : "有 " + waiting.length + " 个人等着你批。";
+    waiting.forEach(function (item) {
+      var tr = document.createElement("tr");
+      var who = document.createElement("td");
+      who.textContent = item.applicantId;
+      var role = document.createElement("td");
+      role.textContent = item.role;
+      var when = document.createElement("td");
+      when.textContent = item.appliedAt ? new Date(item.appliedAt).toLocaleString() : "";
+      var ops = document.createElement("td");
+      var approve = document.createElement("button");
+      approve.className = "primary";
+      approve.textContent = "批准";
+      approve.onclick = function () { decideInvite(item.inviteId, "approve"); };
+      var reject = document.createElement("button");
+      reject.className = "ghost";
+      reject.textContent = "拒绝";
+      reject.onclick = function () { decideInvite(item.inviteId, "reject"); };
+      ops.appendChild(approve);
+      ops.appendChild(reject);
+      tr.appendChild(who); tr.appendChild(role); tr.appendChild(when); tr.appendChild(ops);
+      body.appendChild(tr);
+    });
+  }
+
+  function decideInvite(inviteId, decision) {
+    api("POST", "/project-invites/" + inviteId + "/decide", { decision: decision })
+      .then(function () {
+        ok(decision === "approve" ? "已批准" : "已拒绝");
+        return openProject(state.current.projectId);
+      })
+      .catch(fail);
+  }
+
   async function openProject(projectId) {
     var data = await api("GET", "/projects/" + projectId);
     state.current = data;
@@ -508,6 +566,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     tb.innerHTML = "";
     (data.members || []).forEach(function (m) { tb.appendChild(row(m)); });
     el("invite-box").hidden = true;
+    await loadPending();
     await loadProjects();
     await loadActivity();
     await loadAssets();
@@ -565,6 +624,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       });
   });
 
+  bind("btn-refresh-pending", function () { loadPending().catch(fail); });
   bind("btn-invite", function () {
     if (!state.current) return;
     api("POST", "/projects/" + state.current.projectId + "/invites", { role: el("invite-role").value })

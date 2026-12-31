@@ -25,7 +25,7 @@ const check = (name, ok, extra = '') => {
 };
 
 const server = spawn(process.execPath, ['--experimental-strip-types', 'apps/roam-api/src/index.ts'], {
-  env: { ...process.env, PORT: String(PORT), ROAM_TOKENS: 'tok-ui=alice|tenant-ui|task.read,task.write; tok-peer=bob|tenant-ui|task.read,task.write', ROAM_STORE: 'memory' },
+  env: { ...process.env, PORT: String(PORT), ROAM_TOKENS: 'tok-ui=alice|tenant-ui|task.read,task.write; tok-peer=bob|tenant-ui|task.read,task.write; tok-third=carol|tenant-ui|task.read,task.write', ROAM_STORE: 'memory' },
   stdio: ['ignore', 'ignore', 'pipe'],
 });
 
@@ -186,6 +186,67 @@ try {
   })).json();
   const names = (members?.data?.items ?? []).map((item) => item.principalId);
   check('批准后对方真的在成员列表里', names.includes('bob'), names.join(','));
+
+
+  // 6) 审批入口：刷新页面后（没有"刚生成过邀请"的上下文）仍然能看到待审批
+  const pendingVisible = await evaluate(`(async function(){
+    location.reload();
+    return 'reloading';
+  })()`);
+  await sleep(1800);
+  const pendingAfterReload = await evaluate(`(async function(){
+    var box = document.getElementById('pending-box');
+    if (!box) return JSON.stringify({ missing: true });
+    var body = document.getElementById('pending-body');
+    return JSON.stringify({
+      count: document.getElementById('pending-count')?.textContent ?? '',
+      rows: [...(body?.querySelectorAll('tr') ?? [])].map(function (tr) { return tr.textContent.trim(); }),
+      unread: document.getElementById('unread-count')?.textContent ?? ''
+    });
+  })()`);
+  const afterReload = JSON.parse(pendingAfterReload.value ?? '{}');
+  check('刷新后仍有"待审批"入口', afterReload.missing !== true, JSON.stringify(afterReload).slice(0, 120));
+  check('待审批列表里能看到申请人与未读信号', Number(afterReload.count ?? 0) >= 1 || Number(afterReload.unread ?? 0) >= 1, `count=${afterReload.count} unread=${afterReload.unread}`);
+
+
+  // 7) 第二个申请人：这次不靠"刚生成过邀请"，全靠待审批区块发现并批准
+  const invite2 = await (await fetch(`${BASE}/api/roam/v1/projects/${serverProjects[0].projectId}/invites`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer tok-ui', 'x-tenant-id': 'tenant-ui', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'inv2-' + Date.now() },
+    body: JSON.stringify({ role: 'viewer' }),
+  })).json();
+  await fetch(`${BASE}/api/roam/v1/project-invites/apply`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer tok-third', 'x-tenant-id': 'tenant-ui', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'apply2-' + Date.now() },
+    body: JSON.stringify({ token: invite2.data.token }),
+  });
+
+  await evaluate(`location.reload()`).catch(function () {});
+  await sleep(1800);
+  const pendingView = await evaluate(`(function(){
+    return JSON.stringify({
+      count: document.getElementById('pending-count')?.textContent ?? '',
+      rows: [...(document.getElementById('pending-body')?.querySelectorAll('tr') ?? [])].map(function (tr) { return tr.textContent.trim(); }),
+      buttons: [...(document.getElementById('pending-body')?.querySelectorAll('button') ?? [])].map(function (b) { return b.textContent.trim(); })
+    });
+  })()`);
+  const waiting = JSON.parse(pendingView.value ?? '{}');
+  check('待审批里出现了申请人', Number(waiting.count ?? 0) >= 1, `count=${waiting.count} rows=${(waiting.rows ?? []).join('|')}`);
+
+  const clickedApprove = await evaluate(`(function(){
+    var body = document.getElementById('pending-body');
+    if (!body) return JSON.stringify({ clicked: false });
+    var button = [...body.querySelectorAll('button')].find(function (b) { return b.textContent.trim() === '批准'; });
+    if (!button) return JSON.stringify({ clicked: false, buttons: [...body.querySelectorAll('button')].map(function (b) { return b.textContent.trim(); }) });
+    button.click();
+    return JSON.stringify({ clicked: true });
+  })()`);
+  check('待审批里点"批准"能点', JSON.parse(clickedApprove.value ?? '{}').clicked === true);
+  await sleep(1500);
+
+  const afterApprove = await evaluate(`JSON.stringify({ count: document.getElementById('pending-count')?.textContent ?? '', members: [...document.querySelectorAll('#members tr')].map(function (tr) { return tr.textContent.trim().slice(0, 30); }) })`);
+  const settled = JSON.parse(afterApprove.value ?? '{}');
+  check('批准后待审批清空、成员里多了一个人', Number(settled.count ?? 1) === 0 && (settled.members ?? []).some((row) => row.includes('carol')), `count=${settled.count} members=${(settled.members ?? []).length}`);
 
   console.log(`\n  ---- 页面上的按钮 ----\n  ${(join.buttons ?? []).join(' ｜ ')}`);
 

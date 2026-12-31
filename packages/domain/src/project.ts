@@ -300,6 +300,7 @@ export const applyProjectInvite: Handler = async (input) => {
     },
   });
   await audit(input, 'project.invite.applied', String(data.projectId), { inviteId, applicant: input.ctx.principalId });
+  await writeActivity(input, String(data.projectId), 'invite.applied', { inviteId, applicant: input.ctx.principalId, role: data.role });
   return { data: { ...(updated.data as Record<string, unknown>), version: updated.version } };
 };
 
@@ -342,7 +343,57 @@ export const applyProjectInviteByToken: Handler = async (input) => {
     },
   });
   await audit(input, 'project.invite.applied', String(data.projectId), { inviteId, applicant: input.ctx.principalId, via: 'token' });
+  await writeActivity(input, String(data.projectId), 'invite.applied', { inviteId, applicant: input.ctx.principalId, role: data.role, via: 'token' });
   return { data: { ...(updated.data as Record<string, unknown>), version: updated.version } };
+};
+
+
+/** 申请/批准这类事要进项目动态：审批人靠它知道"有人等着我批" */
+async function writeActivity(input: HandlerInput, projectId: string, action: string, detail: Record<string, unknown>): Promise<void> {
+  await input.deps.store.put({
+    id: newId('act'),
+    tenantId: input.ctx.tenantId,
+    collection: 'project_activity',
+    data: {
+      projectId,
+      taskId: null,
+      action,
+      actor: input.ctx.principalId,
+      detail,
+      at: nowIso(input),
+    },
+  });
+}
+
+
+/**
+ * 某个项目的邀请与申请。
+ *
+ * 之前只有 create/apply/decide，没有任何"列出来"的口子——于是审批人必须
+ * 在自己刚点过"生成邀请链接"的那一次会话里才能批，一刷新就再也找不到入口了。
+ */
+export const listProjectInvites: Handler = async (input) => {
+  const projectId = param(input, 'projectId');
+  await requireProject(input, projectId, 'project.admin');
+  const result = await input.deps.store.list(input.ctx.tenantId, projectInvites.collection, {
+    limit: 100,
+    filter: { projectId },
+  });
+  const items = result.items
+    .map((doc) => doc.data as Record<string, unknown>)
+    .map((data) => ({
+      inviteId: String(data.inviteId ?? ''),
+      role: String(data.role ?? 'editor'),
+      status: String(data.status ?? 'open'),
+      applicantId: data.applicantId ?? null,
+      appliedAt: data.appliedAt ?? null,
+      createdAt: data.createdAt ?? null,
+      // 令牌不外泄：列表只给"有没有人申请"，不给凭据
+      token: null,
+    }))
+    .sort((a, b) => (String(b.appliedAt ?? b.createdAt) < String(a.appliedAt ?? a.createdAt) ? -1 : 1));
+  const pending = items.filter((item) => item.status === 'open' && item.applicantId).length;
+  return { data: { items, pending, total: items.length } };
 };
 
 const CROSS_DECIDE_ROLE: ProjectRole = 'admin';

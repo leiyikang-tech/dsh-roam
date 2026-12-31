@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T08:07:21.712Z",
-  "total": 153,
+  "generatedAt": "2026-12-31T08:15:16.766Z",
+  "total": 154,
   "transport": {
-    "rest": 143,
+    "rest": 144,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -13,7 +13,7 @@
     "API-PL-ASSET": 6,
     "API-TS-BOARD": 8,
     "API-TS-CONTINUITY": 6,
-    "API-PL-PROJECT": 11,
+    "API-PL-PROJECT": 12,
     "API-WS-TEMPLATE": 4,
     "API-SS-SESSION": 4,
     "API-WS-ARCHIVE": 3,
@@ -3460,6 +3460,39 @@
           "name": "limit",
           "in": "query",
           "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listProjectInvites",
+      "method": "GET",
+      "path": "/projects/{projectId}/invites",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "项目的邀请与申请（管理员看\"谁在等我批\"）",
+      "successStatus": 200,
+      "errorStatuses": [
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
         }
       ],
       "requestBodyRequired": false,
