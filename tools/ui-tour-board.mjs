@@ -198,6 +198,58 @@ try {
   const errText = await evaluate(`document.getElementById('toast')?.textContent ?? ''`);
   check('刷新：不报错', !/错误|失败/.test(errText.value ?? ''), String(errText.value ?? '').slice(0, 40));
 
+
+  // 6) 只读模式：页面该明说"只能看"，而且写操作真的不生效
+  const readonlyPort = PORT + 1;
+  const readonlyBase = `http://127.0.0.1:${readonlyPort}`;
+  const readonlyServer = spawn(process.execPath, ['--experimental-strip-types', 'apps/roam-api/src/index.ts'], {
+    env: {
+      ...process.env,
+      PORT: String(readonlyPort),
+      ROAM_TOKENS: 'tok-board=alice|tenant-board|task.read,task.write; tok-ro=viewer|tenant-board|task.read',
+      ROAM_BOARD_TOKEN: 'tok-ro',
+      ROAM_BOARD_READONLY: '1',
+      ROAM_STORE: 'memory',
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  try {
+    for (let i = 0; i < 80; i += 1) {
+      try { if ((await fetch(`${readonlyBase}/healthz`)).ok) break; } catch { /* 等 */ }
+      await sleep(250);
+    }
+    await send('Page.navigate', { url: `${readonlyBase}/board` });
+    await sleep(1600);
+    const ro = await evaluate(`JSON.stringify({
+      hint: document.getElementById('readonly-hint')?.hidden === false ? (document.getElementById('readonly-hint')?.textContent ?? '') : '',
+      mode: document.getElementById('mode-hint')?.textContent ?? '',
+      buttons: [...document.querySelectorAll('#board button')].map(function(b){ return b.textContent.trim(); }).slice(0, 8)
+    })`);
+    const readonlyPage = JSON.parse(ro.value ?? '{}');
+    check('只读模式：页面明说只能看', String(readonlyPage.mode).includes('只读') || Boolean(readonlyPage.hint), `mode=${readonlyPage.mode}`);
+
+    // 先用写令牌灌一条，确保"只读令牌写被拒"这条真被执行到（否则会静默跳过）
+    await fetch(`${readonlyBase}/api/roam/v1/tasks`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok-board', 'x-scopes': 'task.read,task.write', 'content-type': 'application/json', 'idempotency-key': 'ro-seed-' + Date.now() },
+      body: JSON.stringify({ title: '只读模式下的任务' }),
+    });
+    const before = await (await fetch(`${readonlyBase}/api/roam/v1/tasks?limit=50`, { headers: { authorization: 'Bearer tok-ro', 'x-scopes': 'task.read' } })).json();
+    const anyTask = (before?.data?.items ?? [])[0];
+    check('只读模式：板子上没有可写的按钮', !(readonlyPage.buttons ?? []).some((label) => /开始|认领|完成|新建/.test(label)), `按钮=${(readonlyPage.buttons ?? []).join('/')}`);
+    check('只读模式：服务端确实有任务可试', Boolean(anyTask), `${(before?.data?.items ?? []).length} 条`);
+    if (anyTask) {
+      const attempt = await fetch(`${readonlyBase}/api/roam/v1/tasks/${anyTask.taskId}/claim`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer tok-ro', 'x-scopes': 'task.read', 'content-type': 'application/json', 'idempotency-key': 'ro-' + Date.now() },
+        body: JSON.stringify({}),
+      });
+      check('只读令牌写操作被服务端拒绝', attempt.status === 403, `status=${attempt.status}`);
+    }
+  } finally {
+    readonlyServer.kill();
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;
