@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T06:49:08.316Z",
+  "generatedAt": "2026-12-31T06:54:44.258Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3382,6 +3382,162 @@
       ],
       "params": [
         "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listTaskPlanItems": {
+      "method": "GET",
+      "path": "/tasks/{taskId}/plan-items",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "createPlanItem": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/plan-items",
+      "source": "paths",
+      "requestProps": [
+        "assignee",
+        "detail",
+        "dueAt",
+        "order",
+        "startAt",
+        "status",
+        "title"
+      ],
+      "requestRequired": [
+        "title"
+      ],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "taskId:path:required"
+      ],
+      "enums": {
+        "status": [
+          "todo",
+          "doing",
+          "done",
+          "blocked"
+        ]
+      }
+    },
+    "listProjectPlanItems": {
+      "method": "GET",
+      "path": "/projects/{projectId}/plan-items",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "updatePlanItemStatus": {
+      "method": "POST",
+      "path": "/plan-items/{planItemId}/status",
+      "source": "paths",
+      "requestProps": [
+        "note",
+        "status"
+      ],
+      "requestRequired": [
+        "status"
+      ],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "planItemId:path:required"
+      ],
+      "enums": {
+        "status": [
+          "todo",
+          "doing",
+          "done",
+          "blocked"
+        ]
+      }
+    },
+    "updatePlanItem": {
+      "method": "POST",
+      "path": "/plan-items/{planItemId}",
+      "source": "paths",
+      "requestProps": [
+        "assignee",
+        "detail",
+        "dueAt",
+        "order",
+        "startAt",
+        "title"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "planItemId:path:required"
+      ],
+      "enums": {}
+    },
+    "deletePlanItem": {
+      "method": "POST",
+      "path": "/plan-items/{planItemId}/delete",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "planItemId:path:required"
       ],
       "enums": {}
     },

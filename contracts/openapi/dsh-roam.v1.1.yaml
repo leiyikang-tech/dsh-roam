@@ -7317,6 +7317,408 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /tasks/{taskId}/plan-items:
+    post:
+      operationId: createPlanItem
+      summary: 给任务加一条待办（处理人/起止/状态）
+      description: '只做"谁在处理、什么时候到期、到哪一步"，不做里程碑/依赖/工时。Contract: API-PL-PLAN. Requirements: D5. Implementation classification: ROAM_NEW.'
+      tags:
+        - PL
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+        - &a4
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                detail:
+                  type: string
+                  maxLength: 2000
+                status: &a1
+                  type: string
+                  enum:
+                    - todo
+                    - doing
+                    - done
+                    - blocked
+                assignee:
+                  type: string
+                startAt:
+                  type: string
+                  format: date-time
+                dueAt:
+                  type: string
+                  format: date-time
+                order:
+                  type: integer
+              required:
+                - title
+              additionalProperties: false
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: &a2
+                    type: object
+                    properties:
+                      planItemId:
+                        type: string
+                      taskId:
+                        type: string
+                      projectId:
+                        type: string
+                        nullable: true
+                      title:
+                        type: string
+                      detail:
+                        type: string
+                      status: *a1
+                      assignee:
+                        type: string
+                        nullable: true
+                      startAt:
+                        type: string
+                        nullable: true
+                      dueAt:
+                        type: string
+                        nullable: true
+                      order:
+                        type: integer
+                        nullable: true
+                      overdue:
+                        type: boolean
+                      updatedAt:
+                        type: string
+                    required:
+                      - planItemId
+                      - taskId
+                      - title
+                      - status
+                    additionalProperties: true
+                  meta: &a3
+                    $ref: "#/components/schemas/ResponseMeta"
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    get:
+      operationId: listTaskPlanItems
+      summary: 某任务的待办（按 order、再按创建时间）
+      description: "Contract: API-PL-PLAN. Requirements: D5. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items: *a2
+                      total:
+                        type: integer
+                      counts:
+                        type: object
+                        additionalProperties:
+                          type: integer
+                    required:
+                      - items
+                      - total
+                      - counts
+                    additionalProperties: true
+                  meta: *a3
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /projects/{projectId}/plan-items:
+    get:
+      operationId: listProjectPlanItems
+      summary: 项目下所有任务的待办（按到期排，逾期单独标）
+      description: "Contract: API-PL-PLAN. Requirements: D5. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items: *a2
+                      total:
+                        type: integer
+                      overdue:
+                        type: integer
+                      byStatus:
+                        type: object
+                        additionalProperties:
+                          type: integer
+                    required:
+                      - items
+                      - total
+                      - overdue
+                    additionalProperties: true
+                  meta: *a3
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /plan-items/{planItemId}/status:
+    post:
+      operationId: updatePlanItemStatus
+      summary: 改待办状态（按转换表校验，done 是终态）
+      description: "todo→doing→done；blocked 不能直达 done；done 不能复活。Contract: API-PL-PLAN. Requirements: D5. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: planItemId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: *a1
+                note:
+                  type: string
+                  maxLength: 500
+              required:
+                - status
+              additionalProperties: false
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      planItemId:
+                        type: string
+                      status: *a1
+                      changed:
+                        type: boolean
+                    required:
+                      - planItemId
+                      - status
+                    additionalProperties: true
+                  meta: *a3
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /plan-items/{planItemId}:
+    post:
+      operationId: updatePlanItem
+      summary: 改待办内容/处理人/起止（不动状态）
+      description: "Contract: API-PL-PLAN. Requirements: D5. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: planItemId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                detail:
+                  type: string
+                  maxLength: 2000
+                assignee:
+                  type: string
+                startAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+                dueAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+                order:
+                  type: integer
+              additionalProperties: false
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a2
+                  meta: *a3
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /plan-items/{planItemId}/delete:
+    post:
+      operationId: deletePlanItem
+      summary: 软删待办（动态留痕）
+      description: "Contract: API-PL-PLAN. Requirements: D5. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: planItemId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a4
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      planItemId:
+                        type: string
+                      deletedAt:
+                        type: string
+                    required:
+                      - planItemId
+                      - deletedAt
+                    additionalProperties: true
+                  meta: *a3
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
 components:
   securitySchemes:
     bearerAuth:

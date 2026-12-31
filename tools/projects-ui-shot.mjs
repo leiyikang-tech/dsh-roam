@@ -63,6 +63,19 @@ try {
     note: "按最新汇率重算",
   });
 
+  // 挂两条待办（一条逾期、一条在做），截图里能看到计划面板
+  const task = await call("POST", "/tasks", { title: "投标评审：整理材料", projectId });
+  const taskId = task.json.data.taskId;
+  const overdue = await call("POST", `/tasks/${taskId}/plan-items`, {
+    title: "补齐三家供应商报价",
+    dueAt: "2026-12-28T10:00:00.000Z",
+  });
+  await call("POST", `/tasks/${taskId}/plan-items`, {
+    title: "出评审结论初稿",
+    dueAt: "2027-01-06T10:00:00.000Z",
+  });
+  await call("POST", `/plan-items/${overdue.json.data.planItemId}/status`, { status: "doing" });
+
   await sleep(600);
   mkdirSync('dist/screens', { recursive: true });
   const shot = 'dist/screens/projects-ui.png';

@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T06:49:08.927Z",
-  "total": 133,
+  "generatedAt": "2026-12-31T06:54:44.872Z",
+  "total": 139,
   "transport": {
-    "rest": 123,
+    "rest": 129,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -26,6 +26,7 @@
     "API-WS-CLONE": 2,
     "API-RM-PTY": 3,
     "API-RM-FS": 5,
+    "API-PL-PLAN": 6,
     "API-SG-POLICY-ADMIN": 6,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
@@ -1092,6 +1093,47 @@
       ]
     },
     {
+      "operationId": "createPlanItem",
+      "method": "POST",
+      "path": "/tasks/{taskId}/plan-items",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PLAN",
+      "summary": "给任务加一条待办（处理人/起止/状态）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "createPolicy",
       "method": "POST",
       "path": "/policies",
@@ -1639,6 +1681,47 @@
           "name": "If-Match",
           "in": "header",
           "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "deletePlanItem",
+      "method": "POST",
+      "path": "/plan-items/{planItemId}/delete",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PLAN",
+      "summary": "软删待办（动态留痕）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "planItemId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
         }
       ],
       "requestBodyRequired": false,
@@ -3075,6 +3158,40 @@
       ]
     },
     {
+      "operationId": "listProjectPlanItems",
+      "method": "GET",
+      "path": "/projects/{projectId}/plan-items",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PLAN",
+      "summary": "项目下所有任务的待办（按到期排，逾期单独标）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "listProjects",
       "method": "GET",
       "path": "/projects",
@@ -3355,6 +3472,40 @@
           "name": "limit",
           "in": "query",
           "required": false
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listTaskPlanItems",
+      "method": "GET",
+      "path": "/tasks/{taskId}/plan-items",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PLAN",
+      "summary": "某任务的待办（按 order、再按创建时间）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
         }
       ],
       "requestBodyRequired": false,
@@ -5296,6 +5447,88 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/UpdateNotificationSubscriptionRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "updatePlanItem",
+      "method": "POST",
+      "path": "/plan-items/{planItemId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PLAN",
+      "summary": "改待办内容/处理人/起止（不动状态）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "planItemId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "updatePlanItemStatus",
+      "method": "POST",
+      "path": "/plan-items/{planItemId}/status",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PLAN",
+      "summary": "改待办状态（按转换表校验，done 是终态）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "planItemId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

@@ -112,6 +112,15 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     </table>
 
     <div class="row" style="justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0">计划</h2>
+      <span class="hint" id="plan-counts"></span>
+    </div>
+    <table>
+      <thead><tr><th>待办</th><th>处理人</th><th>到期</th><th>状态</th><th></th></tr></thead>
+      <tbody id="plan-items"></tbody>
+    </table>
+
+    <div class="row" style="justify-content:space-between;margin-top:16px">
       <h2 style="margin:0">资产</h2>
       <span class="hint" id="usage"></span>
     </div>
@@ -333,6 +342,42 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     });
   }
 
+  var PLAN_NEXT = { todo: "doing", doing: "done", blocked: "doing" };
+
+  async function loadPlan() {
+    if (!state.current) return;
+    var data = await api("GET", "/projects/" + state.current.projectId + "/plan-items");
+    var counts = data.byStatus || {};
+    el("plan-counts").textContent = "共 " + (data.total || 0) + " 条" +
+      (data.overdue ? "，" + data.overdue + " 条逾期" : "") +
+      "（todo " + (counts.todo || 0) + " / doing " + (counts.doing || 0) + " / done " + (counts.done || 0) + "）";
+    var box = el("plan-items");
+    if (!data.items || data.items.length === 0) { box.innerHTML = '<tr><td colspan="5" class="empty">还没有待办</td></tr>'; return; }
+    box.innerHTML = "";
+    data.items.forEach(function (item) {
+      var tr = document.createElement("tr");
+      tr.innerHTML = '<td>' + esc(item.title) + '</td>' +
+        '<td class="hint">' + esc(item.assignee || "-") + '</td>' +
+        '<td class="' + (item.overdue ? 'hint' : 'hint') + '" style="' + (item.overdue ? 'color:var(--bad)' : '') + '">' +
+          esc(item.dueAt ? String(item.dueAt).slice(0, 10) : "-") + (item.overdue ? "（逾期）" : "") + '</td>' +
+        '<td><span class="role ' + (item.status === "done" ? "admin" : item.status === "doing" ? "editor" : "viewer") + '">' +
+          esc(item.status) + '</span></td><td></td>';
+      var cell = tr.lastElementChild;
+      var next = PLAN_NEXT[item.status];
+      if (next) {
+        var btn = document.createElement("button");
+        btn.textContent = "→ " + next;
+        btn.onclick = function () {
+          api("POST", "/plan-items/" + item.planItemId + "/status", { status: next })
+            .then(function () { ok("已更新：" + item.title); return openProject(state.current.projectId); })
+            .catch(fail);
+        };
+        cell.appendChild(btn);
+      }
+      box.appendChild(tr);
+    });
+  }
+
   async function uploadAsset() {
     var input = el("file-input");
     var file = input.files && input.files[0];
@@ -364,6 +409,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadProjects();
     await loadActivity();
     await loadAssets();
+    await loadPlan();
   }
 
   function decide(decision) {

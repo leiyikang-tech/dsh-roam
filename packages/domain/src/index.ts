@@ -12,6 +12,7 @@ import { RoamError } from '../../kernel/src/index.ts';
 import { MACHINES, apply as applyTransition, type Machine } from '../../state-machines/src/index.ts';
 import { decide as decideApproval, evaluate as evaluateApproval } from '../../approval/src/index.ts';
 import { advance as advanceWorkflow, type WorkflowDoc } from './durable.ts';
+import { projectRoleOf } from './project.ts';
 import {
   addAssetVersion,
   createAsset,
@@ -20,6 +21,14 @@ import {
   getProjectUsage,
   listAssets,
 } from './assets.ts';
+import {
+  createPlanItem,
+  deletePlanItem,
+  listProjectPlanItems,
+  listTaskPlanItems,
+  updatePlanItem,
+  updatePlanItemStatus,
+} from './plan.ts';
 import {
   applyProjectInvite,
   changeMemberRole,
@@ -2391,6 +2400,12 @@ export function domainRoutes(): RouteSpec[] {
         // 任务在库里既要 id 也要 data.taskId：A2A 建的任务两个都有，
         // 面板与 GetTask 都按 taskId 认，缺了就会看到"空 id 的卡片"。
         const id = newId(tasks.prefix);
+        // 任务可以挂到项目下：必须是该项目成员，否则"项目任务"就变成谁都能往里塞
+        const projectId = typeof body.projectId === 'string' ? body.projectId.trim() : '';
+        if (projectId.length > 0) {
+          const role = await projectRoleOf(input, projectId, input.ctx.principalId);
+          if (!role) throw new RoamError('POLICY_DENIED', `不是项目 ${projectId} 的成员，不能往项目里建任务`, { projectId });
+        }
         const parentTaskId = typeof body.parentTaskId === 'string' ? body.parentTaskId.trim() : '';
         if (parentTaskId.length > 0) await assertParentAcceptable(input, parentTaskId, id);
         const doc = await input.deps.store.put({
@@ -2404,6 +2419,7 @@ export function domainRoutes(): RouteSpec[] {
             state: 'QUEUED',
             version: 1,
             taskId: id,
+            ...(projectId.length > 0 ? { projectId } : {}),
             tenantId: input.ctx.tenantId,
             contextId:
               typeof body.contextId === 'string' && body.contextId.length > 0
@@ -2662,6 +2678,14 @@ export function domainRoutes(): RouteSpec[] {
           },
         };
       }),
+
+    // API-PL-PLAN：任务计划项（待办 / 处理人 / 起止 / 状态）
+    r('createPlanItem', 'POST', '/tasks/{taskId}/plan-items', 'API-PL-PLAN', scope('task', 'write'), createPlanItem),
+    r('listTaskPlanItems', 'GET', '/tasks/{taskId}/plan-items', 'API-PL-PLAN', scope('task', 'read'), listTaskPlanItems),
+    r('listProjectPlanItems', 'GET', '/projects/{projectId}/plan-items', 'API-PL-PLAN', scope('task', 'read'), listProjectPlanItems),
+    r('updatePlanItemStatus', 'POST', '/plan-items/{planItemId}/status', 'API-PL-PLAN', scope('task', 'write'), updatePlanItemStatus),
+    r('updatePlanItem', 'POST', '/plan-items/{planItemId}', 'API-PL-PLAN', scope('task', 'write'), updatePlanItem),
+    r('deletePlanItem', 'POST', '/plan-items/{planItemId}/delete', 'API-PL-PLAN', scope('task', 'write'), deletePlanItem),
 
     // API-PL-ASSET：项目资产库（配额 + 版本）
     r('createAsset', 'POST', '/projects/{projectId}/assets', 'API-PL-ASSET', scope('task', 'write'), createAsset),

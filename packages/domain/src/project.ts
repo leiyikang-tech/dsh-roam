@@ -75,6 +75,17 @@ export function resolveProjectPermission(input: {
   };
 }
 
+/** 查某人在某项目的角色（active 成员才算）；离开项目后立刻失效 */
+export async function projectRoleOf(input: HandlerInput, projectId: string, principalId: string): Promise<ProjectRole | null> {
+  const found = await input.deps.store.list(input.ctx.tenantId, projectMembers.collection, {
+    limit: 1,
+    filter: { projectId, principalId },
+  });
+  const doc = found.items[0];
+  if (!doc || String((doc.data as Record<string, unknown>).status) !== 'active') return null;
+  return roleOf((doc.data as Record<string, unknown>).role, 'viewer');
+}
+
 async function loadProject(input: HandlerInput, projectId: string): Promise<{ data: Record<string, unknown>; version: number }> {
   const doc = await input.deps.store.get(input.ctx.tenantId, projects.collection, projectId);
   if (!doc) throw new RoamError('RESOURCE_NOT_FOUND', `项目 ${projectId} 不存在`);
