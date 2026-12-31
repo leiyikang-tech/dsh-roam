@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.55';
+export const IMPL_VERSION = '0.1.56';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -598,15 +598,30 @@ async function listTasks(args) {
     board = { board: { mode: 'local' } };
   }
 
-  const mergedCounts = {};
-  for (const task of filtered) mergedCounts[task.state] = (mergedCounts[task.state] ?? 0) + 1;
-
   return {
-    items: filtered.slice(0, limit).map(modelTask),
-    total: filtered.length,
-    counts: mergedCounts,
-    ...(sync.pending > 0 ? { pendingSync: sync.pending } : {}),
-    ...board,
+    ...presentBoardPage(filtered, { limit, pendingSync: sync.pending, board: board.board }),
+  };
+}
+
+/**
+ * 一页看板结果：截断状态只在这里算一次。
+ * 工具（roam_task_list）与 HTTP 面（GET /tasks）都走它，免得两边各写一份再漂移。
+ */
+function presentBoardPage(tasks, { limit, pendingSync, board, nextCursor }) {
+  const shown = tasks.slice(0, limit);
+  const hasMore = tasks.length > shown.length || nextCursor != null;
+  return {
+    items: shown.map(modelTask),
+    total: tasks.length,
+    counts: tasks.reduce((acc, task) => {
+      acc[task.state] = (acc[task.state] ?? 0) + 1;
+      return acc;
+    }, {}),
+    ...(hasMore ? { hasMore: true } : {}),
+    ...(nextCursor != null ? { nextCursor } : {}),
+    ...(nextCursor != null ? { truncated: true } : {}),
+    ...(pendingSync > 0 ? { pendingSync } : {}),
+    ...(board ? { board } : {}),
   };
 }
 
@@ -972,16 +987,11 @@ async function listBoard(args) {
   for (const task of merged) mergedCounts[task.state] = (mergedCounts[task.state] ?? 0) + 1;
 
   const limit = args.limit ?? DEFAULT_LIST_LIMIT;
-  const shown = merged.slice(0, limit);
   const remoteHasMore = remote.hasMore === true;
-  const croppedLocally = merged.length > shown.length;
-  return {
-    items: shown,
-    total: merged.length,
-    counts: mergedCounts,
-    ...(remoteHasMore || croppedLocally ? { hasMore: true } : {}),
-    ...(remoteHasMore && typeof remote.nextCursor === 'string' ? { nextCursor: remote.nextCursor } : {}),
-    ...(remoteHasMore ? { truncated: true } : {}),
+  const nextCursor = remoteHasMore && typeof remote.nextCursor === 'string' ? remote.nextCursor : undefined;
+  return presentBoardPage(merged, {
+    limit,
+    nextCursor,
     board: {
       mode: 'shared',
       peer: remote.baseUrl,
@@ -991,7 +1001,7 @@ async function listBoard(args) {
       pages: remote.pages,
       elapsedMs: remote.elapsedMs,
     },
-  };
+  });
 }
 
 async function viewTask(args) {
@@ -1867,6 +1877,9 @@ async function guardDecision(exec) {
  * DSH 只认 apply / handleHttpRequest / name / inject，这个导出不影响运行。
  */
 export const __renderers = { render, renderList, renderThread, renderDiscussion };
+// 仅给测试用：两条列任务入口都要能被直接调用，才能验证说法一致
+export const __listTasks = listTasks;
+export const __listBoard = listBoard;
 // 仅给测试用：翻页采集器本身是纯逻辑，注入 fetchPage 就能造重复页/死循环
 export const __collectBoardPages = collectBoardPages;
 // 仅给测试用：真机验证翻页是否把远端任务取全
