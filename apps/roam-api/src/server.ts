@@ -58,7 +58,7 @@ const escapeHtml = (value: string): string =>
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.83';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.84';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -621,7 +621,9 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
   // 灌演示数据：一次点击把板子填满，讲的人不用现场编任务。
   // 只在任务板写面存在时可用；幂等处理——重复点不会灌出重复标题。
   app.post(`${PREFIX}/demo/seed`, async (req, reply) => {
-    const tenantId = String((req.headers as Record<string, string | undefined>)['x-tenant-id'] ?? 'tenant-default');
+    // 租户取令牌绑定的那个，不看请求头——否则演示数据会灌进另一个租户
+    const boundIdentity = (req as { __identity?: { tenantId?: string } }).__identity;
+    const tenantId = boundIdentity?.tenantId ?? String((req.headers as Record<string, string | undefined>)['tenant-id'] ?? (req.headers as Record<string, string | undefined>)['x-tenant-id'] ?? 'tenant-default');
     const seeds = [
       { title: '给 B 机演示：跨机接续一个任务', goal: '在 A 机建，B 机接到并推进到完成', priority: 'high', state: 'RUNNING' },
       { title: '把审批结论回写到任务', goal: 'WAITING 的任务在拿到审批后 resume', priority: 'normal', state: 'WAITING' },
@@ -633,6 +635,10 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     ];
     let created = 0;
     let skipped = 0;
+    const headers: Record<string, string | undefined> = {};
+    for (const [k, v] of Object.entries(req.headers ?? {})) {
+      headers[k] = Array.isArray(v) ? String(v[0]) : v === undefined ? undefined : String(v);
+    }
     for (const seed of seeds) {
       const existing = await bundle.store.list(tenantId, 'task', { limit: 100 });
       const hit = existing.items.some((doc: any) => doc.data?.title === seed.title);
@@ -640,20 +646,41 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
         skipped += 1;
         continue;
       }
-      await bundle.store.put({
-        id: `task_demo_${Math.random().toString(36).slice(2, 10)}`,
-        tenantId,
-        collection: 'task',
-        data: {
-          ...seed,
-          taskId: undefined,
-          version: 1,
-          contextId: `ctx_demo_${Math.random().toString(36).slice(2, 10)}`,
-          tenantId,
-          createdBy: 'demo-seed',
-        },
-      });
+      // 走运行时建任务：保证 doc 形状（taskId/state/version…）和正常创建一致。
+      // 之前这里手拼 doc，缺 taskId 等字段，列表映射时被当脏数据丢掉 ——
+      // 于是接口回"灌入成功"，板子却是空的。
+      const seeded = await bundle.runtime.handle({
+        method: 'POST',
+        path: '/tasks',
+        query: {},
+        headers: { ...headers, 'idempotency-key': `seed-${Math.random().toString(36).slice(2, 12)}` },
+        body: { title: seed.title, goal: seed.goal, priority: seed.priority },
+        rawBody: null,
+      } as never);
+      if (seeded.status >= 300) {
+        skipped += 1;
+        continue;
+      }
+      const seededData = (seeded.body as { data?: { taskId?: string; id?: string } })?.data;
+      const taskId = seededData?.taskId ?? seededData?.id;
       created += 1;
+      // 演示想要多种状态：直接改库里的 state（不追求走完状态机，但要看得见七列）
+      if (taskId && seed.state && seed.state !== 'QUEUED') {
+        const doc = await bundle.store.get(tenantId, 'task', taskId);
+        if (doc) {
+          await bundle.store.put({
+            id: taskId,
+            tenantId,
+            collection: 'task',
+            expectedVersion: doc.version,
+            data: {
+              ...(doc.data as Record<string, unknown>),
+              state: seed.state,
+              ...(seed.state === 'RUNNING' ? { assignee: 'alice' } : {}),
+            },
+          });
+        }
+      }
     }
     return reply.code(200).send({ data: { created, skipped, total: seeds.length } });
   });

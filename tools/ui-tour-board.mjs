@@ -1,0 +1,210 @@
+/**
+ * 任务板页（/board）按钮巡检：和项目页那套一样，点完核对"真的变了吗"。
+ *
+ * 板子是所有人第一眼看到的东西，它坏了比什么都严重；
+ * 而且板子上的操作（建任务/认领/推进状态/发讨论）都是"点一下应该改变状态"的，
+ * 正好适合用结果断言。
+ *
+ *   node tools/ui-tour-board.mjs
+ */
+
+import { spawn } from 'node:child_process';
+
+const PORT = 7848;
+const BASE = `http://127.0.0.1:${PORT}`;
+const CHROME = 'C:\\Users\\JA093188\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1223\\chrome-headless-shell-win64\\chrome-headless-shell.exe';
+const DEBUG_PORT = 9337;
+const sleep = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+
+const checks = [];
+const check = (name, ok, extra = '') => {
+  checks.push({ name, ok, extra });
+  console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
+};
+
+const api = (path, options = {}) =>
+  fetch(`${BASE}/api/roam/v1${path}`, {
+    ...options,
+    headers: {
+      authorization: 'Bearer tok-board',
+      'x-tenant-id': 'tenant-board',
+      'x-scopes': 'task.read,task.write',
+      'content-type': 'application/json',
+      'idempotency-key': `board-${Math.random().toString(36).slice(2, 12)}`,
+      ...(options.headers ?? {}),
+    },
+  });
+
+const server = spawn(process.execPath, ['--experimental-strip-types', 'apps/roam-api/src/index.ts'], {
+  env: {
+    ...process.env,
+    PORT: String(PORT),
+    ROAM_TOKENS: 'tok-board=alice|tenant-board|task.read,task.write',
+    // 让页面和巡检用同一个令牌 → 同一个租户
+    ROAM_BOARD_TOKEN: 'tok-board',
+    ROAM_STORE: 'memory',
+  },
+  stdio: ['ignore', 'ignore', 'pipe'],
+});
+
+let chrome = null;
+try {
+  let ready = false;
+  for (let i = 0; i < 80; i += 1) {
+    try { if ((await fetch(`${BASE}/healthz`)).ok) { ready = true; break; } } catch { /* 等 */ }
+    await sleep(250);
+  }
+  if (!ready) throw new Error('控制面没起来');
+
+  chrome = spawn(CHROME, [
+    '--headless', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
+    `--remote-debugging-port=${DEBUG_PORT}`,
+    '--window-size=1440,1000',
+    `--user-data-dir=${process.env.TEMP}\\roam-board-tour-${Date.now().toString(36)}`,
+    'about:blank',
+  ], { stdio: 'ignore' });
+
+  let target = null;
+  for (let i = 0; i < 60; i += 1) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
+      target = list.find((item) => item.type === 'page');
+      if (target) break;
+    } catch { /* 等 */ }
+    await sleep(250);
+  }
+  if (!target) throw new Error('CDP 连不上');
+
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolvePromise, rejectPromise) => {
+    ws.onopen = resolvePromise;
+    ws.onerror = () => rejectPromise(new Error('WebSocket 打不开'));
+  });
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      pending.get(message.id)(message);
+      pending.delete(message.id);
+    }
+  };
+  const send = (method, params = {}) => new Promise((resolvePromise) => {
+    const messageId = ++id;
+    pending.set(messageId, resolvePromise);
+    ws.send(JSON.stringify({ id: messageId, method, params }));
+  });
+  const evaluate = async (expression) => {
+    const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (result.result?.exceptionDetails) return { error: result.result.exceptionDetails.text };
+    return { value: result.result?.result?.value };
+  };
+
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('Page.navigate', { url: `${BASE}/board` });
+  await sleep(1800);
+
+  const boot = await evaluate(`JSON.stringify({
+    cards: document.querySelectorAll('#board [data-testid="card"], #board .card').length,
+    identity: document.getElementById('identity')?.textContent ?? '',
+    hint: document.getElementById('mode-hint')?.textContent ?? '',
+    hasNew: !!document.getElementById('new'),
+    hasSeed: !!document.getElementById('seed')
+  })`);
+  const booted = JSON.parse(boot.value ?? '{}');
+  check('板子能打开、能认身份', booted.hasNew === true && String(booted.identity).length > 0, JSON.stringify(booted).slice(0, 100));
+
+  // 1) 灌演示数据
+  await evaluate(`document.getElementById('seed')?.click()`);
+  await sleep(1500);
+  const seeded = await (await api('/tasks?limit=50')).json();
+  check('灌演示数据：服务端真的多了任务', (seeded?.data?.items ?? []).length >= 3, `${(seeded?.data?.items ?? []).length} 条`);
+
+  // 2) 新建任务
+  const created = await evaluate(`(async function(){
+    document.getElementById('new')?.click();
+    await new Promise(function(r){ setTimeout(r, 500); });
+    var dialog = document.getElementById('dialog');
+    var form = document.getElementById('form');
+    if (!form) return JSON.stringify({ missing: 'form', dialogOpen: dialog?.open });
+    var inputs = [...form.querySelectorAll('input,textarea,select')].map(function(n){ return n.id || n.name || n.type; });
+    var titleInput = document.getElementById('title') || form.querySelector('input[type="text"], input:not([type])');
+    if (!titleInput) return JSON.stringify({ missing: 'title', inputs: inputs });
+    titleInput.value = '巡检新建的任务';
+    titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+    var submit = form.querySelector('button[type="submit"]') || [...form.querySelectorAll('button')].find(function(b){ return /创建|确定|保存/.test(b.textContent); });
+    if (submit) submit.click();
+    await new Promise(function(r){ setTimeout(r, 1800); });
+    return JSON.stringify({ inputs: inputs, clicked: !!submit, submitText: submit ? submit.textContent.trim() : '' });
+  })()`);
+  const formState = JSON.parse(created.value ?? '{}');
+  const afterCreate = await (await api('/tasks?limit=50')).json();
+  const titles = (afterCreate?.data?.items ?? []).map((item) => item.title);
+  check('新建任务：服务端出现这条任务', titles.includes('巡检新建的任务'), `titles=${titles.slice(0, 4).join(' | ')}`);
+
+  // 3) 认领：点卡片上的认领 → 状态变 RUNNING 且有 assignee
+  const claimed = await evaluate(`(async function(){
+    var buttons = [...document.querySelectorAll('#board button')].map(function(b){ return b.textContent.trim(); });
+    var claim = [...document.querySelectorAll('#board button')].find(function(b){ return /开始|认领|领取|Claim/.test(b.textContent); });
+    if (!claim) return JSON.stringify({ missing: true, buttons: buttons.slice(0, 12) });
+    claim.click();
+    await new Promise(function(r){ setTimeout(r, 1600); });
+    return JSON.stringify({ clicked: true });
+  })()`);
+  const claimState = JSON.parse(claimed.value ?? '{}');
+  const afterClaim = await (await api('/tasks?limit=50')).json();
+  const afterClaimItems = afterClaim?.data?.items ?? [];
+  const distribution = afterClaimItems.reduce((acc, item) => { acc[item.state] = (acc[item.state] ?? 0) + 1; return acc; }, {});
+  const running = afterClaimItems.filter((item) => item.state === 'RUNNING');
+  check('认领：点"开始"后有条目进入 RUNNING', claimState.missing ? false : running.length >= 1, claimState.missing ? `卡片上没有认领按钮：${(claimState.buttons ?? []).join(' / ')}` : `RUNNING ${running.length} 条，分布 ${JSON.stringify(distribution)}`);
+
+  // 4) 打开抽屉 + 发一条讨论
+  const discussed = await evaluate(`(async function(){
+    // 卡片本身不打开讨论，卡片上的讨论按钮才是入口
+    var card = document.querySelector('#board .card');
+    if (!card) return JSON.stringify({ missing: 'card' });
+    var talk = [...card.querySelectorAll('button')].find(function(b){ return /讨论/.test(b.textContent); });
+    if (!talk) return JSON.stringify({ missing: 'talk-button', buttons: [...card.querySelectorAll('button')].map(function(b){ return b.textContent.trim(); }) });
+    talk.click();
+    await new Promise(function(r){ setTimeout(r, 1400); });
+    var drawerOpen = document.getElementById('drawer')?.classList.contains('open') || document.getElementById('drawer')?.hidden === false;
+    var body = document.getElementById('entry-body');
+    if (!body) return JSON.stringify({ drawerOpen: drawerOpen, missing: 'entry-body' });
+    body.value = '巡检发的讨论';
+    body.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('entry-send')?.click();
+    await new Promise(function(r){ setTimeout(r, 1600); });
+    return JSON.stringify({ drawerOpen: drawerOpen, thread: document.getElementById('thread')?.textContent?.slice(0, 60) ?? '' });
+  })()`);
+  const talkState = JSON.parse(discussed.value ?? '{}');
+  const drawerTaskId = await evaluate(`(function(){
+    var sub = document.getElementById('thread-sub')?.textContent ?? '';
+    var title = document.getElementById('thread-title')?.textContent ?? '';
+    return JSON.stringify({ sub: sub.slice(0, 60), title: title.slice(0, 40) });
+  })()`);
+  const drawerState = JSON.parse(drawerTaskId.value ?? '{}');
+  let foundIn = '';
+  for (const item of afterClaimItems) {
+    const thread = await (await api(`/tasks/${item.taskId}/discussion`)).json();
+    const entries = thread?.data?.items ?? [];
+    if (entries.some((entry) => String(entry.body).includes('巡检发的讨论'))) { foundIn = item.taskId; break; }
+  }
+  check('发讨论：服务端真的多了一条', Boolean(foundIn), `入口${talkState.drawerOpen ? '已打开' : '没打开'}｜落在 ${foundIn || '（没找到）'}`);
+
+  // 5) 刷新按钮
+  await evaluate(`document.getElementById('refresh')?.click()`);
+  await sleep(1500);
+  const errText = await evaluate(`document.getElementById('toast')?.textContent ?? ''`);
+  check('刷新：不报错', !/错误|失败/.test(errText.value ?? ''), String(errText.value ?? '').slice(0, 40));
+
+  const failed = checks.filter((item) => !item.ok);
+  console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
+  if (failed.length > 0) process.exitCode = 1;
+} catch (error) {
+  console.error('  巡检崩了：', error?.message ?? error);
+  process.exitCode = 1;
+} finally {
+  chrome?.kill();
+  server.kill();
+}

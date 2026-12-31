@@ -43,6 +43,7 @@ const steps = [
   { id: 'budget', label: '演练·预算刹车', cmd: [process.execPath, '--experimental-strip-types', 'tools/budget-drill.mjs'] },
   { id: 'dedupe', label: '演练·跨机去重', cmd: [process.execPath, '--experimental-strip-types', 'tools/dedupe-drill.mjs'] },
   { id: 'toollayer', label: '检查·工具渲染', cmd: [process.execPath, '--experimental-strip-types', 'tools/tool-layer-check.mjs'] },
+  ...(HAS_CHROME ? [{ id: 'board', label: '巡检·任务板 6 个操作', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-tour-board.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   ...(HAS_CHROME ? [{ id: 'tour', label: '巡检·项目页 9 个按钮', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-tour.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   ...(HAS_CHROME ? [{ id: 'ui', label: '真点一遍·项目页', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-click-check.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   // 这一项要一个活的服务：用到时起，跑完关（见 runStep 里的特殊处理）

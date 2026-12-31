@@ -1,6 +1,6 @@
 {
   "note": "被 docs-audit 标记但已人工复核的文件。version 字段是审计当时的当前版本。",
-  "version": "0.1.78",
+  "version": "0.1.84",
   "entries": [
     {
       "file": "mandatory-checks.md",
@@ -145,6 +145,11 @@
     {
       "file": "cross-machine-sync.md",
       "reason": "已加历史快照横幅（0.1.14 的跨机做法，机制现由 relay/handoff 演练覆盖）",
+      "reviewedAt": "2026-12-31"
+    },
+    {
+      "file": "manual-checks-handout.md",
+      "reason": "手工清单：里面的版本号是各条目的验收时间，清单本身随功能增删更新，不是文档年龄",
       "reviewedAt": "2026-12-31"
     }
   ]
