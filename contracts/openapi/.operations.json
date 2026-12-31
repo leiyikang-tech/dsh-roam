@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T08:15:16.766Z",
-  "total": 154,
+  "generatedAt": "2026-12-31T08:21:02.482Z",
+  "total": 157,
   "transport": {
-    "rest": 144,
+    "rest": 147,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -11,9 +11,9 @@
   "contracts": {
     "API-DURABLE": 6,
     "API-PL-ASSET": 6,
+    "API-PL-PROJECT": 15,
     "API-TS-BOARD": 8,
     "API-TS-CONTINUITY": 6,
-    "API-PL-PROJECT": 12,
     "API-WS-TEMPLATE": 4,
     "API-SS-SESSION": 4,
     "API-WS-ARCHIVE": 3,
@@ -119,6 +119,45 @@
         },
         {
           "name": "assetId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "addProjectMemberDirect",
+      "method": "POST",
+      "path": "/projects/{projectId}/members",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "直接加成员（管理员；已在组里则改角色）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
           "in": "path",
           "required": true
         },
@@ -1277,6 +1316,39 @@
         }
       ],
       "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createProjectSpace",
+      "method": "POST",
+      "path": "/project-spaces",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "新建项目空间",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
       "requestSchema": null,
       "responseSchema": null,
       "security": [
@@ -3564,6 +3636,32 @@
           "required": true
         }
       ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listProjectSpaces",
+      "method": "GET",
+      "path": "/project-spaces",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "项目空间列表（含每个空间下的项目数）",
+      "successStatus": 200,
+      "errorStatuses": [
+        401,
+        403
+      ],
+      "parameters": [],
       "requestBodyRequired": false,
       "requestSchema": null,
       "responseSchema": null,

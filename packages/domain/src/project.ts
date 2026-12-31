@@ -163,6 +163,8 @@ export const createProject: Handler = async (input) => {
       name,
       // D2 的配置文档先留字段，注入能力在插件侧（见 docs/requirements-integration.md 5.1）
       instruction: typeof body.instruction === 'string' ? body.instruction.slice(0, 8000) : '',
+      // 空间可以不选（null）；选了就是项目归属，列表按它聚合
+      spaceId: typeof body.spaceId === 'string' && body.spaceId.trim().length > 0 ? body.spaceId.trim() : null,
       mountedSkills: Array.isArray(body.mountedSkills) ? body.mountedSkills.map(String).slice(0, 50) : [],
       mountedConnectors: Array.isArray(body.mountedConnectors) ? body.mountedConnectors.map(String).slice(0, 50) : [],
       visibility: body.visibility === 'external' ? 'external' : 'org',
@@ -394,6 +396,95 @@ export const listProjectInvites: Handler = async (input) => {
     .sort((a, b) => (String(b.appliedAt ?? b.createdAt) < String(a.appliedAt ?? a.createdAt) ? -1 : 1));
   const pending = items.filter((item) => item.status === 'open' && item.applicantId).length;
   return { data: { items, pending, total: items.length } };
+};
+
+
+/** 项目空间：给项目分层用（空间 → 项目）。之前项目是平铺的，多了以后找不着。 */
+export const projectSpaces = { collection: 'project_space', prefix: 'spc' };
+
+export const createProjectSpace: Handler = async (input) => {
+  const body = (input.body ?? {}) as Record<string, unknown>;
+  const name = String(body.name ?? '').trim();
+  if (name.length === 0) throw new RoamError('INVALID_ARGUMENT', 'name 必填');
+  if (name.length > 120) throw new RoamError('INVALID_ARGUMENT', 'name 最长 120 字');
+  const spaceId = newId(projectSpaces.prefix);
+  const doc = await input.deps.store.put({
+    id: spaceId,
+    tenantId: input.ctx.tenantId,
+    collection: projectSpaces.collection,
+    data: {
+      spaceId,
+      name,
+      description: typeof body.description === 'string' ? body.description.slice(0, 500) : '',
+      createdBy: input.ctx.principalId,
+      createdAt: nowIso(input),
+    },
+  });
+  return { status: 201, data: { ...(doc.data as Record<string, unknown>), version: doc.version } };
+};
+
+export const listProjectSpaces: Handler = async (input) => {
+  const result = await input.deps.store.list(input.ctx.tenantId, projectSpaces.collection, { limit: 200 });
+  const projectDocs = await input.deps.store.list(input.ctx.tenantId, projects.collection, { limit: 500 });
+  const countBySpace = new Map<string, number>();
+  for (const doc of projectDocs.items) {
+    const spaceId = String((doc.data as Record<string, unknown>).spaceId ?? '');
+    if (spaceId) countBySpace.set(spaceId, (countBySpace.get(spaceId) ?? 0) + 1);
+  }
+  const items = result.items
+    .map((doc) => doc.data as Record<string, unknown>)
+    .map((data) => ({
+      spaceId: String(data.spaceId ?? ''),
+      name: String(data.name ?? ''),
+      description: String(data.description ?? ''),
+      projectCount: countBySpace.get(String(data.spaceId ?? '')) ?? 0,
+      createdAt: data.createdAt ?? null,
+    }))
+    .sort((a, b) => (String(a.name) < String(b.name) ? -1 : 1));
+  return { data: { items, total: items.length } };
+};
+
+/**
+ * 直接加人。
+ *
+ * 邀请链接是"对方先申请"的路子；很多场景下 admin 就是知道该加谁
+ * （同组同事、自己的另一个账号），不该逼着走一遍链接。
+ */
+export const addProjectMemberDirect: Handler = async (input) => {
+  const projectId = param(input, 'projectId');
+  await requireProject(input, projectId, 'project.admin');
+  const body = (input.body ?? {}) as Record<string, unknown>;
+  const principalId = String(body.principalId ?? '').trim();
+  if (principalId.length === 0) throw new RoamError('INVALID_ARGUMENT', 'principalId 必填');
+  const role = roleOf(body.role, DEFAULT_INVITE_ROLE);
+
+  const existing = await input.deps.store.list(input.ctx.tenantId, projectMembers.collection, {
+    limit: 1,
+    filter: { projectId, principalId },
+  });
+  const at = nowIso(input);
+  if (existing.items[0]) {
+    // 已在组里：改角色而不是报错（否则"加人"按钮对已有成员就是坏的）
+    const doc = existing.items[0];
+    const updated = await input.deps.store.put({
+      id: doc.id,
+      tenantId: input.ctx.tenantId,
+      collection: projectMembers.collection,
+      expectedVersion: doc.version,
+      data: { ...(doc.data as Record<string, unknown>), role, status: 'active' },
+    });
+    return { data: { ...(updated.data as Record<string, unknown>), version: updated.version, updated: true } };
+  }
+
+  const memberId = newId(projectMembers.prefix);
+  const doc = await input.deps.store.put({
+    id: memberId,
+    tenantId: input.ctx.tenantId,
+    collection: projectMembers.collection,
+    data: { memberId, projectId, principalId, role, status: 'active', joinedAt: at, addedBy: input.ctx.principalId },
+  });
+  await writeActivity(input, projectId, 'member.added', { principalId, role, by: input.ctx.principalId });
+  return { status: 201, data: { ...(doc.data as Record<string, unknown>), version: doc.version, updated: false } };
 };
 
 const CROSS_DECIDE_ROLE: ProjectRole = 'admin';

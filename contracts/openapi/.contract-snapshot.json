@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T08:15:17.129Z",
+  "generatedAt": "2026-12-31T08:21:02.865Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3053,6 +3053,72 @@
       ],
       "params": [
         "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "addProjectMemberDirect": {
+      "method": "POST",
+      "path": "/projects/{projectId}/members",
+      "source": "paths",
+      "requestProps": [
+        "principalId",
+        "role"
+      ],
+      "requestRequired": [
+        "principalId"
+      ],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {
+        "role": [
+          "admin",
+          "editor",
+          "viewer"
+        ]
+      }
+    },
+    "listProjectSpaces": {
+      "method": "GET",
+      "path": "/project-spaces",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "401",
+        "403"
+      ],
+      "params": [],
+      "enums": {}
+    },
+    "createProjectSpace": {
+      "method": "POST",
+      "path": "/project-spaces",
+      "source": "paths",
+      "requestProps": [
+        "description",
+        "name"
+      ],
+      "requestRequired": [
+        "name"
+      ],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403"
+      ],
+      "params": [
+        "Idempotency-Key:header:required"
       ],
       "enums": {}
     },

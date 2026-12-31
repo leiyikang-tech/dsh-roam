@@ -6513,6 +6513,169 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/Unprocessable"
+    post:
+      operationId: addProjectMemberDirect
+      summary: 直接加成员（管理员；已在组里则改角色）
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3/D4. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                principalId:
+                  type: string
+                role:
+                  type: string
+                  enum: [admin, editor, viewer]
+              required:
+                - principalId
+              additionalProperties: false
+      responses:
+        "201":
+          description: 已加入
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      principalId:
+                        type: string
+                      role:
+                        type: string
+                      updated:
+                        type: boolean
+                    required:
+                      - principalId
+                      - role
+                    additionalProperties: true
+                  meta: *a5
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /project-spaces:
+    get:
+      operationId: listProjectSpaces
+      summary: 项目空间列表（含每个空间下的项目数）
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      responses:
+        "200":
+          description: 空间列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            spaceId:
+                              type: string
+                            name:
+                              type: string
+                            projectCount:
+                              type: integer
+                          required:
+                            - spaceId
+                            - name
+                          additionalProperties: true
+                      total:
+                        type: integer
+                    required:
+                      - items
+                    additionalProperties: true
+                  meta: *a5
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createProjectSpace
+      summary: 新建项目空间
+      description: "Contract: API-PL-PROJECT. Requirements: D1/D3. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+                description:
+                  type: string
+                  maxLength: 500
+              required:
+                - name
+              additionalProperties: false
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      spaceId:
+                        type: string
+                      name:
+                        type: string
+                    required:
+                      - spaceId
+                      - name
+                    additionalProperties: true
+                  meta: *a5
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /projects/{projectId}/invites:
     get:
       operationId: listProjectInvites

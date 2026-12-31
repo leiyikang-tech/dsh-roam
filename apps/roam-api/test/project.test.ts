@@ -437,3 +437,39 @@ test('申请会写进项目动态（审批人靠它知道有人等着）', async
   const actions = (activity.json().data.items ?? []).map((item: { action: string }) => item.action);
   assert.ok(actions.includes('invite.applied'), `动态里应含 invite.applied，实际 ${actions.join(',')}`);
 });
+
+
+test('项目空间：建空间、把项目挂进去、列表带项目数', async () => {
+  const server = app();
+  const space = await server.inject({ method: 'POST', url: '/api/roam/v1/project-spaces', headers: headers('tok-alice'), payload: { name: '交付一队' } });
+  assert.equal(space.statusCode, 201, space.body);
+  const spaceId = space.json().data.spaceId as string;
+
+  const project = await server.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '空间里的项目', spaceId } });
+  assert.equal(project.statusCode, 201);
+
+  const list = await server.inject({ method: 'GET', url: '/api/roam/v1/project-spaces', headers: headers('tok-alice') });
+  const found = list.json().data.items.find((item: { spaceId: string }) => item.spaceId === spaceId);
+  assert.equal(found.projectCount, 1, '空间下应有 1 个项目');
+});
+
+test('直接加人：admin 能把人加进来，已在组里则改角色', async () => {
+  const server = app();
+  const projectId = await makeProject(server);
+
+  const added = await server.inject({ method: 'POST', url: `/api/roam/v1/projects/${projectId}/members`, headers: headers('tok-alice'), payload: { principalId: 'dave', role: 'viewer' } });
+  assert.equal(added.statusCode, 201, added.body);
+  assert.equal(added.json().data.updated, false);
+
+  const members = await server.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/members`, headers: headers('tok-alice') });
+  assert.ok(members.json().data.items.some((item: { principalId: string }) => item.principalId === 'dave'));
+
+  // 再加一次是改角色，不是报错（否则"加人"按钮对已有成员就是坏的）
+  const again = await server.inject({ method: 'POST', url: `/api/roam/v1/projects/${projectId}/members`, headers: headers('tok-alice'), payload: { principalId: 'dave', role: 'editor' } });
+  assert.equal(again.statusCode, 200);
+  assert.equal(again.json().data.updated, true);
+
+  // 非 admin 不能加人
+  const byViewer = await server.inject({ method: 'POST', url: `/api/roam/v1/projects/${projectId}/members`, headers: headers('tok-bob'), payload: { principalId: 'eve', role: 'viewer' } });
+  assert.equal(byViewer.statusCode, 403);
+});

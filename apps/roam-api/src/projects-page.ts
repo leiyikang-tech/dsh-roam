@@ -132,6 +132,16 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     </div>
 
     <h2>成员</h2>
+    <div class="row" style="margin:6px 0 10px">
+      <input id="member-principal" placeholder="要加的人（工号/账号）" style="min-width:220px" />
+      <select id="member-role">
+        <option value="editor">editor</option>
+        <option value="viewer">viewer</option>
+        <option value="admin">admin</option>
+      </select>
+      <button id="btn-add-member">加人</button>
+      <span class="hint" id="member-hint">项目没人时可以直接加，不必等对方走邀请链接</span>
+    </div>
     <table>
       <thead><tr><th>成员</th><th>角色</th><th>加入时间</th><th></th></tr></thead>
       <tbody id="members"></tbody>
@@ -183,8 +193,11 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     </dialog>
 
 <dialog id="dlg-new">
-  <form method="dialog" id="form-new" style="display:grid;gap:10px;min-width:320px">
+  <form method="dialog" id="form-new" style="display:grid;gap:10px;min-width:380px">
     <strong>新建项目</strong>
+    <label class="hint" for="new-space">项目空间（可不选）</label>
+    <select id="new-space"></select>
+    <input id="new-space-name" placeholder="新空间名称（填了就同时建一个）" />
     <input id="new-name" placeholder="名称（必填）" required maxlength="120" />
     <textarea id="new-instruction" placeholder="项目指令：所有任务都继承的行为规则（可留空）" rows="3" maxlength="8000"></textarea>
     <div class="row" style="justify-content:flex-end">
@@ -264,6 +277,28 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   }
 
   function meId() { return state.me ? String(state.me.principalId) : ""; }
+
+
+  // 空间列表：新建项目时要能选；填了新空间名就顺手建一个
+  async function loadSpaces() {
+    var data = await api("GET", "/project-spaces");
+    var select = el("new-space");
+    if (!select) return data.items || [];
+    var keep = select.value;
+    select.innerHTML = "";
+    var none = document.createElement("option");
+    none.value = "";
+    none.textContent = "（不归入任何空间）";
+    select.appendChild(none);
+    (data.items || []).forEach(function (space) {
+      var option = document.createElement("option");
+      option.value = space.spaceId;
+      option.textContent = space.name + "（" + space.projectCount + " 个项目）";
+      select.appendChild(option);
+    });
+    if (keep) select.value = keep;
+    return data.items || [];
+  }
 
   async function loadProjects() {
     var data = await api("GET", "/projects");
@@ -567,6 +602,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     (data.members || []).forEach(function (m) { tb.appendChild(row(m)); });
     el("invite-box").hidden = true;
     await loadPending();
+    await loadSpaces();
     await loadProjects();
     await loadActivity();
     await loadAssets();
@@ -587,7 +623,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   }
 
   bind("btn-refresh", function () { loadProjects().catch(fail); });
-  bind("btn-new", function () { el("dlg-new").showModal(); });
+  bind("btn-new", function () { loadSpaces().catch(function () {}); el("dlg-new").showModal(); });
   bind("btn-activity", function () { loadActivity().catch(fail); });
   bind("btn-upload", function () { uploadAsset().catch(fail); });
   bind("btn-read", function () { markRead().catch(fail); });
@@ -638,20 +674,52 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   });
   bind("btn-decide-approve", function () { decide("approve"); });
   bind("btn-decide-reject", function () { decide("reject"); });
-  el("form-new").addEventListener("submit", function (ev) {
-    if (ev.submitter && ev.submitter.value === "cancel") return;
-    ev.preventDefault();
-    var name = el("new-name").value.trim();
-    if (!name) return;
-    api("POST", "/projects", { name: name, instruction: el("new-instruction").value.trim() })
+  // 直接加人：admin 知道该加谁时不必绕邀请链接
+  bind("btn-add-member", function () {
+    var who = (el("member-principal").value || "").trim();
+    if (!who) { el("member-hint").textContent = "先填要加的人"; return; }
+    if (!state.current) return;
+    api("POST", "/projects/" + state.current.projectId + "/members", { principalId: who, role: el("member-role").value })
       .then(function (data) {
-        el("dlg-new").close();
-        el("new-name").value = "";
-        el("new-instruction").value = "";
-        ok("项目已创建");
-        return openProject(data.projectId);
+        el("member-hint").textContent = data.updated ? ("已更新角色：" + who) : ("已加入：" + who);
+        el("member-principal").value = "";
+        return openProject(state.current.projectId);
       })
-      .catch(fail);
+      .catch(function (error) {
+        el("member-hint").textContent = "没加成：" + (error && error.message ? error.message : "未知错误");
+      });
+  });
+  el("form-new").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (ev.submitter && ev.submitter.value === "cancel") {
+      el("dlg-new").close();
+      return;
+    }
+    var name = el("new-name").value.trim();
+    if (!name) { el("err").textContent = "项目名称必填"; return; }
+    var spaceName = (el("new-space-name") ? el("new-space-name").value : "").trim();
+    var spaceId = el("new-space") ? el("new-space").value : "";
+    var instruction = el("new-instruction").value.trim();
+
+    (async function () {
+      // 填了空间名就先建空间：避免"想新建一个空间给这个项目用"要来回两趟
+      if (spaceName) {
+        var created = await api("POST", "/project-spaces", { name: spaceName });
+        spaceId = created.spaceId;
+        el("new-space-name").value = "";
+      }
+      var project = await api("POST", "/projects", {
+        name: name,
+        instruction: instruction,
+        spaceId: spaceId || undefined,
+      });
+      el("dlg-new").close();
+      el("new-name").value = "";
+      el("new-instruction").value = "";
+      ok("项目已创建" + (spaceName ? "（含新空间）" : ""));
+      await loadSpaces();
+      return openProject(project.projectId);
+    })().catch(fail);
   });
 
   paintMode();

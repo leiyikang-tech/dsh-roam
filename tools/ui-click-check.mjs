@@ -248,6 +248,45 @@ try {
   const settled = JSON.parse(afterApprove.value ?? '{}');
   check('批准后待审批清空、成员里多了一个人', Number(settled.count ?? 1) === 0 && (settled.members ?? []).some((row) => row.includes('carol')), `count=${settled.count} members=${(settled.members ?? []).length}`);
 
+
+  // 8) 空间：新建项目时可以选已有空间，也可以顺手建一个
+  const spaceUi = await evaluate(`JSON.stringify({
+    hasSelect: !!document.getElementById('new-space'),
+    hasNameInput: !!document.getElementById('new-space-name'),
+    options: [...(document.getElementById('new-space')?.options ?? [])].map(function (o) { return o.textContent; })
+  })`);
+  const spaceState = JSON.parse(spaceUi.value ?? '{}');
+  check('新建项目对话框里有空间选择', spaceState.hasSelect === true, (spaceState.options ?? []).join(' / '));
+
+  const newProject = await evaluate(`(async function(){
+    document.getElementById('btn-new').click();
+    await new Promise(function (r) { setTimeout(r, 400); });
+    document.getElementById('new-space-name').value = '交付一队';
+    document.getElementById('new-name').value = '空间里的项目';
+    var create = [...document.querySelectorAll('#form-new button')].find(function (b) { return b.value === 'create'; });
+    create.click();
+    await new Promise(function (r) { setTimeout(r, 1500); });
+    return JSON.stringify({ title: document.getElementById('proj-title')?.textContent ?? '' });
+  })()`);
+  const spaceProject = JSON.parse(newProject.value ?? '{}');
+  const spacesNow = await (await fetch(`${BASE}/api/roam/v1/project-spaces`, { headers: { authorization: 'Bearer tok-ui', 'x-tenant-id': 'tenant-ui', 'x-scopes': 'task.read,task.write' } })).json();
+  const spaceItems = spacesNow?.data?.items ?? [];
+  check('填新空间名就能同时建空间并挂项目', spaceItems.some((s) => s.name === '交付一队' && s.projectCount >= 1), JSON.stringify(spaceItems.map((s) => s.name + ':' + s.projectCount)));
+
+  // 9) 直接加人：不必等对方走邀请链接
+  const addMemberUi = await evaluate(`(async function(){
+    document.getElementById('member-principal').value = 'dave';
+    document.getElementById('member-role').value = 'viewer';
+    document.getElementById('btn-add-member').click();
+    await new Promise(function (r) { setTimeout(r, 1500); });
+    return JSON.stringify({
+      hint: document.getElementById('member-hint')?.textContent ?? '',
+      members: [...document.querySelectorAll('#members tr')].map(function (tr) { return tr.textContent.trim().slice(0, 20); })
+    });
+  })()`);
+  const added = JSON.parse(addMemberUi.value ?? '{}');
+  check('直接加人能把人加进成员列表', (added.members ?? []).some((row) => row.includes('dave')), `hint=${added.hint} members=${(added.members ?? []).join('|')}`);
+
   console.log(`\n  ---- 页面上的按钮 ----\n  ${(join.buttons ?? []).join(' ｜ ')}`);
 
   const failed = checks.filter((item) => !item.ok);

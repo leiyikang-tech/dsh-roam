@@ -51,6 +51,9 @@ import {
   applyProjectInviteByToken,
   changeMemberRole,
   createProject,
+  createProjectSpace,
+  listProjectSpaces,
+  addProjectMemberDirect,
   createProjectInvite,
   listProjectInvites,
   decideProjectInvite,
@@ -2757,7 +2760,10 @@ export function domainRoutes(): RouteSpec[] {
 
     // API-PL-PROJECT：项目容器 + 成员与邀请 + 角色（D1/D3/D4）
     r('createProject', 'POST', '/projects', 'API-PL-PROJECT', scope('task', 'write'), createProject),
-    r('listProjects', 'GET', '/projects', 'API-PL-PROJECT', scope('task', 'read'), listProjects),
+    r('listProjectSpaces', 'GET', '/project-spaces', 'API-PL-PROJECT', scope('task', 'read'), listProjectSpaces as never),
+  r('createProjectSpace', 'POST', '/project-spaces', 'API-PL-PROJECT', scope('task', 'write'), createProjectSpace as never),
+  r('addProjectMemberDirect', 'POST', '/projects/{projectId}/members', 'API-PL-PROJECT', scope('task', 'write'), addProjectMemberDirect as never),
+  r('listProjects', 'GET', '/projects', 'API-PL-PROJECT', scope('task', 'read'), listProjects),
     r('getProject', 'GET', '/projects/{projectId}', 'API-PL-PROJECT', scope('task', 'read'), getProject),
     r('listProjectMembers', 'GET', '/projects/{projectId}/members', 'API-PL-PROJECT', scope('task', 'read'), listProjectMembers),
     r('listProjectInvites', 'GET', '/projects/{projectId}/invites', 'API-PL-PROJECT', scope('task', 'read'), listProjectInvites as never),
