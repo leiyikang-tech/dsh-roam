@@ -1,5 +1,5 @@
 {
-  "version": "0.1.45",
+  "version": "0.1.55",
   "bootstrapSha1": "bd0891cc4cadbbfb",
   "kernelSha1": "f6ff4e577d35ec4d",
   "tools": [
@@ -33,7 +33,7 @@
     },
     {
       "name": "roam_task_list",
-      "spec": "e81fb8617ae02057"
+      "spec": "98155f0b3a79dbcc"
     },
     {
       "name": "roam_task_thread",

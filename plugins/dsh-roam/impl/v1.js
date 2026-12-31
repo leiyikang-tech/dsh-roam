@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.54';
+export const IMPL_VERSION = '0.1.55';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -309,7 +309,7 @@ const renderDiagnostics = (value) => {
   const statusText = HTTP_STATUS_CN[http.status] ?? http.status ?? '未知';
   const httpLine =
     http.status === 'registered' || http.status === 'registered-legacy'
-      ? `HTTP 面：${statusText}（${http.host ?? '?'}:${http.port ?? '?'}，自请求 ${http.selfRequestStatus ?? '未测'}）`
+      ? `HTTP 面：${statusText}（${http.host ?? '未知'}:${http.port ?? '未知'}，自请求 ${http.selfRequestStatus ?? '未测'}）`
       : `HTTP 面：${statusText}${http.message ? `（${http.message}）` : ''}`;
   const version = bundle.version ?? {};
   const driftLine = version.stale
@@ -317,7 +317,7 @@ const renderDiagnostics = (value) => {
     : null;
   const lines = [
     httpLine,
-    `工具：${bundle.tools ?? '?'} 个 ｜ 引导层：${bundle.bootstrap?.bootstrap ?? '?'} ｜ 实现：${bundle.bootstrap?.implVersion ?? '?'}${bundle.bootstrap?.live ? '（热更新生效中）' : '（未生效）'}`,
+    `工具：${bundle.tools ?? '未知'} 个 ｜ 引导层：${bundle.bootstrap?.bootstrap ?? '未知'} ｜ 实现：${bundle.bootstrap?.implVersion ?? '未知'}${bundle.bootstrap?.live ? '（热更新生效中）' : '（未生效）'}`,
     driftLine,
     `守卫：${guard.status === 'registered' ? '已生效' : guard.status ?? '未知'}${Array.isArray(guard.tools) ? `（守着 ${guard.tools.join('、')}）` : ''}`,
     `账本：${ledger.tasks ?? 0} 个任务${
