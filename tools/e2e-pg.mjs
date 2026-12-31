@@ -225,7 +225,18 @@ const main = async () => {
 
       const audit = (await call(PORT_A, 'GET', '/audit?limit=500')).body.data;
       assert(audit.verified === true, `清理后审计链应仍可校验，断点 ${audit.brokenAt}`);
-      const listed = (await call(PORT_A, 'GET', '/tasks?limit=500')).body.data.items.length;
+      const listed = (await (async () => {
+    const seen = new Set();
+    let cursor = null;
+    for (let page = 0; page < 20; page += 1) {
+      const query = '/tasks?limit=200' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
+      const payload = (await call(PORT_A, 'GET', query)).body.data;
+      for (const item of payload.items ?? []) seen.add(item.taskId ?? item.id);
+      if (payload.hasMore !== true || !payload.nextCursor) break;
+      cursor = payload.nextCursor;
+    }
+    return seen.size;
+  })());
       assert(listed < before, `任务数应该变少：${before} → ${listed}`);
       return `${before} → ${listed} 条 ｜ 审计 ${audit.total} 条 verified=true`;
     });
