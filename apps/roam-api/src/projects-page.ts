@@ -279,7 +279,13 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       opt.headers["idempotency-key"] = idem();
       opt.body = JSON.stringify(body);
     }
-    var res = await fetch(BASE + path, opt);
+    var res;
+    try {
+      res = await fetch(BASE + path, opt);
+    } catch (networkError) {
+      showNetBanner();
+      throw new Error("连不上控制面");
+    }
     var text = await res.text();
     var json = null;
     try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
@@ -289,6 +295,16 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       throw err;
     }
     return json && json.data;
+  }
+
+  // 断网横幅：挂在 body 最前面，不依赖任何会被隐藏的容器
+  function showNetBanner() {
+    if (document.getElementById("net-banner")) return;
+    var bar = document.createElement("div");
+    bar.id = "net-banner";
+    bar.style.cssText = "background:#5a1f1f;color:#ffd9d9;padding:8px 14px;font-size:13px";
+    bar.textContent = "连不上控制面：页面数据可能不是最新的，网络恢复后刷新即可";
+    document.body.insertBefore(bar, document.body.firstChild);
   }
 
   function fail(e) {

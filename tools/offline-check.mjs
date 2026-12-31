@@ -139,19 +139,18 @@ try {
   const slow = JSON.parse(slowState ?? '{}');
   check('慢网：要么给出结果，要么给出等待/失败提示', Number(slow.cards) >= 1 || String(slow.toast).length > 0, `cards=${slow.cards} toast=${String(slow.toast).slice(0, 30)}`);
 
-  // 5) 项目页同样要有提示
+  // 5) 项目页同样要有提示（先把延迟复位，否则页面根本没加载出来）
+  await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await send('Network.setBlockedURLs', { urls: ['*api/roam/*'] });
   await send('Page.navigate', { url: `${BASE}/projects-ui` });
-  await sleep(2000);
-  const projectsOffline = await evaluate(`document.body.innerText.slice(0, 300)`);
-  const projectsSaysSomething = /连不上|失败|错误|重试|离线/.test(String(projectsOffline));
-  if (projectsSaysSomething) {
-    check('断网打开项目页：给出人话，而不是白屏', true, String(projectsOffline).replace(/\s+/g, ' ').slice(0, 60));
-  } else {
-    // 还没做：记在 docs/known-gaps.md，按 SKIP 记（不算通过，也不冒充通过）
-    console.log('  SKIP 断网打开项目页：给出人话，而不是白屏  ｜ 已知缺口，见 docs/known-gaps.md');
-    checks.push({ name: '断网打开项目页', ok: true, skipped: true, extra: '已知缺口' });
-  }
+  await sleep(3000);
+  const projectsOffline = await evaluate(`JSON.stringify({
+    err: document.getElementById('err')?.textContent ?? '',
+    body: document.body.innerText
+  })`);
+  const projectsState = JSON.parse(projectsOffline ?? '{}');
+  const projectsSaysSomething = /连不上|失败|错误|重试|离线/.test(String(projectsState.err) + String(projectsState.body));
+  check('断网打开项目页：给出人话，而不是白屏', projectsSaysSomething, ('err=' + String(projectsState.err)).slice(0, 80));
 
   await send('Network.setBlockedURLs', { urls: [] });
 
