@@ -143,8 +143,18 @@ try {
 
   const share = await call('POST', `/tasks/${taskId}/share-links`, { expiresInMinutes: 60 });
   check('生成分享链接', typeof share.data.token === 'string' && share.data.token.length === 48, share.data.url);
+  const publicPage = await fetch(`${BASE}/share/${share.data.token}`);
+  const pageHtml = await publicPage.text();
+  check('公开页免登录可看', publicPage.ok && pageHtml.includes('只读分享'), `HTTP ${publicPage.status}`);
+  check('公开页不含产物内容', !pageHtml.includes('三家报价如下'), '名字可有、内容不该有');
+  const publicData = await fetch(`${BASE}/share/${share.data.token}/data.json`);
+  const publicView = (await publicData.json()).data;
+  check('公开 JSON 有标题与产物清单', publicView.task.title.includes('三家报价') && publicView.artifacts.length === 1);
+
   const revoked = await call('POST', `/share-links/${share.data.shareId}/revoke`, {});
   check('撤销分享链接', Boolean(revoked.data.revokedAt));
+  const afterRevoke = await fetch(`${BASE}/share/${share.data.token}`);
+  check('撤销后公开页 410', afterRevoke.status === 410, `HTTP ${afterRevoke.status}`);
 
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n${checks.length - failed.length}/${checks.length} 项通过`);

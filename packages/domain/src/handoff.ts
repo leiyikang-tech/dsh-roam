@@ -179,6 +179,8 @@ export const exportHandoffPackage: Handler = async (input) => {
  * 只存 token 的 sha256 —— 库被读走也拿不到能用的链接。
  */
 export const shareLinks = { collection: 'share_link', prefix: 'shr' };
+/** 索引放在一个固定租户下：公开访问时只知道 token，无法先确定租户 */
+export const SHARE_INDEX_TENANT = '__share';
 
 export const createShareLink: Handler = async (input) => {
   const taskId = param(input, 'taskId');
@@ -196,6 +198,15 @@ export const createShareLink: Handler = async (input) => {
   const expiresAt = new Date(Date.parse(at) + minutes * 60_000).toISOString();
   const shareId = `${shareLinks.prefix}_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
 
+  const tokenHash = sha256(token);
+  // 公开页只拿到 token，不知道该去哪个租户查，所以在固定租户下放一条索引（只放哈希与路由信息）
+  await input.deps.store.put({
+    id: tokenHash,
+    tenantId: SHARE_INDEX_TENANT,
+    collection: 'share_index',
+    data: { tokenHash, tenantId: input.ctx.tenantId, shareId, taskId, expiresAt, createdAt: at },
+  });
+
   await input.deps.store.put({
     id: shareId,
     tenantId: input.ctx.tenantId,
@@ -203,7 +214,7 @@ export const createShareLink: Handler = async (input) => {
     data: {
       shareId,
       taskId,
-      tokenHash: sha256(token),
+      tokenHash,
       permission: 'read',
       createdBy: input.ctx.principalId,
       createdAt: at,
@@ -218,6 +229,66 @@ export const createShareLink: Handler = async (input) => {
     data: { shareId, taskId, token, expiresAt, url: `/share/${token}`, permission: 'read' },
   };
 };
+
+type AnyStore = { get: (tenantId: string, collection: string, id: string) => Promise<any>; list: (tenantId: string, collection: string, options?: any) => Promise<any>; put: (doc: any) => Promise<any> };
+
+export type ShareResolution =
+  | { ok: true; tenantId: string; taskId: string; shareId: string; expiresAt: string; uses: number }
+  | { ok: false; status: number; code: string; message: string };
+
+/**
+ * 用 token 换视图权限。四种失败要能分清：
+ *   不存在(404) / 已撤销(410) / 已过期(410) / 任务没了(404)
+ * 都返回 410/404 而不是 200 空页面——"打不开"和"打开了但没内容"是两件事。
+ */
+export async function resolveShareToken(store: AnyStore, clock: { now: () => Date }, token: string): Promise<ShareResolution> {
+  const tokenHash = sha256(token);
+  const index = await store.get(SHARE_INDEX_TENANT, 'share_index', tokenHash);
+  if (!index) return { ok: false, status: 404, code: 'RESOURCE_NOT_FOUND', message: '链接不存在' };
+  const link = await store.get(index.data.tenantId, shareLinks.collection, String(index.data.shareId));
+  if (!link) return { ok: false, status: 404, code: 'RESOURCE_NOT_FOUND', message: '链接不存在' };
+  const data = link.data as Record<string, unknown>;
+  if (data.revokedAt) return { ok: false, status: 410, code: 'RESOURCE_GONE', message: '链接已被撤销' };
+  if (Date.parse(String(data.expiresAt)) < clock.now().getTime()) {
+    return { ok: false, status: 410, code: 'RESOURCE_GONE', message: `链接已于 ${String(data.expiresAt)} 过期` };
+  }
+  const task = await store.get(String(index.data.tenantId), 'task', String(data.taskId));
+  if (!task) return { ok: false, status: 404, code: 'RESOURCE_NOT_FOUND', message: '任务已不存在' };
+
+  // 计数：谁看的不记（本来就不知道），只记被看了几次
+  const at = clock.now().toISOString();
+  await store.put({
+    id: link.id,
+    tenantId: index.data.tenantId,
+    collection: shareLinks.collection,
+    data: { ...data, uses: Number(data.uses ?? 0) + 1, lastUsedAt: at },
+  });
+  return { ok: true, tenantId: String(index.data.tenantId), taskId: String(data.taskId), shareId: String(data.shareId), expiresAt: String(data.expiresAt), uses: Number(data.uses ?? 0) + 1 };
+}
+
+/** 公开视图：只给"能公开的"——任务标题/状态/计划项/产物清单，不给事件链、不给产物内容、不给内部 id 之外的东西 */
+export async function buildSharedView(store: AnyStore, tenantId: string, taskId: string) {
+  const task = await store.get(tenantId, 'task', taskId);
+  const data = task.data as Record<string, unknown>;
+  const plan = await store.list(tenantId, 'task_plan_item', { limit: 200, filter: { taskId } });
+  const artifacts = await store.list(tenantId, 'task_artifact', { limit: 100, filter: { taskId } });
+  return {
+    task: {
+      title: String(data.title ?? ''),
+      state: String(data.state ?? ''),
+      goal: data.goal ? String(data.goal) : null,
+      assignee: data.assignee ? String(data.assignee) : null,
+      updatedAt: String(data.updatedAt ?? data.createdAt ?? ''),
+    },
+    planItems: plan.items
+      .map((doc: any) => doc.data as Record<string, unknown>)
+      .filter((item: Record<string, unknown>) => !item.deletedAt)
+      .map((item: Record<string, unknown>) => ({ title: String(item.title ?? ''), status: String(item.status ?? ''), dueAt: item.dueAt ?? null })),
+    artifacts: artifacts.items
+      .map((doc: any) => doc.data as Record<string, unknown>)
+      .map((item: Record<string, unknown>) => ({ name: String(item.name ?? ''), size: Number(item.size ?? 0), sha256: String(item.sha256 ?? '').slice(0, 16), createdAt: String(item.createdAt ?? '') })),
+  };
+}
 
 export const revokeShareLink: Handler = async (input) => {
   const shareId = param(input, 'shareId');

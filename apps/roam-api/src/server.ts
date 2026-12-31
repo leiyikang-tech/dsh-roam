@@ -13,6 +13,8 @@ import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
 import { verifyBpmSignature } from '../../../packages/security/src/index.ts';
 import { BOARD_HTML } from './board-page.ts';
 import { PROJECTS_HTML } from './projects-page.ts';
+import { renderShareError, renderSharedPage } from './share-page.ts';
+import { buildSharedView, resolveShareToken } from '../../../packages/domain/src/handoff.ts';
 import { auditedTaskPort, withA2AIdentity } from './a2a-audit.ts';
 import { contextOf, tokenBoundIdentity } from '../../../packages/api-runtime/src/index.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
@@ -29,7 +31,7 @@ const escapeHtml = (value: string): string =>
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.68';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.69';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -302,6 +304,34 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     version: ROAM_SERVICE_VERSION,
   });
   const origin = () => process.env.ROAM_PUBLIC_BASE_URL ?? 'http://127.0.0.1:7788';
+
+  // ---- 公开分享页（免鉴权）：只读、可撤销、可过期 ----
+  // 这是唯一个一个"外部能看"的入口，所以边界写在页面自身：不给事件链、不给产物内容。
+  app.get('/share/:token', async (req: any, reply) => {
+    const token = String((req.params as Record<string, string>).token ?? '');
+    const resolved = await resolveShareToken(bundle.store as any, bundle.deps.clock, token);
+    if (!resolved.ok) {
+      return reply.code(resolved.status).type('text/html; charset=utf-8').send(renderShareError(resolved.status, resolved.message));
+    }
+    const view = await buildSharedView(bundle.store as any, resolved.tenantId, resolved.taskId);
+    return reply
+      .code(200)
+      .type('text/html; charset=utf-8')
+      .header('cache-control', 'no-store')
+      .header('referrer-policy', 'no-referrer')
+      .send(renderSharedPage({ ...view, expiresAt: resolved.expiresAt, uses: resolved.uses }, token));
+  });
+
+  app.get('/share/:token/data.json', async (req: any, reply) => {
+    const token = String((req.params as Record<string, string>).token ?? '');
+    const resolved = await resolveShareToken(bundle.store as any, bundle.deps.clock, token);
+    if (!resolved.ok) return reply.code(resolved.status).send({ error: { code: resolved.code, message: resolved.message } });
+    const view = await buildSharedView(bundle.store as any, resolved.tenantId, resolved.taskId);
+    return reply
+      .code(200)
+      .header('cache-control', 'no-store')
+      .send({ data: { ...view, expiresAt: resolved.expiresAt, uses: resolved.uses } });
+  });
 
   app.get('/.well-known/agent-card.json', async (_req, reply) => reply.code(200).send(a2a.agentCard(origin())));
 
