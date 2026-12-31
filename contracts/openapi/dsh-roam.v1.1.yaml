@@ -6291,7 +6291,7 @@ paths:
       tags:
         - PL
       parameters:
-        - &a3
+        - &a6
           name: Idempotency-Key
           in: header
           required: true
@@ -6339,7 +6339,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: &a1
+                  data: &a4
                     type: object
                     properties:
                       projectId:
@@ -6376,7 +6376,7 @@ paths:
                       - projectId
                       - name
                     additionalProperties: true
-                  meta: &a2
+                  meta: &a5
                     $ref: "#/components/schemas/ResponseMeta"
                 required:
                   - data
@@ -6409,14 +6409,14 @@ paths:
                     properties:
                       items:
                         type: array
-                        items: *a1
+                        items: *a4
                       total:
                         type: integer
                     required:
                       - items
                       - total
                     additionalProperties: true
-                  meta: *a2
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6448,8 +6448,8 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: *a1
-                  meta: *a2
+                  data: *a4
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6498,7 +6498,7 @@ paths:
                       - items
                       - total
                     additionalProperties: true
-                  meta: *a2
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6526,7 +6526,7 @@ paths:
           required: true
           schema:
             type: string
-        - *a3
+        - *a6
       requestBody:
         required: false
         content:
@@ -6568,7 +6568,7 @@ paths:
                       - token
                       - status
                     additionalProperties: true
-                  meta: *a2
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6598,7 +6598,7 @@ paths:
           required: true
           schema:
             type: string
-        - *a3
+        - *a6
       requestBody:
         required: false
         content:
@@ -6631,7 +6631,7 @@ paths:
                       - inviteId
                       - status
                     additionalProperties: true
-                  meta: *a2
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6659,7 +6659,7 @@ paths:
           required: true
           schema:
             type: string
-        - *a3
+        - *a6
       requestBody:
         required: true
         content:
@@ -6700,7 +6700,7 @@ paths:
                       - inviteId
                       - status
                     additionalProperties: true
-                  meta: *a2
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6735,7 +6735,7 @@ paths:
           required: true
           schema:
             type: string
-        - *a3
+        - *a6
       requestBody:
         required: true
         content:
@@ -6771,7 +6771,7 @@ paths:
                       - principalId
                       - role
                     additionalProperties: true
-                  meta: *a2
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6806,7 +6806,7 @@ paths:
           required: true
           schema:
             type: string
-        - *a3
+        - *a6
       responses:
         "200":
           description: 成功
@@ -6826,7 +6826,7 @@ paths:
                       - principalId
                       - status
                     additionalProperties: true
-                  meta: *a2
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6885,7 +6885,7 @@ paths:
                       - items
                       - total
                     additionalProperties: true
-                  meta: *a2
+                  meta: *a5
                 required:
                   - data
                   - meta
@@ -6900,7 +6900,423 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/Unprocessable"
-
+  /projects/{projectId}/assets:
+    post:
+      operationId: createAsset
+      summary: 资产入库（v1；入库前先算配额）
+      description: "内容两种给法：contentBase64（自带或服务端算 sha256）或引用已有工件 artifactId。Contract: API-PL-ASSET. Requirements: D7. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - &a19
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                kind: &a20
+                  type: string
+                  enum:
+                    - doc
+                    - sheet
+                    - slide
+                    - pdf
+                    - image
+                    - video
+                    - audio
+                    - web
+                    - markdown
+                    - other
+                contentType: &a21
+                  type: string
+                sha256: &a22
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                contentBase64: &a23
+                  type: string
+                artifactId: &a24
+                  type: string
+                note: &a25
+                  type: string
+                  maxLength: 200
+              required:
+                - name
+              additionalProperties: false
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: &a7
+                    type: object
+                    properties:
+                      assetId: &a9
+                        type: string
+                      name: &a10
+                        type: string
+                      kind: &a11
+                        type: string
+                      currentVersion: &a12
+                        type: integer
+                      versionCount: &a13
+                        type: integer
+                      size: &a14
+                        type: integer
+                      sha256: &a15
+                        type: string
+                      contentType: &a16
+                        type: string
+                      updatedAt: &a17
+                        type: string
+                      createdBy: &a18
+                        type: string
+                    required:
+                      - assetId
+                      - name
+                      - currentVersion
+                      - size
+                    additionalProperties: true
+                  meta: &a8
+                    $ref: "#/components/schemas/ResponseMeta"
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    get:
+      operationId: listAssets
+      summary: 资产清单（不含内容）+ 当前用量
+      description: "Contract: API-PL-ASSET. Requirements: D7. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items: *a7
+                      total:
+                        type: integer
+                      usage: &a26
+                        type: object
+                        properties:
+                          usedBytes:
+                            type: integer
+                          quotaBytes:
+                            type: integer
+                          remainingBytes:
+                            type: integer
+                            nullable: true
+                          assetCount:
+                            type: integer
+                          byKind:
+                            type: object
+                            additionalProperties:
+                              type: integer
+                        required:
+                          - usedBytes
+                          - quotaBytes
+                          - assetCount
+                        additionalProperties: true
+                    required:
+                      - items
+                      - total
+                      - usage
+                    additionalProperties: true
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/assets/{assetId}:
+    get:
+      operationId: getAsset
+      summary: 资产详情（含版本历史，不含内容）
+      description: "Contract: API-PL-ASSET. Requirements: D7. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      assetId: *a9
+                      name: *a10
+                      kind: *a11
+                      currentVersion: *a12
+                      versionCount: *a13
+                      size: *a14
+                      sha256: *a15
+                      contentType: *a16
+                      updatedAt: *a17
+                      createdBy: *a18
+                      versions:
+                        type: array
+                        items:
+                          type: object
+                    required:
+                      - assetId
+                    additionalProperties: true
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/assets/{assetId}/versions:
+    post:
+      operationId: addAssetVersion
+      summary: 追加版本（旧版本保留；配额按差额算）
+      description: "同内容再传按幂等返回 duplicate:true，不造空版本。Contract: API-PL-ASSET. Requirements: D7. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a19
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind: *a20
+                contentType: *a21
+                sha256: *a22
+                contentBase64: *a23
+                artifactId: *a24
+                note: *a25
+              additionalProperties: false
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      assetId:
+                        type: string
+                      currentVersion:
+                        type: integer
+                      size:
+                        type: integer
+                      sha256:
+                        type: string
+                      duplicate:
+                        type: boolean
+                      usedBytes:
+                        type: integer
+                    required:
+                      - assetId
+                      - currentVersion
+                    additionalProperties: true
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/assets/{assetId}/delete:
+    post:
+      operationId: deleteAsset
+      summary: 软删除资产（配额立刻释放，内容留库可恢复）
+      description: "Contract: API-PL-ASSET. Requirements: D7. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a19
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      assetId:
+                        type: string
+                      deletedAt:
+                        type: string
+                      usedBytes:
+                        type: integer
+                    required:
+                      - assetId
+                      - deletedAt
+                    additionalProperties: true
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /projects/{projectId}/usage:
+    get:
+      operationId: getProjectUsage
+      summary: 项目用量（配额/已用/按类型）
+      description: "Contract: API-PL-ASSET. Requirements: D7. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
 components:
   securitySchemes:
     bearerAuth:

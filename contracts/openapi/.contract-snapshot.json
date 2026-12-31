@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T06:37:53.319Z",
+  "generatedAt": "2026-12-31T06:49:08.316Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3214,6 +3214,173 @@
       ],
       "params": [
         "limit:query:optional",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listAssets": {
+      "method": "GET",
+      "path": "/projects/{projectId}/assets",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "createAsset": {
+      "method": "POST",
+      "path": "/projects/{projectId}/assets",
+      "source": "paths",
+      "requestProps": [
+        "artifactId",
+        "contentBase64",
+        "contentType",
+        "kind",
+        "name",
+        "note",
+        "sha256"
+      ],
+      "requestRequired": [
+        "name"
+      ],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {
+        "kind": [
+          "doc",
+          "sheet",
+          "slide",
+          "pdf",
+          "image",
+          "video",
+          "audio",
+          "web",
+          "markdown",
+          "other"
+        ]
+      }
+    },
+    "getAsset": {
+      "method": "GET",
+      "path": "/projects/{projectId}/assets/{assetId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "assetId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "addAssetVersion": {
+      "method": "POST",
+      "path": "/projects/{projectId}/assets/{assetId}/versions",
+      "source": "paths",
+      "requestProps": [
+        "artifactId",
+        "contentBase64",
+        "contentType",
+        "kind",
+        "note",
+        "sha256"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "assetId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {
+        "kind": [
+          "doc",
+          "sheet",
+          "slide",
+          "pdf",
+          "image",
+          "video",
+          "audio",
+          "web",
+          "markdown",
+          "other"
+        ]
+      }
+    },
+    "deleteAsset": {
+      "method": "POST",
+      "path": "/projects/{projectId}/assets/{assetId}/delete",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "assetId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "getProjectUsage": {
+      "method": "GET",
+      "path": "/projects/{projectId}/usage",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
         "projectId:path:required"
       ],
       "enums": {}

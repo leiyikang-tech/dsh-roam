@@ -1,5 +1,5 @@
 /**
- * 契约一致性测试：验证 117 项 REST 操作全部注册、方法/路径与冻结 spec 一致，
+ * 契约一致性测试：验证 123 项 REST 操作全部注册、方法/路径与冻结 spec 一致，
  * 且每个操作都能返回规范包络（成功 data+meta / 失败 error+meta）。
  * 这是"完整实现"的最低门槛：没有漏项、没有野生路由。
  */
@@ -27,7 +27,7 @@ const authHeaders = {
   'idempotency-key': 'idem-contract-0000001',
 };
 
-test('117 项 REST 操作全部注册，无遗漏无多余', () => {
+test('123 项 REST 操作全部注册，无遗漏无多余', () => {
   const registered = new Set(routes.map((r) => r.operationId));
   const missing = restOps.filter((op: any) => !registered.has(op.operationId)).map((op: any) => op.operationId);
   assert.deepEqual(missing, [], `未实现的 REST 操作：${missing.join(', ')}`);

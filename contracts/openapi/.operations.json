@@ -1,15 +1,16 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T06:37:26.878Z",
-  "total": 127,
+  "generatedAt": "2026-12-31T06:49:08.927Z",
+  "total": 133,
   "transport": {
-    "rest": 117,
+    "rest": 123,
     "internal": 7,
     "sse": 2,
     "ws": 1
   },
   "contracts": {
     "API-DURABLE": 6,
+    "API-PL-ASSET": 6,
     "API-TS-BOARD": 8,
     "API-TS-CONTINUITY": 6,
     "API-PL-PROJECT": 10,
@@ -77,6 +78,52 @@
         }
       ],
       "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "addAssetVersion",
+      "method": "POST",
+      "path": "/projects/{projectId}/assets/{assetId}/versions",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-ASSET",
+      "summary": "追加版本（旧版本保留；配额按差额算）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "assetId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
       "requestSchema": null,
       "responseSchema": null,
       "security": [
@@ -866,6 +913,47 @@
       ]
     },
     {
+      "operationId": "createAsset",
+      "method": "POST",
+      "path": "/projects/{projectId}/assets",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-ASSET",
+      "summary": "资产入库（v1；入库前先算配额）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "createHostFileTransfer",
       "method": "POST",
       "path": "/hosts/{hostId}/file-transfers",
@@ -1469,6 +1557,52 @@
       ]
     },
     {
+      "operationId": "deleteAsset",
+      "method": "POST",
+      "path": "/projects/{projectId}/assets/{assetId}/delete",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-ASSET",
+      "summary": "软删除资产（配额立刻释放，内容留库可恢复）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "assetId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "deleteNotificationSubscription",
       "method": "DELETE",
       "path": "/notification-subscriptions/{subscriptionId}",
@@ -1696,6 +1830,47 @@
       ]
     },
     {
+      "operationId": "getAsset",
+      "method": "GET",
+      "path": "/projects/{projectId}/assets/{assetId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-ASSET",
+      "summary": "资产详情（含版本历史，不含内容）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "assetId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "getMediaStatus",
       "method": "GET",
       "path": "/media/{mediaId}",
@@ -1801,6 +1976,41 @@
       ],
       "contract": "API-PL-PROJECT",
       "summary": "项目详情（含成员与我的角色）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getProjectUsage",
+      "method": "GET",
+      "path": "/projects/{projectId}/usage",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-ASSET",
+      "summary": "项目用量（配额/已用/按类型）",
       "successStatus": 200,
       "errorStatuses": [
         400,
@@ -2526,6 +2736,41 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/IssueCredentialLeaseRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listAssets",
+      "method": "GET",
+      "path": "/projects/{projectId}/assets",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-ASSET",
+      "summary": "资产清单（不含内容）+ 当前用量",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

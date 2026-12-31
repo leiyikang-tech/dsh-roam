@@ -526,11 +526,11 @@ export const rules: Rule[] = [
           });
         }
       };
-      expect('REST 操作', rest, 117);
+      expect('REST 操作', rest, 123);
       expect('内部契约操作', internal, 7);
       expect('SSE 操作', sse, 2);
       expect('WS 操作', ws, 1);
-      expect('总操作', rest + internal + sse + ws, 127);
+      expect('总操作', rest + internal + sse + ws, 133);
       expect('契约包', contracts.size, EXPECTED_CONTRACTS.length);
 
       const missing = EXPECTED_CONTRACTS.filter((c) => !contracts.has(c));
@@ -579,6 +579,8 @@ export const EXPECTED_CONTRACTS: readonly string[] = [
   'API-TS-CONTINUITY',
   // 项目容器 / 成员邀请 / 角色：0.1.62 新增
   'API-PL-PROJECT',
+  // 项目资产库（配额/版本）：0.1.64 新增
+  'API-PL-ASSET',
   'API-DURABLE',
   'API-SS-001',
   'API-SS-003',

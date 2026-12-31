@@ -111,6 +111,20 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       <tbody id="members"></tbody>
     </table>
 
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0">资产</h2>
+      <span class="hint" id="usage"></span>
+    </div>
+    <div class="row" style="margin:8px 0 10px">
+      <input type="file" id="file-input" />
+      <button id="btn-upload">上传</button>
+      <span class="hint">单文件 ≤1 MiB；超配额会被明确拒</span>
+    </div>
+    <table>
+      <thead><tr><th>名称</th><th>版本</th><th>大小</th><th>更新</th><th></th></tr></thead>
+      <tbody id="assets"></tbody>
+    </table>
+
     <h2 style="margin-top:16px">动态</h2>
     <div class="feed" id="activity"><div class="empty">还没加载</div></div>
   </section>
@@ -261,6 +275,81 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     });
   }
 
+  function kindOf(name) {
+    var ext = String(name || "").split(".").pop().toLowerCase();
+    if (["md", "markdown", "txt"].indexOf(ext) >= 0) return "markdown";
+    if (["png", "jpg", "jpeg", "gif", "webp"].indexOf(ext) >= 0) return "image";
+    if (["pdf"].indexOf(ext) >= 0) return "pdf";
+    if (["doc", "docx"].indexOf(ext) >= 0) return "doc";
+    if (["xls", "xlsx", "csv"].indexOf(ext) >= 0) return "sheet";
+    if (["ppt", "pptx"].indexOf(ext) >= 0) return "slide";
+    if (["html", "htm"].indexOf(ext) >= 0) return "web";
+    return "other";
+  }
+
+  function bytes(n) {
+    var v = Number(n || 0);
+    if (v < 1024) return v + " B";
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
+    return (v / 1024 / 1024).toFixed(2) + " MB";
+  }
+
+  function readFileBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result).split(",")[1] || ""); };
+      reader.onerror = function () { reject(new Error("读取文件失败")); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function loadAssets() {
+    if (!state.current) return;
+    var data = await api("GET", "/projects/" + state.current.projectId + "/assets");
+    var usage = data.usage || { usedBytes: 0, assetCount: 0 };
+    var quota = state.current.assetQuotaBytes || 0;
+    el("usage").textContent = "已用 " + bytes(usage.usedBytes) + " / " + (quota ? bytes(quota) : "无上限") +
+      " · " + usage.assetCount + " 个资产";
+    var box = el("assets");
+    if (!data.items || data.items.length === 0) { box.innerHTML = '<tr><td colspan="5" class="empty">还没有资产</td></tr>'; return; }
+    box.innerHTML = "";
+    data.items.forEach(function (a) {
+      var tr = document.createElement("tr");
+      tr.innerHTML = '<td>' + esc(a.name) + '</td>' +
+        '<td>v' + esc(a.currentVersion) + (a.versionCount > 1 ? ' <span class="hint">（共 ' + esc(a.versionCount) + ' 版）</span>' : '') + '</td>' +
+        '<td>' + bytes(a.size) + '</td>' +
+        '<td class="hint">' + esc(String(a.updatedAt || "").slice(0, 19).replace("T", " ")) + '</td>' +
+        '<td></td>';
+      var cell = tr.lastElementChild;
+      var rm = document.createElement("button");
+      rm.textContent = "删除";
+      rm.onclick = function () {
+        api("POST", "/projects/" + state.current.projectId + "/assets/" + a.assetId + "/delete", {})
+          .then(function () { ok("已删除"); return openProject(state.current.projectId); })
+          .catch(fail);
+      };
+      cell.appendChild(rm);
+      box.appendChild(tr);
+    });
+  }
+
+  async function uploadAsset() {
+    var input = el("file-input");
+    var file = input.files && input.files[0];
+    if (!file) { el("err").textContent = "先选一个文件"; return; }
+    if (file.size > 1024 * 1024) { el("err").textContent = "单文件上限 1 MiB（" + bytes(file.size) + "）"; return; }
+    var contentBase64 = await readFileBase64(file);
+    await api("POST", "/projects/" + state.current.projectId + "/assets", {
+      name: file.name,
+      kind: kindOf(file.name),
+      contentType: file.type || "application/octet-stream",
+      contentBase64: contentBase64,
+    });
+    input.value = "";
+    ok("已入库：" + file.name);
+    await openProject(state.current.projectId);
+  }
+
   async function openProject(projectId) {
     var data = await api("GET", "/projects/" + projectId);
     state.current = data;
@@ -274,6 +363,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     el("invite-box").hidden = true;
     await loadProjects();
     await loadActivity();
+    await loadAssets();
   }
 
   function decide(decision) {
@@ -289,6 +379,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   el("btn-refresh").onclick = function () { loadProjects().catch(fail); };
   el("btn-new").onclick = function () { el("dlg-new").showModal(); };
   el("btn-activity").onclick = function () { loadActivity().catch(fail); };
+  el("btn-upload").onclick = function () { uploadAsset().catch(fail); };
   el("btn-invite").onclick = function () {
     if (!state.current) return;
     api("POST", "/projects/" + state.current.projectId + "/invites", { role: el("invite-role").value })

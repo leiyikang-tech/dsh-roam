@@ -13,6 +13,14 @@ import { MACHINES, apply as applyTransition, type Machine } from '../../state-ma
 import { decide as decideApproval, evaluate as evaluateApproval } from '../../approval/src/index.ts';
 import { advance as advanceWorkflow, type WorkflowDoc } from './durable.ts';
 import {
+  addAssetVersion,
+  createAsset,
+  deleteAsset,
+  getAsset,
+  getProjectUsage,
+  listAssets,
+} from './assets.ts';
+import {
   applyProjectInvite,
   changeMemberRole,
   createProject,
@@ -2654,6 +2662,14 @@ export function domainRoutes(): RouteSpec[] {
           },
         };
       }),
+
+    // API-PL-ASSET：项目资产库（配额 + 版本）
+    r('createAsset', 'POST', '/projects/{projectId}/assets', 'API-PL-ASSET', scope('task', 'write'), createAsset),
+    r('listAssets', 'GET', '/projects/{projectId}/assets', 'API-PL-ASSET', scope('task', 'read'), listAssets),
+    r('getAsset', 'GET', '/projects/{projectId}/assets/{assetId}', 'API-PL-ASSET', scope('task', 'read'), getAsset),
+    r('addAssetVersion', 'POST', '/projects/{projectId}/assets/{assetId}/versions', 'API-PL-ASSET', scope('task', 'write'), addAssetVersion),
+    r('deleteAsset', 'POST', '/projects/{projectId}/assets/{assetId}/delete', 'API-PL-ASSET', scope('task', 'write'), deleteAsset),
+    r('getProjectUsage', 'GET', '/projects/{projectId}/usage', 'API-PL-ASSET', scope('task', 'read'), getProjectUsage),
 
     // API-PL-PROJECT：项目容器 + 成员与邀请 + 角色（D1/D3/D4）
     r('createProject', 'POST', '/projects', 'API-PL-PROJECT', scope('task', 'write'), createProject),

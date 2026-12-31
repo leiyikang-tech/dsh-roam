@@ -43,6 +43,26 @@ try {
   await call('POST', `/project-invites/${inviteId}/apply`, { note: '我负责财务测算' }, 'tok-bob');
   await call('POST', `/project-invites/${inviteId}/decide`, { decision: 'approve', role: 'editor' });
 
+  // 再放两个资产（一个引内容、一个走 sha256），让截图里能看到配额与版本
+  const doc = Buffer.from("# 投标要点\n第一条：工期\n第二条：报价\n", "utf8");
+  await call("POST", `/projects/${projectId}/assets`, {
+    name: "投标要点.md",
+    kind: "markdown",
+    contentType: "text/markdown",
+    contentBase64: doc.toString("base64"),
+  });
+  const sheet = Buffer.alloc(2048, 7);
+  const created2 = await call("POST", `/projects/${projectId}/assets`, {
+    name: "报价测算.xlsx",
+    kind: "sheet",
+    contentBase64: sheet.toString("base64"),
+  });
+  // 给它加个 v2，截图里就能看到"共 2 版"
+  await call("POST", `/projects/${projectId}/assets/${created2.json.data.assetId}/versions`, {
+    contentBase64: Buffer.alloc(2600, 8).toString("base64"),
+    note: "按最新汇率重算",
+  });
+
   await sleep(600);
   mkdirSync('dist/screens', { recursive: true });
   const shot = 'dist/screens/projects-ui.png';
