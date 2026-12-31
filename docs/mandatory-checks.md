@@ -156,6 +156,26 @@
 | 11.5 | 回滚位 | AUTO | 现存代际数 | ≥2（保留上一版） |
 | 11.6 | 版本号与 impl 一致 | AUTO | 对照 | 一致 |
 
+## 十二、OIDC 登录（公网部署必测）
+
+| # | 检查项 | 类型 | 验法 | 通过标准 |
+|---|---|---|---|---|
+| 12.1 | 未登录打开看板 | AUTO | `curl -sI $H/board` | 302 到 `/auth/login` |
+| 12.2 | 登录跳转带 PKCE/state/nonce | AUTO | 看 `/auth/login` 的 location | 带 `code_challenge`+`S256`+`state`+`nonce` |
+| 12.3 | 回调下发会话 cookie | AUTO | 走完 `/auth/callback` | `roam_session` HttpOnly |
+| 12.4 | 页面不嵌共享令牌 | AUTO | 抓 `/board` HTML | 不含 `roam-board` |
+| 12.5 | 身份来自 token claims | AUTO | `/auth/me` | principal/tenant 与 id_token 一致 |
+| 12.6 | 伪造 cookie 无效 | AUTO | 改一位再请求 | 401 或重新登录 |
+| 12.7 | 失效 token 被拒 | AUTO | 过期/换 aud 的 JWT | 401 |
+| 12.8 | 请求头自报身份无效 | AUTO | 带 `x-principal-id` 无 token | 401 |
+| 12.9 | 公司 IdP 真实登录 | MANUAL | 浏览器打开 `https://<域名>/board` | 跳公司登录并回到看板 |
+
+自动部分一条命令（自带迷你 IdP，不依赖公司环境）：
+
+```powershell
+node tools/oidc-login-check.mjs
+```
+
 ---
 
 ## 跑法

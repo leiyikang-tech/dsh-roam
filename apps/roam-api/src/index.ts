@@ -33,7 +33,8 @@ app
     }
     // 对 LAN 开放却没有令牌表：身份全靠请求头自报，等于谁都能声称自己是任何人。
     // 这里必须显式喊出来，不能让它悄悄跑。
-    if (host === '0.0.0.0' && !(process.env.ROAM_TOKENS ?? '').trim()) {
+    const oidcOn = Boolean((process.env.ROAM_OIDC_ISSUER ?? '').trim() && (process.env.ROAM_OIDC_CLIENT_ID ?? '').trim());
+    if (host === '0.0.0.0' && !oidcOn && !(process.env.ROAM_TOKENS ?? '').trim()) {
       console.warn(
         [
           '⚠ 已对 LAN 开放，但没有配置 ROAM_TOKENS：',
@@ -43,6 +44,16 @@ app
         ].join('\n'),
       );
     }
+    if (oidcOn) {
+      console.log(`身份校验：公司 OIDC 已启用（${process.env.ROAM_OIDC_ISSUER}）——JWT 验签通过才认，请求头身份一律忽略`);
+      if (!(process.env.ROAM_SESSION_SECRET ?? '').trim()) {
+        console.warn('⚠ 没配 ROAM_SESSION_SECRET：每次重启会话密钥都会变，所有人都要重新登录');
+      }
+      if (!/^https:/i.test(process.env.ROAM_PUBLIC_BASE_URL ?? '')) {
+        console.warn('⚠ ROAM_PUBLIC_BASE_URL 不是 https：会话 cookie 不会带 Secure，公网部署请上 TLS');
+      }
+    }
+
     if ((process.env.ROAM_TOKENS ?? '').trim()) {
       console.log('身份校验：ROAM_TOKENS 已配置（未知 token 一律 401，请求头里的身份被忽略）');
     }

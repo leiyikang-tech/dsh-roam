@@ -1,0 +1,31 @@
+{
+	# 证书自动申请（Let's Encrypt / ZeroSSL），前提是域名 A 记录已指到这台 VPS
+	email {$ACME_EMAIL}
+
+	{$ROAM_DOMAIN} {
+		encode zstd gzip
+
+		# 反代到 compose 内网的 api
+		reverse_proxy api:7788 {
+			# SSE / WebSocket 需要直通，别缓冲
+			flush_interval -1
+		}
+
+		# 看板与 API 都不该被别的站点 iframe 套走（点击劫持）
+		header {
+			X-Frame-Options DENY
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			-Server
+		}
+
+		# 健康检查不写访问日志，免得刷满
+		log {
+			output file /data/access.log {
+				roll_size 20mb
+				roll_keep 5
+			}
+		}
+	}
+}

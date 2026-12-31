@@ -13,16 +13,22 @@ import { ContextMapper } from '../../../packages/a2a/src/context-map.ts';
 import { verifyBpmSignature } from '../../../packages/security/src/index.ts';
 import { BOARD_HTML } from './board-page.ts';
 import { auditedTaskPort, withA2AIdentity } from './a2a-audit.ts';
-import { contextOf } from '../../../packages/api-runtime/src/index.ts';
+import { contextOf, tokenBoundIdentity } from '../../../packages/api-runtime/src/index.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
 import { PeerClient, PeerDispatcher } from '../../../packages/comm/src/transport-mcp.ts';
 import type { ApiRequest } from '../../../packages/api-runtime/src/index.ts';
+import { createOidcClient, oidcConfigFromEnv, OidcError, type OidcClient } from '../../../packages/api-runtime/src/oidc.ts';
+import { createHash, randomBytes } from 'node:crypto';
 
 const PREFIX = '/api/roam/v1';
+
+/** 页面注入用的最小转义：用户名来自 IdP，不能直接拼进 HTML */
+const escapeHtml = (value: string): string =>
+  value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch as '&'] ?? ch);
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.57';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.58';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -40,7 +46,11 @@ function toApiRequest(req: any): ApiRequest {
     query,
     headers,
     body: req.body ?? {},
-  };
+    // OIDC 钩子验完签挂在这里；必须带进 ApiRequest，否则 contextOf 看不到（一挂就白挂）
+    ...((req as { __identity?: unknown }).__identity !== undefined
+      ? { __identity: (req as { __identity?: unknown }).__identity }
+      : {}),
+  } as ApiRequest;
 }
 
 
@@ -123,6 +133,119 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     };
     return reply.code(storeOk ? 200 : 503).send(payload);
   });
+
+  /**
+   * OIDC：配了 ROAM_OIDC_ISSUER + ROAM_OIDC_CLIENT_ID 就启用。
+   *
+   * 两条入口共用一套验签：
+   *   - API 调用（插件/服务账号）：Authorization: Bearer <公司签发的 access/id token>
+   *   - 看板页面（人）：/auth/login → 公司 IdP → /auth/callback → 签名会话 cookie
+   *
+   * 关键点：一旦启用 OIDC，**不再接受"请求头自报身份"**。验签失败就挂 null，
+   * 让下游老老实实 401，而不是悄悄退回旧路径。
+   */
+  const oidcConfig = oidcConfigFromEnv();
+  const oidc: OidcClient | null = oidcConfig ? createOidcClient(oidcConfig, { ...(options.oidcFetch ? { fetch: options.oidcFetch } : {}) }) : null;
+  const sessionCookieName = 'roam_session';
+  const sessionTtlSeconds = Number(process.env.ROAM_SESSION_TTL_SECONDS ?? 8 * 3600);
+  const cookieSecure = /^https:/i.test(process.env.ROAM_PUBLIC_BASE_URL ?? '');
+
+  const readCookie = (req: any, name: string): string | undefined => {
+    const raw = String(req.headers.cookie ?? '');
+    for (const part of raw.split(';')) {
+      const [key, ...rest] = part.trim().split('=');
+      if (key === name) return rest.join('=');
+    }
+    return undefined;
+  };
+
+  const sessionOf = (req: any) => (oidc ? oidc.readSession(readCookie(req, sessionCookieName)) : null);
+
+  if (oidc) {
+    app.addHook('onRequest', async (req: any) => {
+      const authorization = String(req.headers.authorization ?? '');
+      const bearer = authorization.toLowerCase().startsWith('bearer ') ? authorization.slice(7).trim() : '';
+      // 只有三段式 JWT 才走 OIDC 验签；静态令牌（服务账号）留给 ROAM_TOKENS 那条路。
+      // 注意：不是 JWT 又不在令牌表里 → 明确置 null。留空（undefined）会退回"请求头自报身份"，
+      // 那等于配了 OIDC 还留着一个后门。
+      if (bearer.split('.').length !== 3) {
+        if (!tokenBoundIdentity(bearer)) req.__identity = null;
+        return;
+      }
+      try {
+        const claims = await oidc.verifyJwt(bearer);
+        req.__identity = oidc.identityFromClaims(claims);
+      } catch (error) {
+        req.__identity = null;
+        console.warn('OIDC 验签失败：', error instanceof OidcError ? `${error.code} ${error.message}` : String(error));
+      }
+    });
+  }
+
+  /** 看板页需要身份：OIDC 模式看会话 cookie，否则用原来的共享看板令牌 */
+  const boardIdentity = (req: any) => {
+    if (!oidc) return null;
+    return sessionOf(req);
+  };
+
+  if (oidc) {
+    app.get('/auth/login', async (req: any, reply) => {
+      const state = randomBytes(16).toString('base64url');
+      const nonce = randomBytes(16).toString('base64url');
+      const verifier = randomBytes(32).toString('base64url');
+      const challenge = createHash('sha256').update(verifier).digest('base64url');
+      const next = String((req.query as any)?.next ?? '/board');
+      const url = await oidc.authorizeUrl({ state, nonce, codeChallenge: challenge });
+      // 一次性凭据放进签名 cookie：回调时要能对上，又不能被篡改
+      const handshake = oidc.signSession({ principalId: `hc:${state}`, tenantId: JSON.stringify({ state, nonce, verifier, next }), scopes: [], exp: Math.floor(Date.now() / 1000) + 600 } as never);
+      return reply
+        .header('set-cookie', `roam_handshake=${handshake}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${cookieSecure ? '; Secure' : ''}`)
+        .code(302)
+        .header('location', url)
+        .send();
+    });
+
+    app.get('/auth/callback', async (req: any, reply) => {
+      const query = (req.query ?? {}) as Record<string, string>;
+      const handshakeRaw = readCookie(req, 'roam_handshake');
+      const handshake = handshakeRaw ? oidc.readSession(handshakeRaw) : null;
+      if (!handshake) return reply.code(400).type('text/html; charset=utf-8').send('<h1>登录已过期</h1><p>请<a href="/auth/login">重新登录</a>。</p>');
+      let pending: { state: string; nonce: string; verifier: string; next: string };
+      try {
+        pending = JSON.parse(handshake.tenantId);
+      } catch {
+        return reply.code(400).send({ error: { code: 'BAD_HANDSHAKE', message: '登录会话损坏' } });
+      }
+      if (query.state !== pending.state) return reply.code(400).send({ error: { code: 'STATE_MISMATCH', message: 'state 不匹配（可能的 CSRF）' } });
+      if (query.error) return reply.code(401).type('text/html; charset=utf-8').send(`<h1>登录被拒绝</h1><p>${String(query.error_description ?? query.error)}</p>`);
+
+      try {
+        const { claims } = await oidc.exchangeCode({ code: String(query.code ?? ''), codeVerifier: pending.verifier });
+        const identity = oidc.identityFromClaims(claims);
+        const session = oidc.signSession({ ...identity, exp: Math.floor(Date.now() / 1000) + sessionTtlSeconds });
+        const clearHandshake = `roam_handshake=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+        const setSession = `${sessionCookieName}=${session}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionTtlSeconds}${cookieSecure ? '; Secure' : ''}`;
+        return reply.header('set-cookie', [clearHandshake, setSession]).code(302).header('location', pending.next || '/board').send();
+      } catch (error) {
+        const message = error instanceof OidcError ? error.message : String(error);
+        return reply.code(401).type('text/html; charset=utf-8').send(`<h1>登录失败</h1><p>${message.replace(/[<>&]/g, '')}</p><p><a href="/auth/login">重试</a></p>`);
+      }
+    });
+
+    app.get('/auth/logout', async (_req, reply) =>
+      reply
+        .header('set-cookie', `${sessionCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`)
+        .code(302)
+        .header('location', '/board')
+        .send(),
+    );
+
+    app.get('/auth/me', async (req, reply) => {
+      const session = sessionOf(req);
+      if (!session) return reply.code(401).send({ error: { code: 'UNAUTHENTICATED', message: '未登录' } });
+      return reply.code(200).send({ data: { principalId: session.principalId, tenantId: session.tenantId, scopes: session.scopes, displayName: session.displayName ?? null } });
+    });
+  }
 
   // 保留原始请求体：BPM 签名针对字节计算，不能拿解析后的对象重算
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
@@ -375,15 +498,25 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
       .send(readFileSync(new URL('./board-model.mjs', import.meta.url), 'utf8')),
   );
 
-  app.get('/board', async (_req, reply) => {
+  app.get('/board', async (req, reply) => {
     // 看板是共享的：打开 URL 就要能看、能讨论、能推进，否则"共享板"名不副实。
     // 默认注入的是**可写**的看板令牌（board:guest）；网络不可信时设
     // ROAM_BOARD_READONLY=1，页面就只带 task.read，写操作会明确提示去加令牌。
+    //
+    // 配了 OIDC 之后这条老路就关掉：没有会话先去公司登录，页面里也不再嵌任何令牌。
+    const identity = boardIdentity(req);
+    if (oidc && !identity) {
+      return reply.code(302).header('location', '/auth/login?next=/board').send();
+    }
+
     const readOnly = process.env.ROAM_BOARD_READONLY === '1';
     const boardToken = (process.env.ROAM_BOARD_TOKEN ?? (readOnly ? 'roam-board-ro' : 'roam-board')).trim();
+    const mode = oidc ? 'oidc' : readOnly ? 'readonly' : 'write';
+    const user = identity ? String(identity.displayName ?? identity.principalId) : '';
     const html = BOARD_HTML
-      .replace('__ROAM_BOARD_TOKEN__', boardToken)
-      .replace('__ROAM_BOARD_MODE__', readOnly ? 'readonly' : 'write');
+      .replace('__ROAM_BOARD_TOKEN__', oidc ? '' : boardToken)
+      .replace('__ROAM_BOARD_MODE__', mode)
+      .replace('__ROAM_USER__', escapeHtml(user));
     return reply.code(200).type('text/html; charset=utf-8').send(html);
   });
 

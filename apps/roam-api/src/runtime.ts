@@ -37,6 +37,8 @@ export interface RuntimeOptions {
   unitOfWork?: UnitOfWork;
   /** Outbox 写入失败的回调（默认收集在 bundle.outboxErrors 里便于排查） */
   onOutboxError?: (error: unknown) => void;
+  /** 测试用：注入 OIDC 的 fetch（不打真实 IdP） */
+  oidcFetch?: typeof fetch;
 }
 
 export interface RuntimeBundle {

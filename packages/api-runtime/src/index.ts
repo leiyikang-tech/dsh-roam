@@ -161,11 +161,45 @@ function parseTokenMap(raw: string): Map<string, { principalId: string; tenantId
   return map;
 }
 
+/** 供服务端判断"这个 Bearer 是不是静态令牌表里的服务账号" */
+export function tokenBoundIdentity(token: string): { principalId: string; tenantId: string; scopes: string[] } | undefined {
+  if (!token) return undefined;
+  return parseTokenMap(process.env.ROAM_TOKENS ?? '').get(token);
+}
+
 export function contextOf(req: ApiRequest, requestId: string, traceId: string): RequestContext {
   const authorization = req.headers.authorization ?? '';
   const bearer = authorization.toLowerCase().startsWith('bearer ') ? authorization.slice(7).trim() : '';
   const tokenMap = parseTokenMap(process.env.ROAM_TOKENS ?? '');
   const bound = tokenMap.size > 0 ? tokenMap.get(bearer) : undefined;
+
+  // OIDC：服务端钩子验完签后把身份挂在请求上；验签失败会显式挂 null（而不是不挂），
+  // 这样"配了 OIDC 就不许再退回按请求头自报身份"这件事才是真的。
+  const verified = (req as unknown as { __identity?: { principalId: string; tenantId: string; scopes: string[]; deviceId?: string } | null }).__identity;
+  if (verified !== undefined) {
+    if (verified === null) {
+      return {
+        requestId,
+        traceId,
+        tenantId: '',
+        principalId: '',
+        deviceId: '',
+        scopes: [],
+        authenticated: false,
+        channel: req.headers['x-channel'] ?? 'api',
+      };
+    }
+    return {
+      requestId,
+      traceId,
+      tenantId: verified.tenantId,
+      principalId: verified.principalId,
+      deviceId: verified.deviceId ?? req.headers['x-device-id'] ?? '',
+      scopes: verified.scopes,
+      authenticated: true,
+      channel: req.headers['x-channel'] ?? 'api',
+    };
+  }
 
   // 配了令牌表就以表为准：token 不认 → 未认证；身份/scope 不采信请求头
   if (tokenMap.size > 0) {

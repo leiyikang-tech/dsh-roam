@@ -222,7 +222,11 @@ const prioClass = (value) => PRIO_CLASS[value] ?? 'normal';
 const BOARD_TOKEN = '__ROAM_BOARD_TOKEN__';
 // 服务端告诉我们这个令牌能不能写：readonly / write
 const BOARD_MODE = '__ROAM_BOARD_MODE__';
+const OIDC_MODE = BOARD_MODE === 'oidc';
+const CURRENT_USER = '__ROAM_USER__';
 const tokenOf = () => {
+  // OIDC 模式没有页面令牌：身份在 HttpOnly 会话 cookie 里，JS 读不到（这是对的）
+  if (OIDC_MODE) return '';
   const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
   return hash.get('token') || localStorage.getItem('roam-token') || BOARD_TOKEN;
 };
@@ -247,6 +251,8 @@ const api = async (path, init = {}) => {
   const method = (init.method || 'GET').toUpperCase();
   const response = await fetch(BASE + path, {
     ...init,
+    // OIDC 模式：同源请求自动带上 HttpOnly 会话 cookie
+    ...(OIDC_MODE ? { credentials: 'same-origin' } : {}),
     headers: {
       'content-type': 'application/json',
       'x-channel': 'web',
@@ -887,10 +893,14 @@ document.getElementById('seed').onclick = async () => {
 
 // 身份：从算子板里的 token 反推不出来，所以只显示"有/无令牌"
 const usingBoardToken = !new URLSearchParams(location.hash.replace(/^#/, '')).get('token') && !localStorage.getItem('roam-token');
-document.getElementById('mode-hint').textContent = BOARD_MODE === 'readonly'
+document.getElementById('mode-hint').textContent = OIDC_MODE
+  ? '当前页面：公司账号登录（无页面令牌；退出用 /auth/logout）'
+  : BOARD_MODE === 'readonly'
   ? '当前页面：只读（写操作需在地址栏加 #token=<写令牌>）'
   : '当前页面：可读可写（用页面自带的看板身份）';
-if (BOARD_MODE === 'readonly') {
+if (OIDC_MODE) {
+  document.getElementById('identity').textContent = '身份：' + (CURRENT_USER || '公司账号');
+} else if (BOARD_MODE === 'readonly') {
   document.getElementById('identity').textContent = '身份：只读（要写就加 #token=…）';
   document.getElementById('readonly-hint').hidden = false;
   document.getElementById('entry-send').title = '当前只读，需要写令牌';
