@@ -54,7 +54,17 @@ function param(input: HandlerInput, name: string): string {
 }
 
 function present(doc: Document): Record<string, unknown> {
-  return { id: doc.id, ...doc.data, version: doc.version, createdAt: doc.createdAt, updatedAt: doc.updatedAt };
+  const data = doc.data as Record<string, unknown>;
+  return {
+    id: doc.id,
+    ...data,
+    // 任务的身份字段必须是 taskId：早期 demo 文档只有 id，
+    // 客户端按 taskId 去重会把这些并成同一个 undefined，条数就对不上
+    ...(doc.collection === 'task' && data.taskId === undefined ? { taskId: doc.id } : {}),
+    version: doc.version,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
 }
 
 async function load(input: HandlerInput, collection: string, id: string): Promise<Document> {
@@ -97,6 +107,19 @@ function createHandler(options: CreateOptions): Handler {
   };
 }
 
+/** 列表一次最多取多少条：与客户端 DEFAULT/MAX 对齐 */
+const MAX_LIST_LIMIT = 200;
+
+/** 优先级只认这三个值：别让任意字符串进库（它能被拼进页面的 class 属性） */
+const TASK_PRIORITIES = ['high', 'normal', 'low'] as const;
+function priorityOf(value: unknown): string {
+  if (value === undefined || value === null || value === '') return 'normal';
+  if (typeof value !== 'string' || !(TASK_PRIORITIES as readonly string[]).includes(value)) {
+    throw new RoamError('INVALID_ARGUMENT', `priority 只能是 ${TASK_PRIORITIES.join(' / ')}`);
+  }
+  return value;
+}
+
 function getHandler(collection: string, idParam = 'id'): Handler {
   // 必须包成 { data }：运行时只取 result.data，直接返回文档会被当成 data=null
   return async (input) => ({ data: present(await load(input, collection, param(input, idParam))) });
@@ -104,6 +127,14 @@ function getHandler(collection: string, idParam = 'id'): Handler {
 
 function listHandler(collection: string, options: { filterKeys?: string[] } = {}): Handler {
   return async (input) => {
+    // 上限之外不再"悄悄截断"：调用方以为要了 9999 条会误判数据量
+    const rawLimit = input.query.limit;
+    if (rawLimit !== undefined) {
+      const requested = Number(rawLimit);
+      if (!Number.isInteger(requested) || requested < 1 || requested > MAX_LIST_LIMIT) {
+        throw new RoamError('INVALID_ARGUMENT', `limit 必须是 1..${MAX_LIST_LIMIT} 的整数`);
+      }
+    }
     const filter: Record<string, unknown> = {};
     for (const key of options.filterKeys ?? []) {
       const value = input.query[key];
@@ -2092,7 +2123,7 @@ export function domainRoutes(): RouteSpec[] {
             taskId: parentId,
             title: String(body.title),
             ...(typeof body.goal === 'string' && body.goal.length > 0 ? { goal: body.goal } : {}),
-            priority: typeof body.priority === 'string' && body.priority.length > 0 ? body.priority : 'normal',
+            priority: priorityOf(body.priority),
             state: 'RUNNING',
             version: 1,
             tenantId: input.ctx.tenantId,
@@ -2304,7 +2335,7 @@ export function domainRoutes(): RouteSpec[] {
           data: {
             title: String(body.title),
             ...(typeof body.goal === 'string' && body.goal.length > 0 ? { goal: body.goal } : {}),
-            priority: typeof body.priority === 'string' && body.priority.length > 0 ? body.priority : 'normal',
+            priority: priorityOf(body.priority),
             state: 'QUEUED',
             version: 1,
             taskId: id,

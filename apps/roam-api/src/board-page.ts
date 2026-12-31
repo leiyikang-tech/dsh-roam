@@ -143,7 +143,7 @@ export const BOARD_HTML = String.raw`<!doctype html>
 <main id="board"></main>
 <main id="queue" hidden></main>
 <main id="gantt" hidden></main>
-<footer>直接改地址栏 #token=… 可切换身份；点卡片上的按钮推进状态（非法转换会被服务端拒绝）。</footer>
+<footer><span>直接改地址栏 #token=… 可切换身份；点卡片上的按钮推进状态（非法转换会被服务端拒绝）。</span> <span id="mode-hint" class="muted"></span></footer>
 
 <dialog id="dialog">
   <form method="dialog" id="form">
@@ -215,6 +215,9 @@ const ACTIONS = {
 const BASE = location.origin + '/api/roam/v1';
 // 标题来自用户输入，插进 HTML 前必须转义
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+// 优先级会被拼进 class 属性：只允许这三个，其余一律按 normal 处理
+const PRIO_CLASS = { high: 'high', normal: 'normal', low: 'low' };
+const prioClass = (value) => PRIO_CLASS[value] ?? 'normal';
 // 服务端渲染页面时会把这个占位符换成只读令牌：没带 #token 时也能看到清单
 const BOARD_TOKEN = '__ROAM_BOARD_TOKEN__';
 // 服务端告诉我们这个令牌能不能写：readonly / write
@@ -679,7 +682,9 @@ async function load() {
   } catch (error) {
     status.textContent = '读取失败：' + error.message;
     if (/401|UNAUTHENTICATED/.test(error.message)) {
-      status.textContent = '读不到任务：页面自带的是只读令牌，写操作需要在地址栏加 #token=<有写权限的令牌>';
+      status.textContent = BOARD_MODE === 'readonly'
+    ? '读不到任务：页面自带的是只读令牌，写操作需要在地址栏加 #token=<有写权限的令牌>'
+    : '读不到任务：检查控制面是否可达，或令牌是否失效（页面自带的是可写令牌）';
     }
   }
 }
@@ -737,7 +742,7 @@ function renderQueue(now) {
           : '—';
         rows.push(
           '<div class="qrow' + (item.overdue ? ' overdue' : '') + '" data-task="' + esc(item.taskId) + '">' +
-          '<span class="prio ' + item.priority + '">' + prio + '</span>' +
+          '<span class="prio ' + prioClass(item.priority) + '">' + prio + '</span>' +
           '<span class="qtitle">' + esc(item.title) + '</span>' +
           '<span class="state">' + esc(stateName(item.state)) + '</span>' +
           '<span class="state">' + item.ageHours + ' 小时</span>' +
@@ -882,6 +887,9 @@ document.getElementById('seed').onclick = async () => {
 
 // 身份：从算子板里的 token 反推不出来，所以只显示"有/无令牌"
 const usingBoardToken = !new URLSearchParams(location.hash.replace(/^#/, '')).get('token') && !localStorage.getItem('roam-token');
+document.getElementById('mode-hint').textContent = BOARD_MODE === 'readonly'
+  ? '当前页面：只读（写操作需在地址栏加 #token=<写令牌>）'
+  : '当前页面：可读可写（用页面自带的看板身份）';
 if (BOARD_MODE === 'readonly') {
   document.getElementById('identity').textContent = '身份：只读（要写就加 #token=…）';
   document.getElementById('readonly-hint').hidden = false;
