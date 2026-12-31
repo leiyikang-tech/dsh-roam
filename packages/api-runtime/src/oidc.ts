@@ -289,7 +289,9 @@ export function createOidcClient(
     url.searchParams.set('redirect_uri', config.redirectUri);
     if (config.scopes.length > 0) url.searchParams.set('scope', config.scopes.join(' '));
     url.searchParams.set('state', params.state);
-    url.searchParams.set('nonce', params.nonce);
+    // 只有走 OIDC（请求了 openid）时才发 nonce：它是给 id_token 用的。
+    // 公司 IDaaS 是纯 OAuth2、只回 access_token，发 nonce 没有意义（也不必赌它忽略未知参数）。
+    if (config.scopes.includes('openid')) url.searchParams.set('nonce', params.nonce);
     url.searchParams.set('code_challenge', params.codeChallenge);
     url.searchParams.set('code_challenge_method', 'S256');
     return url.toString();

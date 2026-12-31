@@ -111,6 +111,7 @@ test('不传 scope：授权 URL 里没有 scope 参数', async () => {
   const url = new URL(await oidc.authorizeUrl({ state: 's1', nonce: 'n1', codeChallenge: 'c1' }));
   seen.authorize = url;
   assert.equal(url.searchParams.get('scope'), null, '不能带 scope（公司 IdP 会拒未知 scope）');
+  assert.equal(url.searchParams.get('nonce'), null, '纯 OAuth2 不该带 nonce（没有 id_token 可用）');
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(url.searchParams.get('client_id'), CLIENT_ID);
   assert.equal(url.origin + url.pathname, `${ISSUER}/oauth2/authorize`);

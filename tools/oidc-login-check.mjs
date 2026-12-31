@@ -231,10 +231,15 @@ try {
   const authorize = new URL(login.headers.get('location') ?? 'http://invalid');
   const handshakeCookie = (login.headers.get('set-cookie') ?? '').split(';')[0];
   const hasPkce = Boolean(authorize.searchParams.get('code_challenge')) && authorize.searchParams.get('code_challenge_method') === 'S256';
+  // IDaaS 形状是纯 OAuth2：没有 id_token，所以不发 nonce（发了没意义）
+  const hasNonce = Boolean(authorize.searchParams.get('nonce'));
+  const nonceOk = SHAPE === 'idaas' ? !hasNonce : hasNonce;
+  const hasScope = authorize.searchParams.get('scope');
+  const scopeOk = SHAPE === 'idaas' ? hasScope === null : true;
   check(
-    '登录跳转带 PKCE / state / nonce',
-    login.status === 302 && authorize.origin === ISSUER && hasPkce && Boolean(authorize.searchParams.get('state')) && Boolean(authorize.searchParams.get('nonce')),
-    `${login.status} → ${authorize.origin}${authorize.pathname}`,
+    SHAPE === 'idaas' ? '登录跳转带 PKCE / state，且不带 scope 与 nonce' : '登录跳转带 PKCE / state / nonce',
+    login.status === 302 && authorize.origin === ISSUER && hasPkce && Boolean(authorize.searchParams.get('state')) && nonceOk && scopeOk,
+    `${login.status} → ${authorize.origin}${authorize.pathname} ｜ scope=${hasScope ?? '(无)'} nonce=${hasNonce ? '有' : '无'}`,
   );
   check('下发一次性握手 cookie', handshakeCookie.startsWith('roam_handshake='), handshakeCookie.split('=')[0]);
 

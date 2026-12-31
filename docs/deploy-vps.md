@@ -60,6 +60,21 @@ sudo ufw allow 22,80,443/tcp && sudo ufw enable
 | userinfo | 有，`/userinfo`，是当前事实 | `ROAM_OIDC_USERINFO=1`，以它为准 |
 | 发现文档 | 有 `/.well-known/openid-configuration`，含 jwks_uri | 走标准发现 + JWKS 验签 |
 
+### 代码依据（一行行对过）
+
+| 事实 | 出处 |
+|---|---|
+| 公司登录插件由企业补丁层插入 | `resources/ja-enterprise.patch.yml:8-10` → `file:///__DSH_RES_DIR__/dsh-idass-login/lib/index.js` |
+| authorize 参数：`response_type=code & client_id & redirect_uri & state & code_challenge & code_challenge_method=S256`，**不带 scope** | `dsh-idass-login/lib/index.js:261-267` |
+| token 交换：`grant_type=authorization_code & code & redirect_uri & client_id & code_verifier`，**不带 client_secret** | 同上 `:314-320` |
+| token 响应只认 `access_token`（没有 id_token） | 同上 `:335` |
+| 只**解码** claims，不验签；`sub` 当工号 | 同上 `:74-83`、`:338` |
+| 不调 userinfo / jwks / introspect | 同文件里没有这几个词 |
+| TLS 校验被关掉 | 同上 `:95` `rejectUnauthorized: false` |
+| IdP 真的提供 JWKS 与发现文档 | `GET https://oauth2.jasolar.com/.well-known/openid-configuration`（jwks_uri=/oauth2/jwks，scopes_supported=["openid"]，userinfo_endpoint=/userinfo） |
+
+我们把参数形状**逐项对齐**了，所以对着公司 IdP 的线上协议不会因为"多传了一个 scope/nonce"被拒。
+
 **我们比 DSH 那边多一道**：DSH 的插件只把 access_token 的 payload **解码**出来看 `sub`，
 不验签（`lib/index.js` 里的 `decodeJwtClaims`）；我们走 JWKS 做 RS256 验签，签名不对一律 401。
 「采用同样的机制」是同一套授权流程和同一个 client，不是同一套信任假设。
