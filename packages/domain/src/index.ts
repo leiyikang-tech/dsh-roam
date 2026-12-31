@@ -492,11 +492,28 @@ function transitionHandler<S extends string>(
       }
     }
 
+    // 放回待办 = 交回给大家（D6 接力的关键一步）。
+    // 不清理的话：认领人还挂在身上，别人认领会被拒；持有者也没有"释放"的入口，
+    // 任务就成了"谁都拿不动"的孤岛。同时把 epoch +1：旧设备手里的凭据立刻失效，
+    // 免得它以为任务还是自己的，继续往里写。
+    const requeued = collection === tasks.collection && String(result.state) === 'QUEUED' && from !== 'QUEUED';
+    const patched = requeued
+      ? {
+          ...current.data,
+          state: result.state,
+          assignee: '',
+          leaseExpiresAt: '',
+          leaseEpoch: Number(current.data.leaseEpoch ?? 0) + 1,
+          updatedBy: input.ctx.principalId,
+        }
+      : { ...current.data, state: result.state, updatedBy: input.ctx.principalId };
+    if (requeued && 'claimedDeviceId' in patched) delete (patched as Record<string, unknown>).claimedDeviceId;
+
     const doc = await input.deps.store.put({
       id,
       tenantId: input.ctx.tenantId,
       collection,
-      data: { ...current.data, state: result.state, updatedBy: input.ctx.principalId },
+      data: patched,
     });
     if (collection === tasks.collection) {
       await appendAudit(input, {
