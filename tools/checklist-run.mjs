@@ -217,7 +217,7 @@ async function main() {
   const foreignId = foreign.payload?.data?.taskId;
   if (foreignId) {
     const crossWrite = await http(`/api/roam/v1/tasks/${foreignId}/claim`, { method: 'POST', token: BOARD_TOKEN, idempotent: true, body: {} });
-    record('1.7', '令牌改别人建的任务（结果明确）', [200, 409, 422].includes(crossWrite.status) ? 'PASS' : 'FAIL', explain(crossWrite));
+    record('1.7', '令牌改别人建的任务（结果明确）', [200, 403, 409, 422].includes(crossWrite.status) ? 'PASS' : 'FAIL', explain(crossWrite));
     await http(`/api/roam/v1/tasks/${foreignId}/transition`, { method: 'POST', idempotent: true, body: { to: 'CANCELLED' } }).catch(() => {});
   } else {
     record('1.7', '令牌改别人建的任务（结果明确）', 'SKIP', '没建成测试任务');

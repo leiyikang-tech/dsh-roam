@@ -21,11 +21,14 @@ function pluginTestFiles() {
     .map((name) => `plugins/dsh-roam/test/${name}`);
 }
 
+const CHECKLIST_PORT = 7839;
+const CHECKLIST_BASE = `http://127.0.0.1:${CHECKLIST_PORT}`;
+
 const args = process.argv.slice(2);
 const fast = args.includes('--fast');
 
 const steps = [
-  { id: 'typecheck', label: '类型检查', cmd: ['npx', 'tsc', '-p', 'tsconfig.json'], parse: (code) => (code === 0 ? '0 错误' : '有错误') },
+  { id: 'typecheck', label: '类型检查', cmd: ['npx', 'tsc', '-p', 'tsconfig.json'], parse: (out, code) => (code === 0 ? '0 错误' : `${out.split('\n').filter(Boolean).length} 条错误`) },
   { id: 'contract', label: '契约门禁', cmd: [process.execPath, '--experimental-strip-types', 'tools/contract-gate/src/cli.ts'], parse: (out) => (out.match(/操作统计：([^\n]+)/)?.[1] ?? '') },
   ...(fast ? [] : [{ id: 'core', label: '核心单测', cmd: [process.execPath, '--experimental-strip-types', '--test', '--test-force-exit', '--test-reporter=tap'], parse: (out) => `${out.match(/^# pass (\d+)/m)?.[1] ?? '?'} 通过 / ${out.match(/^# fail (\d+)/m)?.[1] ?? '?'} 失败` }]),
   { id: 'plugin', label: '插件单测', cmd: [process.execPath, '--test', ...pluginTestFiles()], parse: (out) => `${out.match(/^ℹ pass (\d+)/m)?.[1] ?? '?'} 通过 / ${out.match(/^ℹ fail (\d+)/m)?.[1] ?? '?'} 失败` },
@@ -38,9 +41,23 @@ const steps = [
   { id: 'budget', label: '演练·预算刹车', cmd: [process.execPath, '--experimental-strip-types', 'tools/budget-drill.mjs'] },
   { id: 'dedupe', label: '演练·跨机去重', cmd: [process.execPath, '--experimental-strip-types', 'tools/dedupe-drill.mjs'] },
   { id: 'toollayer', label: '检查·工具渲染', cmd: [process.execPath, '--experimental-strip-types', 'tools/tool-layer-check.mjs'] },
+  // 这一项要一个活的服务：用到时起，跑完关（见 runStep 里的特殊处理）
+  { id: 'checklist', label: '清单·行为 54 项', cmd: [process.execPath, 'tools/checklist-run.mjs', '--base', CHECKLIST_BASE, '--tenant', 'tenant-default', '--token', 'Bearer tok-check', '--board-token', 'Bearer tok-check-ro'], needsServer: true, parse: (out) => (out.match(/合计 [\s\S]*?项：[^\n]*/)?.[0] ?? '') },
 ];
 
-function runStep(step) {
+async function runStep(step) {
+  if (step.needsServer) {
+    const ok = await startChecklistServer();
+    if (!ok) return { ...step, status: 'FAIL', detail: '临时控制面没起来', ms: 0 };
+  }
+  try {
+    return await runStepInner(step);
+  } finally {
+    if (step.needsServer) stopChecklistServer();
+  }
+}
+
+function runStepInner(step) {
   return new Promise((resolveStep) => {
     const started = Date.now();
     // Windows 上 spawn 带参数数组 + shell 会把 --flag 吃掉，所以拼成一条命令交给 shell
@@ -50,11 +67,37 @@ function runStep(step) {
     child.stdout.on('data', (chunk) => { out += chunk.toString(); });
     child.stderr.on('data', (chunk) => { out += chunk.toString(); });
     child.on('close', (code) => {
-      const detail = step.parse ? step.parse(out) : (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? out.match(/合计 \d+ 项[^\n]*/)?.[0] ?? '');
+      const detail = step.parse ? step.parse(out, code) : (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? out.match(/合计 \d+ 项[^\n]*/)?.[0] ?? '');
       const status = code === 0 ? (/\bSKIP\b/.test(detail) ? 'PASS' : 'PASS') : 'FAIL';
       resolveStep({ ...step, status, detail: detail || (code === 0 ? 'exit 0' : `exit ${code}`), ms: Date.now() - started });
     });
   });
+}
+
+let checklistServer = null;
+
+async function startChecklistServer() {
+  const { spawn } = await import('node:child_process');
+  checklistServer = spawn(process.execPath, ['--experimental-strip-types', 'apps/roam-api/src/index.ts'], {
+    env: {
+      ...process.env,
+      PORT: String(CHECKLIST_PORT),
+      // 看板令牌按真实设计配成读+写（roam-board 就是能追加讨论的），只给 read 会让 5.1/1.7 假失败
+      ROAM_TOKENS: 'tok-check=a|tenant-default|task.read,task.write; tok-check-ro=b|tenant-default|task.read,task.write',
+      ROAM_STORE: 'memory',
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+    windowsHide: true,
+  });
+  for (let i = 0; i < 80; i += 1) {
+    try { if ((await fetch(`${CHECKLIST_BASE}/healthz`)).ok) return true; } catch { /* 等 */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+function stopChecklistServer() {
+  if (checklistServer) { checklistServer.kill(); checklistServer = null; }
 }
 
 const results = [];
