@@ -31,7 +31,7 @@ const escapeHtml = (value: string): string =>
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.73';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.74';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -303,7 +303,17 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     mapper: new ContextMapper({ clock: () => bundle.deps.clock.now() }),
     version: ROAM_SERVICE_VERSION,
   });
-  const origin = () => process.env.ROAM_PUBLIC_BASE_URL ?? 'http://127.0.0.1:7788';
+  // 卡片里的地址要跟着实际部署走：显式配置 > 请求 host > 兜底。
+  // 原来写死 7788，换端口部署后卡片里的 url 打不开，而且文档里看起来是对的，很难查。
+  const originOf = (req: any): string => {
+    if (process.env.ROAM_PUBLIC_BASE_URL) return process.env.ROAM_PUBLIC_BASE_URL;
+    const headers = (req?.headers ?? {}) as Record<string, unknown>;
+    const host = String(headers['x-forwarded-host'] ?? headers.host ?? '').trim();
+    if (!host) return 'http://127.0.0.1:7788';
+    const proto = String(headers['x-forwarded-proto'] ?? '').trim() || 'http';
+    return `${proto}://${host}`;
+  };
+  const origin = () => originOf(undefined);
 
   // ---- 公开分享页（免鉴权）：只读、可撤销、可过期 ----
   // 这是唯一个一个"外部能看"的入口，所以边界写在页面自身：不给事件链、不给产物内容。
@@ -333,7 +343,7 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
       .send({ data: { ...view, expiresAt: resolved.expiresAt, uses: resolved.uses } });
   });
 
-  app.get('/.well-known/agent-card.json', async (_req, reply) => reply.code(200).send(a2a.agentCard(origin())));
+  app.get('/.well-known/agent-card.json', async (req, reply) => reply.code(200).send(a2a.agentCard(originOf(req))));
 
   app.post('/a2a', async (req: any, reply) => {
     const headers: Record<string, string | undefined> = {};

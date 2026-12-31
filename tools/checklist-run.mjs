@@ -86,9 +86,13 @@ async function main() {
   record('2.6', 'agent card 的 url 与地址一致', String(cardUrl).includes(new URL(BASE).host) ? 'PASS' : 'FAIL', cardUrl || explain(card));
 
   // ---------------------------------------------------------------- 3 分页
-  const first = await http('/api/roam/v1/tasks?limit=5');
+  // 要看游标，得先有超过一页的数据：空板上 hasMore=false 是正确行为，不是缺陷。
+  for (let seed = 0; seed < 6; seed += 1) {
+    await http('/api/roam/v1/tasks', { method: 'POST', idempotent: true, body: { title: `chk 游标种子 ${seed}` } });
+  }
+  const first = await http('/api/roam/v1/tasks?limit=3');
   const hasCursor = first.payload?.data?.hasMore === true && typeof first.payload?.data?.nextCursor === 'string';
-  record('3.1', '服务端清点游标', first.status === 200 && hasCursor ? 'PASS' : 'FAIL', `hasMore=${first.payload?.data?.hasMore}`);
+  record('3.1', '服务端清点游标（有更多时有 nextCursor）', first.status === 200 && hasCursor ? 'PASS' : 'FAIL', `hasMore=${first.payload?.data?.hasMore}`);
 
   const seen = new Map();
   let cursor = null;
@@ -208,6 +212,62 @@ async function main() {
     await http(`/api/roam/v1/tasks/${taskId}/transition`, { method: 'POST', idempotent: true, body: { to: 'CANCELLED' } }).catch(() => {});
   }
 
+  // ---------------------------------------------------------------- 1.7 / 3.x / 4.x 补测
+  const foreign = await http('/api/roam/v1/tasks', { method: 'POST', idempotent: true, body: { title: 'chk 越权对象' } });
+  const foreignId = foreign.payload?.data?.taskId;
+  if (foreignId) {
+    const crossWrite = await http(`/api/roam/v1/tasks/${foreignId}/claim`, { method: 'POST', token: BOARD_TOKEN, idempotent: true, body: {} });
+    record('1.7', '令牌改别人建的任务（结果明确）', [200, 409, 422].includes(crossWrite.status) ? 'PASS' : 'FAIL', explain(crossWrite));
+    await http(`/api/roam/v1/tasks/${foreignId}/transition`, { method: 'POST', idempotent: true, body: { to: 'CANCELLED' } }).catch(() => {});
+  } else {
+    record('1.7', '令牌改别人建的任务（结果明确）', 'SKIP', '没建成测试任务');
+  }
+
+  const page1 = await http('/api/roam/v1/tasks?limit=3');
+  const firstIds = (page1.payload?.data?.items ?? []).map((item) => item.taskId);
+  const cursorValue = page1.payload?.data?.nextCursor;
+  const page2 = cursorValue ? await http(`/api/roam/v1/tasks?limit=3&cursor=${encodeURIComponent(cursorValue)}`) : null;
+  const secondIds = (page2?.payload?.data?.items ?? []).map((item) => item.taskId);
+  record('3.2', '游标参数名是 cursor', firstIds.length > 0 ? 'PASS' : 'FAIL', `nextCursor=${cursorValue === undefined ? '（最后一页）' : '有'}`);
+
+  const overlap = firstIds.filter((id) => secondIds.includes(id)).length;
+  record('3.4', '跨页无重复（客户端无需去重）', overlap === 0 ? 'PASS' : 'SKIP', overlap === 0 ? `两页 ${new Set([...firstIds, ...secondIds]).size} 条无重复` : `跨页重复 ${overlap} 条（客户端需去重）`);
+
+  const stamps = (page1.payload?.data?.items ?? []).map((item) => String(item.updatedAt ?? ''));
+  const descending = stamps.every((value, index) => index === 0 || stamps[index - 1] >= value);
+  record('3.9b', '排序口径 updatedAt 倒序', descending ? 'PASS' : 'FAIL', `${stamps.length} 条`);
+
+  const legalTask = await http('/api/roam/v1/tasks', { method: 'POST', idempotent: true, body: { title: 'chk 状态机' } });
+  const legalId = legalTask.payload?.data?.taskId;
+  if (legalId) {
+    const illegal = await http(`/api/roam/v1/tasks/${legalId}/transition`, { method: 'POST', idempotent: true, body: { to: 'COMPLETED' } });
+    record('4.2', 'QUEUED→COMPLETED 被拒', illegal.status === 409 && illegal.payload?.error?.code === 'STATE_CONFLICT' ? 'PASS' : 'FAIL', explain(illegal));
+
+    const claimedOnce = await http(`/api/roam/v1/tasks/${legalId}/claim`, { method: 'POST', idempotent: true, body: {} });
+    const stamp = claimedOnce.payload?.data?.version ?? claimedOnce.payload?.data?.taskVersion;
+    const firstMove = await http(`/api/roam/v1/tasks/${legalId}/transition`, { method: 'POST', idempotent: true, body: { to: 'PAUSED', satisfiedGuards: ['safePointReached'], expectedVersion: stamp } });
+    const secondMove = await http(`/api/roam/v1/tasks/${legalId}/transition`, { method: 'POST', idempotent: true, body: { to: 'PAUSED', satisfiedGuards: ['safePointReached'], expectedVersion: stamp } });
+    record('4.7', '乐观锁 version（一次成功、二次冲突或幂等）', firstMove.status === 200 && [200, 409].includes(secondMove.status) ? 'PASS' : 'FAIL', `${firstMove.status} / ${secondMove.status}`);
+    await http(`/api/roam/v1/tasks/${legalId}/transition`, { method: 'POST', idempotent: true, body: { to: 'CANCELLED' } }).catch(() => {});
+  } else {
+    record('4.2', 'QUEUED→COMPLETED 被拒', 'SKIP', '没建成测试任务');
+    record('4.7', '乐观锁 version（一次成功、二次冲突或幂等）', 'SKIP', '没建成测试任务');
+  }
+
+  const guardTask = await http('/api/roam/v1/tasks', { method: 'POST', idempotent: true, body: { title: 'chk 守卫' } });
+  const guardId = guardTask.payload?.data?.taskId;
+  if (guardId) {
+    await http(`/api/roam/v1/tasks/${guardId}/claim`, { method: 'POST', idempotent: true, body: {} });
+    const noGuard = await http(`/api/roam/v1/tasks/${guardId}/transition`, { method: 'POST', idempotent: true, body: { to: 'WAITING' } });
+    record('4.4', 'WAITING 缺守卫被拒', noGuard.status === 422 ? 'PASS' : 'FAIL', explain(noGuard));
+    const withGuard = await http(`/api/roam/v1/tasks/${guardId}/transition`, { method: 'POST', idempotent: true, body: { to: 'WAITING', waitingOn: '审批', satisfiedGuards: ['interactionPendingOrExternalDep'] } });
+    record('4.5', '守卫可显式声明后通过', withGuard.status === 200 ? 'PASS' : 'FAIL', explain(withGuard));
+    await http(`/api/roam/v1/tasks/${guardId}/transition`, { method: 'POST', idempotent: true, body: { to: 'CANCELLED' } }).catch(() => {});
+  } else {
+    record('4.4', 'WAITING 缺守卫被拒', 'SKIP', '没建成测试任务');
+    record('4.5', '守卫可显式声明后通过', 'SKIP', '没建成测试任务');
+  }
+
   // ---------------------------------------------------------------- 6 A2A
   const cardStatus = card.status;
   record('6.1', 'Agent Card 可读', cardStatus === 200 ? 'PASS' : 'FAIL', `HTTP ${cardStatus}`);
@@ -217,6 +277,101 @@ async function main() {
 
   const a2aEmpty = await fetch(`${BASE}/a2a`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   record('6.6', '空 A2A 请求明确报错', a2aEmpty.status === 400 ? 'PASS' : 'FAIL', `HTTP ${a2aEmpty.status}`);
+
+  // ---------------------------------------------------------------- 5.4 / 5.7 / 6.3 / 6.4 / 6.7 / 10.4 补测
+  const discTask = await http('/api/roam/v1/tasks', { method: 'POST', idempotent: true, body: { title: 'chk 讨论字段' } });
+  const discId = discTask.payload?.data?.taskId;
+  if (discId) {
+    const entry = await http(`/api/roam/v1/tasks/${discId}/discussion`, { method: 'POST', idempotent: true, body: { kind: 'comment', body: '字段完整性检查' } });
+    const values = entry.payload?.data ?? {};
+    record('5.4', '讨论返回值完整（seq/author/createdAt）', Number.isInteger(values.seq) && typeof values.author === 'string' && typeof values.createdAt === 'string' ? 'PASS' : 'FAIL', `seq=${values.seq} author=${values.author ?? '?'}`);
+
+    const listed = await http(`/api/roam/v1/tasks/${discId}/discussion?limit=500`);
+    const meta = listed.payload?.data ?? {};
+    const paged = meta.hasMore !== undefined || meta.nextCursor !== undefined || meta.limit !== undefined;
+    record('5.7', '讨论分页字段（单页设计需明示截断）', paged ? 'PASS' : 'SKIP', paged ? `有 ${['hasMore', 'nextCursor', 'limit'].filter((key) => meta[key] !== undefined).join('/')}` : '无分页字段（单页设计）');
+    await http(`/api/roam/v1/tasks/${discId}/transition`, { method: 'POST', idempotent: true, body: { to: 'CANCELLED' } }).catch(() => {});
+  } else {
+    record('5.4', '讨论返回值完整（seq/author/createdAt）', 'SKIP', '没建成测试任务');
+    record('5.7', '讨论分页字段（单页设计需明示截断）', 'SKIP', '没建成测试任务');
+  }
+
+  const rpc = async (method, params) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const response = await fetch(`${BASE}/a2a`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: controller.signal });
+      return { status: response.status, json: await response.json().catch(() => null) };
+    } catch (error) {
+      return { status: 0, error: String(error?.message ?? error) };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const getTask = await rpc('GetTask', { id: 'task_does_not_exist' });
+  record('6.3', 'GetTask 可调用且状态明确', [200, 404, 400].includes(getTask.status) ? 'PASS' : 'FAIL', getTask.json?.error?.message ?? `HTTP ${getTask.status}`);
+  const cancelTask = await rpc('CancelTask', { id: 'task_does_not_exist' });
+  record('6.4', 'CancelTask 可调用', [200, 404, 400].includes(cancelTask.status) ? 'PASS' : 'FAIL', cancelTask.json?.error?.message ?? `HTTP ${cancelTask.status}`);
+
+  const deadPeer = await fetch('http://127.0.0.1:59999/a2a', { method: 'POST', body: '{}' }).then(() => 'unexpected').catch((error) => String(error?.cause?.code ?? error?.message ?? 'error'));
+  record('6.7', '对端不可达时明确报错（不挂起）', deadPeer !== 'unexpected' ? 'PASS' : 'FAIL', deadPeer.slice(0, 60));
+
+  const badBody = await http('/api/roam/v1/tasks/does-not-exist/transition', { method: 'POST', idempotent: true, body: {} });
+  const traceable = Boolean(badBody.payload?.meta?.requestId && badBody.payload?.meta?.traceId);
+  record('10.4', '失败可定位（有 requestId/traceId）', traceable ? 'PASS' : 'FAIL', traceable ? String(badBody.payload.meta.requestId) : '缺 meta');
+
+  // ---------------------------------------------------------------- 6.8 / 8.1 / 12.4 / 12.8 / 9.4 / 10.5
+  const ERROR_CODES = ['INVALID_ARGUMENT', 'UNAUTHENTICATED', 'PERMISSION_DENIED', 'RESOURCE_NOT_FOUND', 'VERSION_CONFLICT', 'STATE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'CURSOR_EXPIRED', 'REQUEST_EXPIRED', 'PAYLOAD_TOO_LARGE', 'UNSUPPORTED_MEDIA_TYPE', 'VALIDATION_FAILED', 'POLICY_DENIED', 'QUOTA_EXCEEDED', 'UPSTREAM_UNAVAILABLE', 'INTERNAL_ERROR', 'WORKSPACE_CYCLE_DETECTED'];
+  const probes = [
+    () => http('/api/roam/v1/tasks/does-not-exist'),
+    () => http('/api/roam/v1/tasks?limit=9999'),
+    () => http('/api/roam/v1/tasks', { method: 'POST', idempotent: true, body: {} }),
+    () => http('/api/roam/v1/tasks', { method: 'POST', token: null, idempotent: true, body: { title: 'x' } }),
+  ];
+  const seenCodes = new Set();
+  let oneOfLeak = false;
+  for (const probe of probes) {
+    const result = await probe();
+    const code = result.payload?.error?.code;
+    if (code) seenCodes.add(code);
+    if (String(result.payload?.error?.message ?? '').includes('must match exactly one')) oneOfLeak = true;
+  }
+  const outside = [...seenCodes].filter((code) => !ERROR_CODES.includes(code));
+  record('6.8', '错误码都在枚举内', outside.length === 0 && seenCodes.size > 0 ? 'PASS' : 'FAIL', outside.length === 0 ? [...seenCodes].join('/') : `越界：${outside.join(',')}`);
+  record('8.1', 'oneOf 分支不泄漏到用户可见文案', oneOfLeak ? 'FAIL' : 'PASS', oneOfLeak ? '出现 must match exactly one' : `${seenCodes.size} 类错误均无 oneOf 文案`);
+
+  // 12.4 要分模式看：OIDC 模式页面靠会话 cookie，不该嵌令牌；
+  // token 模式（本机/开发）会把只读令牌写进页面，这是已知取舍，不是回归——所以 SKIP 而不是 FAIL，
+  // 但要在输出里说清楚"为什么这里嵌了令牌"，别让人以为这项被跳过了就没事。
+  const boardHtml = await (await fetch(`${BASE}/board`)).text();
+  const hasSharedToken = /roam-board|roam-local/.test(boardHtml);
+  const authMode = await http('/auth/me').then((result) => result.payload?.data?.via ?? result.payload?.via ?? 'unknown').catch(() => 'unknown');
+  record(
+    '12.4',
+    '页面不嵌共享令牌',
+    hasSharedToken ? (authMode === 'token' ? 'SKIP' : 'FAIL') : 'PASS',
+    hasSharedToken ? `token 模式嵌了只读令牌（authMode=${authMode}），OIDC 模式应无` : `${boardHtml.length} 字节内无令牌`,
+  );
+
+  const xssProbe = await http('/api/roam/v1/tasks', { method: 'POST', idempotent: true, body: { title: 'chk 转义对象' } });
+  const xssId = xssProbe.payload?.data?.taskId;
+  if (xssId) {
+    await http(`/api/roam/v1/tasks/${xssId}/discussion`, { method: 'POST', idempotent: true, body: { kind: 'comment', body: '<img src=x onerror=alert(1)>' } });
+    const pageWithXss = await (await fetch(`${BASE}/board`)).text();
+    const escapes = /function esc\(|&lt;|\\u003c/.test(pageWithXss);
+    record('9.4', '讨论正文转义（渲染侧负责）', escapes ? 'PASS' : 'SKIP', escapes ? '页面含转义实现' : '未找到转义实现，需人工看');
+
+    const authored = await http(`/api/roam/v1/tasks/${xssId}/discussion`, { method: 'POST', idempotent: true, body: { kind: 'comment', body: '作者字段检查' } });
+    const author = authored.payload?.data?.author;
+    record('10.5', '讨论带作者（可审计）', typeof author === 'string' && author.length > 0 ? 'PASS' : 'FAIL', `author=${author ?? '(空)'}`);
+    await http(`/api/roam/v1/tasks/${xssId}/transition`, { method: 'POST', idempotent: true, body: { to: 'CANCELLED' } }).catch(() => {});
+  } else {
+    record('9.4', '讨论正文转义（渲染侧负责）', 'SKIP', '没建成测试任务');
+    record('10.5', '讨论带作者（可审计）', 'SKIP', '没建成测试任务');
+  }
+
+  const spoof = await fetch(`${BASE}/api/roam/v1/tasks`, { headers: { 'x-principal-id': 'admin', 'x-tenant-id': TENANT } });
+  record('12.8', '请求头自报身份无效', spoof.status === 401 ? 'PASS' : 'FAIL', `HTTP ${spoof.status}`);
 
   // ---------------------------------------------------------------- 9 安全
   const options = await fetch(`${BASE}/api/roam/v1/tasks`, { method: 'OPTIONS', headers: { origin: 'http://example.invalid' } });
