@@ -14,6 +14,7 @@ import { decide as decideApproval, evaluate as evaluateApproval } from '../../ap
 import { advance as advanceWorkflow, type WorkflowDoc } from './durable.ts';
 import { projectRoleOf } from './project.ts';
 import { listNotifications, readAllNotifications, readNotification } from './notifications.ts';
+import { createPushChannel, listPushChannels, listPushDeliveries, testPushChannel } from './push.ts';
 import {
   addAssetVersion,
   createAsset,
@@ -2769,6 +2770,11 @@ export function domainRoutes(): RouteSpec[] {
   r('listNotifications', 'GET', '/notifications', 'API-PL-NOTIFY', scope('task', 'read'), listNotifications),
   r('readNotification', 'POST', '/notifications/{notifyId}/read', 'API-PL-NOTIFY', scope('task', 'write'), readNotification),
   r('readAllNotifications', 'POST', '/notifications/read-all', 'API-PL-NOTIFY', scope('task', 'write'), readAllNotifications),
+  // API-PL-NOTIFY：出站推送（钉钉/企微/自建 webhook）
+  r('listPushChannels', 'GET', '/projects/{projectId}/push-channels', 'API-PL-NOTIFY', scope('task', 'read'), listPushChannels),
+  r('createPushChannel', 'POST', '/projects/{projectId}/push-channels', 'API-PL-NOTIFY', scope('task', 'write'), createPushChannel),
+  r('testPushChannel', 'POST', '/projects/{projectId}/push-channels/{channelId}/test', 'API-PL-NOTIFY', scope('task', 'write'), testPushChannel),
+  r('listPushDeliveries', 'GET', '/projects/{projectId}/push-deliveries', 'API-PL-NOTIFY', scope('task', 'read'), listPushDeliveries),
 
     // API-PL-PROJECT：项目容器 + 成员与邀请 + 角色（D1/D3/D4）
     r('createProject', 'POST', '/projects', 'API-PL-PROJECT', scope('task', 'write'), createProject),

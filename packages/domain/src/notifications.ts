@@ -10,6 +10,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Handler, HandlerInput } from '../../api-runtime/src/index.ts';
+import { pushNotification } from './push.ts';
 
 export const notifications = { collection: 'notification', prefix: 'ntf' };
 
@@ -51,6 +52,8 @@ export async function notify(
       at: nowIso(input),
     },
   });
+  // 站内通知之外，项目配了 webhook 就一并推出去（失败不影响主流程）
+  await pushNotification(input, { kind: to.kind, title: to.title, projectId: to.projectId ?? null, notifyId });
 }
 
 /** 我的通知（默认只看未读，可 limit） */

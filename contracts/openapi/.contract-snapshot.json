@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-31T09:26:25.640Z",
+  "generatedAt": "2027-01-01T22:43:04.308Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3578,6 +3578,89 @@
       ],
       "params": [
         "Idempotency-Key:header:required"
+      ],
+      "enums": {}
+    },
+    "listPushChannels": {
+      "method": "GET",
+      "path": "/projects/{projectId}/push-channels",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "createPushChannel": {
+      "method": "POST",
+      "path": "/projects/{projectId}/push-channels",
+      "source": "paths",
+      "requestProps": [
+        "enabled",
+        "secret",
+        "url"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "testPushChannel": {
+      "method": "POST",
+      "path": "/projects/{projectId}/push-channels/{channelId}/test",
+      "source": "paths",
+      "requestProps": [
+        "enabled",
+        "secret",
+        "url"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "channelId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listPushDeliveries": {
+      "method": "GET",
+      "path": "/projects/{projectId}/push-deliveries",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "projectId:path:required"
       ],
       "enums": {}
     },

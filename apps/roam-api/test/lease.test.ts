@@ -153,7 +153,8 @@ test('老数据：RUNNING 但没有租约字段，也要按最后更新时间回
   // 线上真实存在这类任务：种子/早期版本写的文档，data 里没有 claimedAt / leaseExpiresAt，
   // 只有文档列上的 updated_at。它们会永远停在"进行中"，谁都认领不了。
   const { MemoryDocumentStore } = await import('../../../packages/store/src/index.ts');
-  const store = new MemoryDocumentStore();
+  // 时钟必须注入：否则 updatedAt 用真实时间，和假时钟比较会随真实日期漂移
+  const store = new MemoryDocumentStore({ clock: T0 });
   const server = buildServer({ clock: T0, store });
   const tenantId = 'tenant-legacy';
   const base = {

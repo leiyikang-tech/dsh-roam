@@ -8,6 +8,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 
 const PORT = 7846;
@@ -265,6 +266,39 @@ try {
     check('预算刹车：页面说得出为什么被拦', /预算拦截：1 次/.test(blockedText) && /本月总额度 \d+\/1/.test(blockedText), blockedText.slice(0, 80));
   }
 
+
+  // 9.5) 出站推送：页面上配通道 → 发测试 → 真的发到了接收端
+  const received = [];
+  const hook = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += String(chunk); });
+    request.on('end', () => {
+      received.push({ headers: request.headers, body });
+      response.statusCode = 200;
+      response.end('ok');
+    });
+  });
+  await new Promise((resolve) => hook.listen(0, '127.0.0.1', () => resolve()));
+  const hookPort = hook.address().port;
+  try {
+    await clickAndSettle('btn-config', 1200);
+    await evaluate(`(function(){
+      document.getElementById("cfg-push-url").value = "http://127.0.0.1:${hookPort}/hook";
+      document.getElementById("cfg-push-secret").value = "toursecret-123";
+    })()`);
+    await clickAndSettle('btn-push-save', 1500);
+    const savedHint = await text('push-hint');
+    check('出站推送：页面上能保存通道', /通道已保存|已配/.test(savedHint), savedHint.slice(0, 50));
+
+    await clickAndSettle('btn-push-test', 2000);
+    const testHint = await text('push-hint');
+    check('出站推送：点「发测试」真的发到了接收端', received.length >= 1 && /送达/.test(testHint), `收到了 ${received.length} 条 ｜ ${testHint.slice(0, 46)}`);
+
+    const stateHint = await text('push-hint');
+    check('出站推送：页面把最近投递结果写出来', /最近投递/.test(stateHint) || /已送达/.test(stateHint), stateHint.slice(0, 60));
+  } finally {
+    await new Promise((resolve) => hook.close(() => resolve()));
+  }
 
   // 10) 预算设置：能改的人在页面上直接改，改完服务端要对
   if (pid) {

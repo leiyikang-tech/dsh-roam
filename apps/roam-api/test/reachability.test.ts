@@ -47,9 +47,9 @@ async function invoke(
   return { status: response.status, body: response.body as any };
 }
 
-test('152 项操作全部可达，且不出现 500', async () => {
+test('156 项操作全部可达，且不出现 500', async () => {
   const specs = domainRoutes();
-  assert.equal(specs.length, 152, `契约要求 142 项，实际 ${specs.length}`);
+  assert.equal(specs.length, 156, `契约要求 142 项，实际 ${specs.length}`);
 
   const failures: string[] = [];
   const statuses = new Map<number, number>();

@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2026-12-31T09:26:09.506Z",
-  "total": 162,
+  "generatedAt": "2027-01-01T22:43:03.912Z",
+  "total": 166,
   "transport": {
-    "rest": 152,
+    "rest": 156,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -28,6 +28,7 @@
     "API-RM-FS": 5,
     "API-PL-PLAN": 6,
     "API-SG-POLICY-ADMIN": 6,
+    "API-PL-NOTIFY": 7,
     "API-PL-HANDOFF": 3,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
@@ -43,7 +44,6 @@
     "API-WS-HIERARCHY": 2,
     "API-RB-ACL": 4,
     "API-SG-CREDENTIAL": 3,
-    "API-PL-NOTIFY": 3,
     "API-TS-RETRY": 2,
     "API-TH-USAGE": 2,
     "API-RM-TELEMETRY": 2,
@@ -1351,6 +1351,45 @@
         {
           "name": "Idempotency-Key",
           "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createPushChannel",
+      "method": "POST",
+      "path": "/projects/{projectId}/push-channels",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-NOTIFY",
+      "summary": "配置一个出站推送通道（同 URL 幂等更新）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
           "required": true
         }
       ],
@@ -3801,6 +3840,74 @@
       ]
     },
     {
+      "operationId": "listPushChannels",
+      "method": "GET",
+      "path": "/projects/{projectId}/push-channels",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-NOTIFY",
+      "summary": "项目配了哪些出站推送通道",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listPushDeliveries",
+      "method": "GET",
+      "path": "/projects/{projectId}/push-deliveries",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-NOTIFY",
+      "summary": "最近的推送投递记录（查\"到底发出去没有\"）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "listResourceAclGrants",
       "method": "GET",
       "path": "/resources/{resourceId}/acl/grants",
@@ -6078,6 +6185,50 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/SessionInputRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "testPushChannel",
+      "method": "POST",
+      "path": "/projects/{projectId}/push-channels/{channelId}/test",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-NOTIFY",
+      "summary": "发一条测试推送，如实返回成/败",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "channelId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

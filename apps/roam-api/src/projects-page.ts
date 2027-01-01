@@ -217,6 +217,16 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
           <button id="cfg-cancel">取消</button>
           <button class="primary" id="cfg-save">保存</button>
         </div>
+        <hr style="border:none;border-top:1px solid #2a2f3a;margin:4px 0" />
+        <strong>出站推送</strong>
+        <span class="hint">配了 webhook 之后，通知也会推到钉钉/企微/自建地址；带 HMAC 签名，失败会重试 3 次并留记录</span>
+        <input id="cfg-push-url" placeholder="https://oapi.dingtalk.com/robot/send?access_token=..." />
+        <input id="cfg-push-secret" placeholder="签名密钥（至少 8 位）" />
+        <div class="row" style="justify-content:flex-end">
+          <button id="btn-push-test">发测试</button>
+          <button class="primary" id="btn-push-save">保存通道</button>
+        </div>
+        <div class="hint" id="push-hint"></div>
         <div class="err" id="cfg-err"></div>
       </div>
     </dialog>
@@ -807,6 +817,43 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     if (box) box.textContent = (/连不上|Failed to fetch|NetworkError/i.test(message) ? '连不上控制面：' : '出错了：') + message + '（刷新页面重试）';
   });
 
+  // 出站推送：配通道 → 发测试 → 看最近投递（"到底发出去没有"）
+  async function loadPush() {
+    if (!state.current) return;
+    var pid = state.current.projectId;
+    var hint = el("push-hint");
+    var channels = await api("GET", "/projects/" + pid + "/push-channels");
+    var deliveries = await api("GET", "/projects/" + pid + "/push-deliveries?limit=5");
+    state.pushChannelId = channels.items && channels.items.length ? channels.items[0].channelId : null;
+    var last = deliveries.items && deliveries.items.length ? deliveries.items[0] : null;
+    var parts = [];
+    parts.push(channels.items && channels.items.length ? ("已配 " + channels.items.length + " 个通道") : "还没配通道（通知只在页面里）");
+    if (last) parts.push("最近投递：" + (last.status === "sent" ? "已送达" : "失败 " + (last.lastError || "")) + "（试了 " + last.attempts + " 次）");
+    if (deliveries.failed) parts.push("失败 " + deliveries.failed + " 条");
+    hint.textContent = parts.join(" ｜ ");
+    if (channels.items && channels.items.length) el("cfg-push-url").value = channels.items[0].url;
+  }
+
+  async function savePushChannel() {
+    if (!state.current) return;
+    var url = (el("cfg-push-url").value || "").trim();
+    var secret = (el("cfg-push-secret").value || "").trim();
+    if (!url) { el("push-hint").textContent = "先填推送地址"; return; }
+    if (secret.length < 8) { el("push-hint").textContent = "签名密钥至少 8 位"; return; }
+    await api("POST", "/projects/" + state.current.projectId + "/push-channels", { url: url, secret: secret });
+    el("push-hint").textContent = "通道已保存，点「发测试」验证通不通";
+    await loadPush();
+  }
+
+  async function testPush() {
+    if (!state.current || !state.pushChannelId) { el("push-hint").textContent = "先保存通道"; return; }
+    var result = await api("POST", "/projects/" + state.current.projectId + "/push-channels/" + state.pushChannelId + "/test", {});
+    el("push-hint").textContent = result.delivered ? "测试推送已送达" : ("测试推送失败：" + (result.error || "未知原因"));
+    await loadPush();
+  }
+
+  bind("btn-push-save", function () { savePushChannel().catch(fail); });
+  bind("btn-push-test", function () { testPush().catch(fail); });
   bind("btn-notify", function () {
     var panel = el("notify-panel");
     panel.hidden = !panel.hidden;

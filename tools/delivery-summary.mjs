@@ -55,10 +55,10 @@ const CAPABILITIES = [
   {
     id: 'D8',
     name: '动态流与通知',
-    demo: '项目页「动态」看谁做了什么；顶栏「通知 N」红点、展开、点一条标已读、全部已读',
-    tools: ['apps/roam-api/test/project.test.ts', 'tools/ui-tour.mjs'],
+    demo: '项目页「动态」看谁做了什么；顶栏「通知 N」红点、展开、标已读；配置里配出站 webhook，通知直接推到钉钉/企微/自建地址',
+    tools: ['apps/roam-api/test/project.test.ts', 'apps/roam-api/test/push.test.ts', 'tools/ui-tour.mjs'],
     status: 'ok',
-    limit: '只做站内通知；钉钉/企微推送未做（需要测试群机器人地址）',
+    limit: '推送是通用 HTTP webhook（带 HMAC 签名）；钉钉/企微的机器人地址直接填即可，不做各家的消息卡片适配',
   },
   {
     id: 'D5',
