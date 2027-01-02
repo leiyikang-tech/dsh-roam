@@ -889,3 +889,32 @@ Pi 的 thread 和我们的 task 是同一层东西，所以**不在 task 之外�
   没配置时只认 local；
 - 巡检 3 条（项目页 26→29）：登记、取消最后一台被挡、页面上的勾选状态与最闲提示；
 - 契约：REST 174→177，总操作 184→187。
+
+
+## 0.1.109：融合⑤——线程模型策略
+
+对应 Pi 的 thread models：`same` / `orchestrator` / `allowlist`。
+
+### 新增
+
+- `GET /projects/{id}/thread-model`：返回 mode、models、orchestratorModel，以及一句
+  **给 agent 直接读的 hint**（"跟父线程用同一个模型，不要自己换"这类）；
+- `PUT /projects/{id}/thread-model`：owner/admin 才能改；allowlist 空名单直接拒绝；
+  `expectedVersion` 不对 409；
+- `POST /tasks` 带 `model` 时按策略校验，三种拒绝分别说清规则与可用值。
+
+### 为什么默认是 same
+
+没有配置的项目不该被新规则挡住。默认 allowlist 会把所有既有项目一次打停。
+
+### 检查
+
+- 单测 6 例：默认 same 放行、same 下换模型被拒（并说出父模型）、allowlist 挡外来的并列出可用项、
+  orchestrator 下子线程不许挑、非 owner 改不了、expectedVersion 409；
+- 巡检 3 条（项目页 29→32）：页面改策略 → 服务端生效 → 白名单外建任务 422 → 页面提示是规则原文；
+- 契约：REST 177→179，总操作 187→189。
+
+### 又一次同类错误
+
+巡检里 `evaluate` 返回的是 CDP 原始结果（带 `.value`），我直接把它 `String()` 了，
+于是断言拿到 `[object Object]`。**排查时先怀疑取值方式，再怀疑被测代码。**

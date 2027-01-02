@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T11:11:04.485Z",
+  "generatedAt": "2027-01-02T11:16:43.877Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3779,6 +3779,52 @@
       "params": [
         "Idempotency-Key:header:required",
         "artifactId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "getProjectThreadModel": {
+      "method": "GET",
+      "path": "/projects/{projectId}/thread-model",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "setProjectThreadModel": {
+      "method": "PUT",
+      "path": "/projects/{projectId}/thread-model",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "mode",
+        "models",
+        "orchestratorModel"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
         "projectId:path:required"
       ],
       "enums": {}

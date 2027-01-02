@@ -488,6 +488,43 @@ try {
     }
   }
 
+  // 线程模型：在页面上改策略，服务端要真的按新规则拦
+  {
+    const headers = {
+      authorization: 'Bearer tok-tour',
+      'content-type': 'application/json',
+      'x-tenant-id': 'tenant-tour',
+      'x-scopes': 'task.read,task.write',
+      'idempotency-key': 'tm-' + Math.random().toString(36).slice(2, 12),
+    };
+    const project = await (await fetch(`${BASE}/api/roam/v1/projects`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: '模型巡检项目' }),
+    })).json();
+    const tmPid = project?.data?.projectId ?? '';
+    if (tmPid) {
+      await send('Page.navigate', { url: `${BASE}/projects-ui` });
+      await sleep(1600);
+      await evaluate(`(function(){ var item = document.querySelector('#projects li[data-id="${tmPid}"]'); if (item) item.click(); })()`);
+      await sleep(1600);
+      await evaluate(`(function(){ document.getElementById('tm-mode').value = 'allowlist'; document.getElementById('tm-models').value = 'tour-a,tour-b'; })()`);
+      await evaluate(`(function(){ document.getElementById('tm-save').click(); })()`);
+      await sleep(1400);
+      const config = await (await fetch(`${BASE}/api/roam/v1/projects/${tmPid}/thread-model`, { headers })).json();
+      check('线程模型：页面上改完服务端生效', config?.data?.mode === 'allowlist' && (config?.data?.models ?? []).includes('tour-b'), JSON.stringify(config?.data?.models));
+      const denied = await fetch(`${BASE}/api/roam/v1/tasks`, {
+        method: 'POST',
+        headers: { ...headers, 'idempotency-key': 'tm-task-' + Math.random().toString(36).slice(2, 12) },
+        body: JSON.stringify({ title: '偷换模型', projectId: tmPid, model: 'not-in-list' }),
+      });
+      check('线程模型：白名单外建任务被拒（422）', denied.status === 422, 'status=' + denied.status);
+      const hintRaw = await evaluate(`document.getElementById('tm-hint')?.textContent ?? ''`);
+      const hint = hintRaw?.value ?? hintRaw ?? '';
+      check('线程模型：页面写出规则提示', /白名单/.test(String(hint)), String(hint).slice(0, 40));
+    }
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;

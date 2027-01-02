@@ -1,16 +1,16 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-02T11:10:47.657Z",
-  "total": 187,
+  "generatedAt": "2027-01-02T11:16:43.481Z",
+  "total": 189,
   "transport": {
-    "rest": 177,
+    "rest": 179,
     "internal": 7,
     "sse": 2,
     "ws": 1
   },
   "contracts": {
     "API-DURABLE": 6,
-    "API-PL-PROJECT": 25,
+    "API-PL-PROJECT": 27,
     "API-PL-ASSET": 6,
     "API-PL-CONFIG": 11,
     "API-TS-BOARD": 8,
@@ -2795,6 +2795,41 @@
       ],
       "contract": "API-PL-CONFIG",
       "summary": "项目的可注入上下文（指令 + 记忆 + 钉住）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getProjectThreadModel",
+      "method": "GET",
+      "path": "/projects/{projectId}/thread-model",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "线程模型策略（same / orchestrator / allowlist）与一句给 agent 的 hint",
       "successStatus": 200,
       "errorStatuses": [
         400,
@@ -6691,6 +6726,52 @@
       ]
     },
     {
+      "operationId": "setProjectThreadModel",
+      "method": "PUT",
+      "path": "/projects/{projectId}/thread-model",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "改模型策略（owner/admin）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "setTaskDeadline",
       "method": "PUT",
       "path": "/tasks/{taskId}/deadline",
@@ -7357,6 +7438,11 @@
         422
       ],
       "parameters": [
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        },
         {
           "name": "Idempotency-Key",
           "in": "header",

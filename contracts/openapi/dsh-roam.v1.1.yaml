@@ -8200,6 +8200,103 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "409":
           $ref: "#/components/responses/Conflict"
+  /projects/{projectId}/thread-model:
+    get:
+      operationId: getProjectThreadModel
+      summary: 线程模型策略（same / orchestrator / allowlist）与一句给 agent 的 hint
+      description: "hint 是给 agent 直接读的规则说明。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    put:
+      operationId: setProjectThreadModel
+      summary: 改模型策略（owner/admin）
+      description: "allowlist 模式白名单不能为空；并发用 expectedVersion 挡。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: If-Match
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                models:
+                  type: array
+                orchestratorModel:
+                  type: string
+                expectedVersion:
+                  type: integer
+              additionalProperties: true
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /projects/{projectId}/machines:
     get:
       operationId: listProjectMachines

@@ -5,6 +5,7 @@
  */
 import { noteThread, threadView } from './thread.ts';
 import { addProjectMachine, assertMachineAllowed, listProjectMachines, updateProjectMachine } from './machines.ts';
+import { assertModelAllowed, getProjectThreadModel, setProjectThreadModel } from './thread-model.ts';
 import {
   addArtifactView,
   createArtifact,
@@ -2259,6 +2260,10 @@ export function domainRoutes(): RouteSpec[] {
     r('listProjectMachines', 'GET', '/projects/{projectId}/machines', 'API-PL-PROJECT', scope('task', 'read'), listProjectMachines),
     r('addProjectMachine', 'POST', '/projects/{projectId}/machines', 'API-PL-PROJECT', scope('task', 'write'), addProjectMachine),
     r('updateProjectMachine', 'PATCH', '/projects/{projectId}/machines/{machineId}', 'API-PL-PROJECT', scope('task', 'write'), updateProjectMachine),
+
+    // 线程模型策略：same / orchestrator / allowlist，在写入口拦
+    r('getProjectThreadModel', 'GET', '/projects/{projectId}/thread-model', 'API-PL-PROJECT', scope('task', 'read'), getProjectThreadModel),
+    r('setProjectThreadModel', 'PUT', '/projects/{projectId}/thread-model', 'API-PL-PROJECT', scope('task', 'write'), setProjectThreadModel),
     r('addArtifactView', 'POST', '/projects/{projectId}/artifact-views', 'API-PL-PROJECT', scope('task', 'write'), addArtifactView),
     r('removeArtifactView', 'DELETE', '/projects/{projectId}/artifact-views/{viewId}', 'API-PL-PROJECT', scope('task', 'write'), removeArtifactView),
 
@@ -2530,6 +2535,9 @@ export function domainRoutes(): RouteSpec[] {
         // 机器护栏：没勾的机器不能启线程（护栏在写入口，不靠提示词劝）
         const machineId = typeof body.machineId === 'string' ? body.machineId.trim() : '';
         if (projectId.length > 0 && machineId.length > 0) await assertMachineAllowed(input, projectId, machineId);
+        // 线程模型策略：子线程不能绕过项目设置自己挑模型
+        const requestedModel = typeof body.model === 'string' ? body.model.trim() : '';
+        if (projectId.length > 0 && requestedModel.length > 0) await assertModelAllowed(input, projectId, requestedModel, typeof body.parentModel === 'string' ? body.parentModel : '');
         const parentTaskId = typeof body.parentTaskId === 'string' ? body.parentTaskId.trim() : '';
         if (parentTaskId.length > 0) await assertParentAcceptable(input, parentTaskId, id);
         const doc = await input.deps.store.put({
@@ -2545,6 +2553,7 @@ export function domainRoutes(): RouteSpec[] {
             taskId: id,
             ...(projectId.length > 0 ? { projectId } : {}),
             ...(machineId.length > 0 ? { machineId } : {}),
+            ...(requestedModel.length > 0 ? { model: requestedModel } : {}),
             tenantId: input.ctx.tenantId,
             contextId:
               typeof body.contextId === 'string' && body.contextId.length > 0

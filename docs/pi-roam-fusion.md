@@ -45,7 +45,7 @@ Pi 的 thread 是子 agent 的一次运行，和我们的 task 是同一层东�
 
 | Pi 的行为 | DSH Roam 落地 | 状态 |
 |---|---|---|
-| 三档：跟编排者一样 / 编排者挑 / 只在这些里挑 | `project.threadModelPolicy` = `same` \| `orchestrator` \| `allowlist` + `allowedModels[]` | ⬜ |
+| 三档：跟编排者一样 / 编排者挑 / 只在这些里挑 | `project.threadModelPolicy` = `same` \| `orchestrator` \| `allowlist` + `allowedModels[]` | ✅ |
 | 不在可用列表里的模型显示「Not available」，agent 也不被告知 | 读接口现算 available；不可用的从提示里过滤掉，但**不删除**用户配的列表 | ⬜ |
 | 改策略只影响之后的线程；工作中的线程保持原模型 | 策略只在新任务创建时读一次，写进 `task.model` | ⬜ |
 

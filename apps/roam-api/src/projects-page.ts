@@ -216,6 +216,18 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     </div>
     <div id="machine-list"></div>
 
+    <div class="row" style="align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <span class="hint">线程模型策略</span>
+      <select id="tm-mode" style="padding:4px 6px">
+        <option value="same">same（跟父线程一致）</option>
+        <option value="orchestrator">orchestrator（编排者决定）</option>
+        <option value="allowlist">allowlist（白名单）</option>
+      </select>
+      <input id="tm-models" placeholder="白名单，逗号分隔" style="flex:1;min-width:160px;padding:4px 6px" />
+      <button class="ghost" id="tm-save">保存策略</button>
+      <span class="hint" id="tm-hint"></span>
+    </div>
+
     <h2 style="margin:0">动态</h2>
     </div>
     <div class="feed" id="activity"><div class="empty">还没加载</div></div>
@@ -591,6 +603,26 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await api("PATCH", "/projects/" + state.current.projectId + "/machines/" + encodeURIComponent(machineId), { ticked: ticked });
     await loadMachines();
   }
+  // 线程模型策略：改完服务端要真的按新规则拦
+  async function loadThreadModel() {
+    if (!state.current) return;
+    var config = await api("GET", "/projects/" + state.current.projectId + "/thread-model");
+    var mode = el("tm-mode");
+    var models = el("tm-models");
+    var hint = el("tm-hint");
+    if (mode) mode.value = config.mode;
+    if (models) models.value = (config.models || []).join(",");
+    if (hint) hint.textContent = config.hint || "";
+  }
+  async function saveThreadModel() {
+    var mode = el("tm-mode");
+    var models = el("tm-models");
+    var list = (models && models.value ? models.value : "").split(",").map(function (item) { return item.trim(); }).filter(Boolean);
+    await api("PUT", "/projects/" + state.current.projectId + "/thread-model", { mode: mode ? mode.value : "same", models: list });
+    await loadThreadModel();
+    ok("线程模型策略已保存");
+  }
+
   async function loadMachines() {
     if (!state.current) return;
     var data = await api("GET", "/projects/" + state.current.projectId + "/machines");
@@ -913,6 +945,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadCost();
     await loadArtifacts().catch(function (error) { console.warn("生成物加载失败", error && error.message ? error.message : error); });
     await loadMachines().catch(function (error) { console.warn("机器加载失败", error && error.message ? error.message : error); });
+    await loadThreadModel().catch(function (error) { console.warn("模型策略加载失败", error && error.message ? error.message : error); });
     await loadConfig();
   }
 
@@ -928,6 +961,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
 
   bind("btn-refresh", function () { loadProjects().catch(fail); });
   bind("btn-new", function () { loadSpaces().catch(function () {}); el("dlg-new").showModal(); });
+    bind("tm-save", function () { saveThreadModel().catch(fail); });
   bind("btn-activity", function () { loadActivity().catch(fail); });
   bind("btn-upload", function () { uploadAsset().catch(fail); });
   bind("btn-read", function () { markRead().catch(fail); });
