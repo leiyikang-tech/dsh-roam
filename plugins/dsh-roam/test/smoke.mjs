@@ -53,7 +53,7 @@ const check = (label, fn) => {
 };
 
 console.log('注册与元数据');
-check('注册十一个工具且 inject 声明 tools', () => {
+check('注册十七个工具且 inject 声明 tools', () => {
   assert.deepEqual(
     [...registered.keys()].sort(),
     [
