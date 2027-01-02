@@ -325,6 +325,9 @@ export const getProjectContext: Handler = async (input) => {
       memoryCount: memory.length,
       pinCount: pins.length,
       // 给插件判断"上次看到的上下文版本"用：内容变了才需要重新注入
+        // 明细也带上：页面要一条条列出来，agent 可能要引用某一条
+        memory: memory.map((item) => ({ memoryId: String(item.memoryId), line: String(item.line), author: String(item.author ?? ''), at: String(item.at ?? '') })),
+        pins: pins.map((row) => ({ pinId: String(row.pinId), kind: String(row.kind), ref: String(row.ref), note: String(row.note ?? '') })),
       revision: `${memory.length}-${pins.length}-${memory.map((item) => item.memoryId).join('.')}-${pins.map((row) => String(row.pinId)).join('.')}`,
     },
   };

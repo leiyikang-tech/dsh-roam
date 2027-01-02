@@ -234,6 +234,25 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     </div>
     <div id="machine-list"></div>
 
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0">上下文</h2>
+      <span class="hint" id="ctx-hint"></span>
+    </div>
+    <div class="row" style="align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap">
+      <input id="mem-input" placeholder="记一条共享记忆（决定、要求、坑）" style="flex:1;min-width:200px;padding:4px 6px" />
+      <button class="ghost" id="mem-add">记下</button>
+    </div>
+    <div id="mem-list"></div>
+    <div class="row" style="align-items:center;gap:6px;margin:10px 0 6px;flex-wrap:wrap">
+      <input id="pin-input" placeholder="钉一个文件路径（先读它）" style="flex:1;min-width:200px;padding:4px 6px" />
+      <button class="ghost" id="pin-add">钉住</button>
+    </div>
+    <div id="pin-list"></div>
+    <details style="margin-top:8px">
+      <summary class="hint" style="cursor:pointer">看 agent 会读到的那段文字</summary>
+      <pre id="ctx-preview" style="white-space:pre-wrap;background:#0d1117;border:1px solid #2a2f3a;border-radius:6px;padding:10px;max-height:260px;overflow:auto"></pre>
+    </details>
+
     <div class="row" style="align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
       <span class="hint">线程模型策略</span>
       <select id="tm-mode" style="padding:4px 6px">
@@ -723,6 +742,64 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
   }
 
   // 默认设置：只在建项目那一刻复制，所以这里保存后不影响已有项目
+  // 上下文：记忆是笔记不是授权——这句要写在 agent 真能看到的地方（预览里就有）
+  async function loadContext() {
+    if (!state.current) return;
+    var projectId = state.current.projectId;
+    var context = await api("GET", "/projects/" + projectId + "/context");
+    var hint = el("ctx-hint");
+    if (hint) hint.textContent = "记忆 " + context.memoryCount + " 条 · 钉住 " + context.pinCount + " 个";
+    var preview = el("ctx-preview");
+    if (preview) preview.textContent = context.text || "（还没有指令、记忆或钉住）";
+    var memBox = el("mem-list");
+    if (memBox) {
+      var memory = context.memory || [];
+      memBox.innerHTML = memory.length === 0 ? '<div class="empty">还没有共享记忆</div>' : memory.map(function (item) {
+        return '<div class="row" style="justify-content:space-between;align-items:center;border-top:1px solid #2a2f3a;padding:5px 0">' +
+          '<span>' + esc(item.line) + ' <span class="hint">' + esc(item.author || "") + "</span></span>" +
+          '<button class="ghost" data-mem-del="' + esc(item.memoryId) + '">删</button></div>';
+      }).join("");
+      Array.prototype.forEach.call(memBox.querySelectorAll("button[data-mem-del]"), function (node) {
+        node.onclick = function () { deleteMemory(node.getAttribute("data-mem-del")).catch(fail); };
+      });
+    }
+    var pinBox = el("pin-list");
+    if (pinBox) {
+      var pins = context.pins || [];
+      pinBox.innerHTML = pins.length === 0 ? '<div class="empty">还没有钉住任何东西</div>' : pins.map(function (item) {
+        return '<div class="row" style="justify-content:space-between;align-items:center;border-top:1px solid #2a2f3a;padding:5px 0">' +
+          '<span><span class="hint">' + esc(item.kind) + "</span> " + esc(item.ref) + "</span>" +
+          '<button class="ghost" data-pin-del="' + esc(item.pinId) + '">取消</button></div>';
+      }).join("");
+      Array.prototype.forEach.call(pinBox.querySelectorAll("button[data-pin-del]"), function (node) {
+        node.onclick = function () { deletePin(node.getAttribute("data-pin-del")).catch(fail); };
+      });
+    }
+  }
+  async function addMemory() {
+    var input = el("mem-input");
+    if (!input || input.value.trim().length === 0) return;
+    await api("POST", "/projects/" + state.current.projectId + "/memory", { line: input.value.trim() });
+    input.value = "";
+    await loadContext();
+    ok("记下了（记忆是笔记，不是授权）");
+  }
+  async function deleteMemory(memoryId) {
+    await api("DELETE", "/projects/" + state.current.projectId + "/memory/" + memoryId);
+    await loadContext();
+  }
+  async function addPin() {
+    var input = el("pin-input");
+    if (!input || input.value.trim().length === 0) return;
+    await api("POST", "/projects/" + state.current.projectId + "/pins", { kind: "file", ref: input.value.trim() });
+    input.value = "";
+    await loadContext();
+  }
+  async function deletePin(pinId) {
+    await api("DELETE", "/projects/" + state.current.projectId + "/pins/" + pinId);
+    await loadContext();
+  }
+
   async function loadDefaults() {
     var data = await api("GET", "/tenant/defaults");
     var instruction = el("def-instruction");
@@ -750,6 +827,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       machineIds: (machines && machines.value ? machines.value : "").split(",").map(function (item) { return item.trim(); }).filter(Boolean),
     });
     await loadDefaults();
+    await loadContext().catch(function (error) { console.warn("上下文加载失败", error && error.message ? error.message : error); });
     ok("默认设置已保存（只影响之后新建的项目）");
   }
 
@@ -1064,6 +1142,8 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
 
   bind("btn-refresh", function () { loadProjects().catch(fail); });
   bind("btn-new", function () { loadSpaces().catch(function () {}); el("dlg-new").showModal(); });
+    bind("mem-add", function () { addMemory().catch(fail); });
+    bind("pin-add", function () { addPin().catch(fail); });
     bind("def-save", function () { saveDefaults().catch(fail); });
     bind("pr-link", function () { linkPullRequest().catch(fail); });
     bind("tm-save", function () { saveThreadModel().catch(fail); });

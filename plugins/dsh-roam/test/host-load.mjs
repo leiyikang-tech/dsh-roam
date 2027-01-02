@@ -17,6 +17,9 @@ import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
+// 明确测仓库里的 bundle：内核默认会优先用"已安装的包"，那样本地与 CI 会测到两个版本
+process.env.ROAM_PLUGIN_DIR = resolve(import.meta.dirname, '..');
+
 const bundleArg = process.argv[2];
 const bundlePath = bundleArg
   ? resolve(bundleArg)

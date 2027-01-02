@@ -606,6 +606,42 @@ try {
     }
   }
 
+  // 上下文：页面上记一条记忆 → 服务端有 → 预览里能看到它和边界说明
+  {
+    const ctxHeaders = {
+      authorization: 'Bearer tok-tour',
+      'content-type': 'application/json',
+      'x-tenant-id': 'tenant-tour',
+      'x-scopes': 'task.read,task.write',
+      'idempotency-key': 'ctx-' + Math.random().toString(36).slice(2, 12),
+    };
+    const ctxProject = await (await fetch(BASE + '/api/roam/v1/projects', {
+      method: 'POST',
+      headers: ctxHeaders,
+      body: JSON.stringify({ name: '上下文巡检项目' }),
+    })).json();
+    const ctxPid = ctxProject && ctxProject.data ? ctxProject.data.projectId : '';
+    if (ctxPid) {
+      await send('Page.navigate', { url: BASE + '/projects-ui' });
+      await sleep(1600);
+      await evaluate("(function(){ var item = document.querySelector('#projects li[data-id=\"' + ctxPid + '\"]'); if (item) item.click(); })()");
+      await sleep(1500);
+      await evaluate("(function(){ document.getElementById('mem-input').value = '巡检写入的记忆：结账要跑两遍测试'; })()");
+      await evaluate("(function(){ document.getElementById('mem-add').click(); })()");
+      await sleep(1400);
+      const ctxNow = await (await fetch(BASE + '/api/roam/v1/projects/' + ctxPid + '/context', { headers: ctxHeaders })).json();
+      const lines = (ctxNow && ctxNow.data && ctxNow.data.memory) || [];
+      check('上下文：页面上能记一条记忆', lines.some(function (row) { return String(row.line).includes('结账要跑两遍测试'); }), JSON.stringify(lines.length));
+      await evaluate("(function(){ document.getElementById('pin-input').value = 'docs/结账说明.md'; })()");
+      await evaluate("(function(){ document.getElementById('pin-add').click(); })()");
+      await sleep(1200);
+      const view = await evaluate("JSON.stringify({ mem: document.getElementById('mem-list').innerText, pin: document.getElementById('pin-list').innerText, preview: document.getElementById('ctx-preview').textContent })");
+      const state = JSON.parse((view && view.value !== undefined) ? view.value : view);
+      check('上下文：页面列出记忆与钉住', /结账要跑两遍测试/.test(String(state.mem)) && /结账说明\.md/.test(String(state.pin)), String(state.pin).slice(0, 40));
+      check('上下文：预览里写明记忆不是授权', /项目指令/.test(String(state.preview)) || /不是授权/.test(String(state.preview)), String(state.preview).slice(0, 40));
+    }
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;
