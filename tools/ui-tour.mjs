@@ -525,6 +525,53 @@ try {
     }
   }
 
+  // Pull requests：页面关联 + 唤醒额度可见 + 评论正文不进库
+  {
+    const prHeaders = {
+      authorization: 'Bearer tok-tour',
+      'content-type': 'application/json',
+      'x-tenant-id': 'tenant-tour',
+      'x-scopes': 'task.read,task.write',
+      'idempotency-key': 'pr-' + Math.random().toString(36).slice(2, 12),
+    };
+    const prProject = await (await fetch(BASE + '/api/roam/v1/projects', {
+      method: 'POST',
+      headers: prHeaders,
+      body: JSON.stringify({ name: 'PR 巡检项目' }),
+    })).json();
+    const prPid = prProject && prProject.data ? prProject.data.projectId : '';
+    if (prPid) {
+      await send('Page.navigate', { url: BASE + '/projects-ui' });
+      await sleep(1600);
+      await evaluate("(function(){ var item = document.querySelector('#projects li[data-id=\"' + prPid + '\"]'); if (item) item.click(); })()");
+      await sleep(1500);
+      await evaluate("(function(){ document.getElementById('pr-repo').value = 'acme/shop'; document.getElementById('pr-number').value = '42'; })()");
+      await evaluate("(function(){ document.getElementById('pr-link').click(); })()");
+      await sleep(1400);
+      const prListed = await (await fetch(BASE + '/api/roam/v1/projects/' + prPid + '/pull-requests', { headers: prHeaders })).json();
+      const prItems = (prListed && prListed.data && prListed.data.items) || [];
+      check('Pull requests：页面上关联成功', prItems.some(function (row) { return row.number === 42; }), JSON.stringify(prItems.map(function (row) { return row.number; })));
+      const prTarget = prItems.find(function (row) { return row.number === 42; });
+      if (prTarget) {
+        const polled = await fetch(BASE + '/api/roam/v1/projects/' + prPid + '/pull-requests/' + prTarget.prId + '/poll', {
+          method: 'POST',
+          headers: { ...prHeaders, 'idempotency-key': 'prp-' + Math.random().toString(36).slice(2, 12) },
+          body: JSON.stringify({ headSha: 'abc1234', checkConclusion: 'failure', commentBody: '这段有鉴权绕过' }),
+        });
+        const polledBody = await polled.text();
+        check('Pull requests：检查失败会唤醒', polledBody.includes('"wake":true'), 'status=' + polled.status);
+        check('Pull requests：评论正文不进库也不回显', polledBody.includes('鉴权绕过') === false, '');
+        await send('Page.navigate', { url: BASE + '/projects-ui' });
+        await sleep(1600);
+        await evaluate("(function(){ var item = document.querySelector('#projects li[data-id=\"' + prPid + '\"]'); if (item) item.click(); })()");
+        await sleep(1500);
+        const prView = await evaluate("JSON.stringify({ list: document.getElementById('pr-list').innerText, hint: document.getElementById('pr-hint').textContent })");
+        const prState = JSON.parse((prView && prView.value !== undefined) ? prView.value : prView);
+        check('Pull requests：页面显示检查失败与剩余额度', /检查失败/.test(String(prState.list)) && /剩 4\/5/.test(String(prState.list)), String(prState.list).slice(0, 50));
+      }
+    }
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;

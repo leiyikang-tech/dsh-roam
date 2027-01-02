@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T11:16:43.877Z",
+  "generatedAt": "2027-01-02T11:23:56.090Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3779,6 +3779,100 @@
       "params": [
         "Idempotency-Key:header:required",
         "artifactId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listPullRequests": {
+      "method": "GET",
+      "path": "/projects/{projectId}/pull-requests",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "linkPullRequest": {
+      "method": "POST",
+      "path": "/projects/{projectId}/pull-requests",
+      "source": "paths",
+      "requestProps": [
+        "number",
+        "repo",
+        "taskId",
+        "title"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "unlinkPullRequest": {
+      "method": "DELETE",
+      "path": "/projects/{projectId}/pull-requests/{prId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "prId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "pollPullRequest": {
+      "method": "POST",
+      "path": "/projects/{projectId}/pull-requests/{prId}/poll",
+      "source": "paths",
+      "requestProps": [
+        "checkConclusion",
+        "conflict",
+        "headSha",
+        "reviewCount",
+        "state",
+        "unreadable"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "prId:path:required",
         "projectId:path:required"
       ],
       "enums": {}

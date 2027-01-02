@@ -1,16 +1,16 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-02T11:16:43.481Z",
-  "total": 189,
+  "generatedAt": "2027-01-02T11:23:55.716Z",
+  "total": 193,
   "transport": {
-    "rest": 179,
+    "rest": 183,
     "internal": 7,
     "sse": 2,
     "ws": 1
   },
   "contracts": {
     "API-DURABLE": 6,
-    "API-PL-PROJECT": 27,
+    "API-PL-PROJECT": 31,
     "API-PL-ASSET": 6,
     "API-PL-CONFIG": 11,
     "API-TS-BOARD": 8,
@@ -3758,6 +3758,46 @@
       ]
     },
     {
+      "operationId": "linkPullRequest",
+      "method": "POST",
+      "path": "/projects/{projectId}/pull-requests",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "关联一个 PR（owner/name + 编号），重复登记幂等",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "listArtifactViews",
       "method": "GET",
       "path": "/projects/{projectId}/artifact-views",
@@ -4500,6 +4540,41 @@
       ]
     },
     {
+      "operationId": "listPullRequests",
+      "method": "GET",
+      "path": "/projects/{projectId}/pull-requests",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "关联的 PR 与唤醒额度（含 stalled 判定）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "listPushChannels",
       "method": "GET",
       "path": "/projects/{projectId}/push-channels",
@@ -5206,6 +5281,52 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/PatchUiStateRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "pollPullRequest",
+      "method": "POST",
+      "path": "/projects/{projectId}/pull-requests/{prId}/poll",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "记录一次轮询结果并决定是否唤醒（只收结论/冲突/评审条数）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "prId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {
@@ -7188,6 +7309,51 @@
         }
       ],
       "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "unlinkPullRequest",
+      "method": "DELETE",
+      "path": "/projects/{projectId}/pull-requests/{prId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "解除关联（软删，不影响 PR 本身）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "prId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
       "requestSchema": null,
       "responseSchema": null,
       "security": [

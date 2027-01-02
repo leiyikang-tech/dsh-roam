@@ -228,6 +228,17 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       <span class="hint" id="tm-hint"></span>
     </div>
 
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0">Pull requests</h2>
+      <span class="hint" id="pr-hint"></span>
+    </div>
+    <div class="row" style="align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap">
+      <input id="pr-repo" placeholder="owner/name" style="width:180px;padding:4px 6px" />
+      <input id="pr-number" placeholder="编号" style="width:80px;padding:4px 6px" />
+      <button class="ghost" id="pr-link">关联 PR</button>
+      <span class="hint">只登记引用；唤醒有次数上限，评论正文不进我们的库</span>
+    </div>
+    <div id="pr-list"></div>
     <h2 style="margin:0">动态</h2>
     </div>
     <div class="feed" id="activity"><div class="empty">还没加载</div></div>
@@ -604,6 +615,47 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadMachines();
   }
   // 线程模型策略：改完服务端要真的按新规则拦
+  // PR：显示检查结论、冲突、唤醒额度；额度用完要看得见
+  async function loadPullRequests() {
+    if (!state.current) return;
+    var data = await api("GET", "/projects/" + state.current.projectId + "/pull-requests");
+    var hint = el("pr-hint");
+    if (hint) hint.textContent = data.items.length + " 个 · 看过一次就等 " + Math.round(data.pollSeconds / 60) + " 分钟";
+    var box = el("pr-list");
+    if (!box) return;
+    if (data.items.length === 0) {
+      box.innerHTML = '<div class="empty">还没有关联 PR</div>';
+      return;
+    }
+    box.innerHTML = data.items.map(function (item) {
+      var badge = item.state === "stalled" ? '<span class="hint">已停止唤醒</span>'
+        : item.lastCheckConclusion === "failure" ? '<span class="hint">检查失败</span>'
+        : item.conflict ? '<span class="hint">有冲突</span>'
+        : '<span class="hint">安静</span>';
+      return '<div class="row" style="justify-content:space-between;border-top:1px solid #2a2f3a;padding:6px 0">' +
+        '<div><strong>#' + item.number + "</strong> " + esc(item.repo) + " " + badge +
+        '<div class="hint">检查唤醒剩 ' + item.checkWakesLeft + "/5 · 评审剩 " + item.reviewWakesLeft + "/20" +
+        (item.mutedReason ? " · " + esc(item.mutedReason) : "") + "</div></div>" +
+        '<div><button class="ghost" data-pr-open="' + esc(item.url) + '">打开</button></div></div>';
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("button[data-pr-open]"), function (node) {
+      node.onclick = function () { window.open(node.getAttribute("data-pr-open"), "_blank", "noopener"); };
+    });
+  }
+  async function linkPullRequest() {
+    var repo = el("pr-repo");
+    var number = el("pr-number");
+    if (!repo || !number) return;
+    await api("POST", "/projects/" + state.current.projectId + "/pull-requests", {
+      repo: repo.value.trim(),
+      number: Number(number.value),
+    });
+    repo.value = "";
+    number.value = "";
+    await loadPullRequests();
+    ok("已关联 PR");
+  }
+
   async function loadThreadModel() {
     if (!state.current) return;
     var config = await api("GET", "/projects/" + state.current.projectId + "/thread-model");
@@ -946,6 +998,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadArtifacts().catch(function (error) { console.warn("生成物加载失败", error && error.message ? error.message : error); });
     await loadMachines().catch(function (error) { console.warn("机器加载失败", error && error.message ? error.message : error); });
     await loadThreadModel().catch(function (error) { console.warn("模型策略加载失败", error && error.message ? error.message : error); });
+    await loadPullRequests().catch(function (error) { console.warn("PR 加载失败", error && error.message ? error.message : error); });
     await loadConfig();
   }
 
@@ -961,6 +1014,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
 
   bind("btn-refresh", function () { loadProjects().catch(fail); });
   bind("btn-new", function () { loadSpaces().catch(function () {}); el("dlg-new").showModal(); });
+    bind("pr-link", function () { linkPullRequest().catch(fail); });
     bind("tm-save", function () { saveThreadModel().catch(fail); });
   bind("btn-activity", function () { loadActivity().catch(fail); });
   bind("btn-upload", function () { uploadAsset().catch(fail); });

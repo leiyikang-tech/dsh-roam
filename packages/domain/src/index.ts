@@ -6,6 +6,7 @@
 import { noteThread, threadView } from './thread.ts';
 import { addProjectMachine, assertMachineAllowed, listProjectMachines, updateProjectMachine } from './machines.ts';
 import { assertModelAllowed, getProjectThreadModel, setProjectThreadModel } from './thread-model.ts';
+import { linkPullRequest, listPullRequests, pollPullRequest, unlinkPullRequest } from './pull-requests.ts';
 import {
   addArtifactView,
   createArtifact,
@@ -2264,6 +2265,12 @@ export function domainRoutes(): RouteSpec[] {
     // 线程模型策略：same / orchestrator / allowlist，在写入口拦
     r('getProjectThreadModel', 'GET', '/projects/{projectId}/thread-model', 'API-PL-PROJECT', scope('task', 'read'), getProjectThreadModel),
     r('setProjectThreadModel', 'PUT', '/projects/{projectId}/thread-model', 'API-PL-PROJECT', scope('task', 'write'), setProjectThreadModel),
+
+    // Pull requests：只收结论/冲突/评审条数，绝不搬运评论正文
+    r('listPullRequests', 'GET', '/projects/{projectId}/pull-requests', 'API-PL-PROJECT', scope('task', 'read'), listPullRequests),
+    r('linkPullRequest', 'POST', '/projects/{projectId}/pull-requests', 'API-PL-PROJECT', scope('task', 'write'), linkPullRequest),
+    r('pollPullRequest', 'POST', '/projects/{projectId}/pull-requests/{prId}/poll', 'API-PL-PROJECT', scope('task', 'write'), pollPullRequest),
+    r('unlinkPullRequest', 'DELETE', '/projects/{projectId}/pull-requests/{prId}', 'API-PL-PROJECT', scope('task', 'write'), unlinkPullRequest),
     r('addArtifactView', 'POST', '/projects/{projectId}/artifact-views', 'API-PL-PROJECT', scope('task', 'write'), addArtifactView),
     r('removeArtifactView', 'DELETE', '/projects/{projectId}/artifact-views/{viewId}', 'API-PL-PROJECT', scope('task', 'write'), removeArtifactView),
 

@@ -8200,6 +8200,204 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "409":
           $ref: "#/components/responses/Conflict"
+  /projects/{projectId}/pull-requests:
+    get:
+      operationId: listPullRequests
+      summary: 关联的 PR 与唤醒额度（含 stalled 判定）
+      description: "唤醒次数与 dueInSeconds 都是现算的。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    post:
+      operationId: linkPullRequest
+      summary: 关联一个 PR（owner/name + 编号），重复登记幂等
+      description: "只登记引用，不复制内容。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                repo:
+                  type: string
+                number:
+                  type: integer
+                title:
+                  type: string
+                taskId:
+                  type: string
+              additionalProperties: true
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /projects/{projectId}/pull-requests/{prId}:
+    delete:
+      operationId: unlinkPullRequest
+      summary: 解除关联（软删，不影响 PR 本身）
+      description: "只是不再监视。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: prId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /projects/{projectId}/pull-requests/{prId}/poll:
+    post:
+      operationId: pollPullRequest
+      summary: 记录一次轮询结果并决定是否唤醒（只收结论/冲突/评审条数）
+      description: "不接受也不回显评论正文；同一 sha 同一结论不重复唤醒；检查 5 次、评审 20 次封顶；读不到 2 小时停止。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: prId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                headSha:
+                  type: string
+                checkConclusion:
+                  type: string
+                conflict:
+                  type: boolean
+                reviewCount:
+                  type: integer
+                unreadable:
+                  type: boolean
+                state:
+                  type: string
+              additionalProperties: true
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /projects/{projectId}/thread-model:
     get:
       operationId: getProjectThreadModel
