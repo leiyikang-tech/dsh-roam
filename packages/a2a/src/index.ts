@@ -122,6 +122,16 @@ export function toA2ATask(task: RoamTaskLike, contextId?: string): A2ATask {
         ...(task.waitingOn ? { waitingOn: task.waitingOn } : {}),
         ...(paused ? { paused: true } : {}),
         ...(task.tenantId ? { tenantId: task.tenantId } : {}),
+          // 结构化的一份：对端拿到就能直接选，不用再解析那句话
+          ...(settle
+            ? {
+                settle: {
+                  needed: true,
+                  ask: task.state === 'FAILED' ? '失败了，接下来怎么办？' : '干完了，下一步是什么？',
+                  options: ['ready', 'waiting', 'idle'],
+                },
+              }
+            : {}),
       },
     },
   };

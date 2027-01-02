@@ -42,6 +42,11 @@ export const BOARD_HTML = String.raw`<!doctype html>
   .cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
   .card { background: #1e2430; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
   .card h3 { font-size: 13px; margin: 0; font-weight: 600; }
+  .card .thread-block { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; margin-bottom: 2px;
+    border-bottom: 1px dashed #2a2f3a; }
+  .card .thread-block .thread-line { margin: 0; font-size: 12px; color: #cfd6e4; }
+  .card .thread-block .thread-meta { margin: 0; }
+  .card .thread-block button { align-self: flex-start; padding: 2px 8px; font-size: 11px; }
   .card p { margin: 0; color: var(--muted); font-size: 12px; }
   .card .id { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #6f7891; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -311,14 +316,21 @@ function card(task) {
   el.className = 'card';
   el.dataset.taskId = task.taskId || task.id || '';
 
-  // 线程视图：分组、一行进度、步骤、静默——都是服务端现算的，页面不重算
+  // 线程视图：一行进度、步骤、静默、结论——都是服务端现算的，页面不重算。
+  // 单独一个块：这几行讲的是"这件事现在怎么样了"，和标题/目标分开，人才读得出来。
   const thread = task.thread || null;
+  const threadBlock = document.createElement('div');
+  threadBlock.className = 'thread-block';
+  let threadHasContent = false;
+
   if (thread && thread.line) {
     const line = document.createElement('p');
     line.className = 'thread-line';
     line.textContent = thread.line;
-    el.appendChild(line);
+    threadBlock.appendChild(line);
+    threadHasContent = true;
   }
+
   if (thread && (thread.stepsTotal > 0 || thread.quietMinutes || thread.noNews || (thread.settle && thread.settle.needed))) {
     const meta = document.createElement('div');
     meta.className = 'hint thread-meta';
@@ -330,31 +342,33 @@ function card(task) {
     else if (thread.group === 'ready') bits.push('等你看');
     else if (thread.settle && thread.settle.needed) bits.push('等你判断');
     meta.textContent = bits.join(" · ");
-    el.appendChild(meta);
+    threadBlock.appendChild(meta);
+    threadHasContent = true;
   }
-    // 消掉/恢复：线程视图里唯一需要人动手的动作
-    if (thread) {
-      const toggle = document.createElement('button');
-      toggle.className = 'ghost';
-      toggle.setAttribute('data-thread-resolve', String(task.taskId));
-      toggle.textContent = thread.resolved ? '恢复' : '消掉';
-      toggle.onclick = async () => {
-        toggle.disabled = true;
-        try {
-          await api('/tasks/' + encodeURIComponent(task.taskId) + '/thread', {
-            method: 'POST',
-            body: JSON.stringify(thread.resolved ? { reopen: true } : { resolve: true }),
-          });
-          await load();
-        } finally {
-          toggle.disabled = false;
-        }
-      };
-      const wrap = document.createElement('div');
-      wrap.className = 'row';
-      wrap.appendChild(toggle);
-      el.appendChild(wrap);
-    }
+
+  // 消掉/恢复：线程视图里唯一需要人动手的动作
+  if (thread) {
+    const toggle = document.createElement('button');
+    toggle.className = 'ghost';
+    toggle.setAttribute('data-thread-resolve', String(task.taskId));
+    toggle.textContent = thread.resolved ? '恢复' : '消掉';
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      try {
+        await api('/tasks/' + encodeURIComponent(task.taskId) + '/thread', {
+          method: 'POST',
+          body: JSON.stringify(thread.resolved ? { reopen: true } : { resolve: true }),
+        });
+        await load();
+      } finally {
+        toggle.disabled = false;
+      }
+    };
+    threadBlock.appendChild(toggle);
+    threadHasContent = true;
+  }
+
+  if (threadHasContent) el.appendChild(threadBlock);
 
   const title = document.createElement('h3');
   title.textContent = task.title || '(无标题)';

@@ -74,6 +74,11 @@ test('完成回执里要请对端给结论（settle），失败时的措辞不�
     updatedAt: '2027-01-02T00:00:00.000Z',
   };
   const done = toA2ATask(base);
+  // 除了那句人话，还要有一份结构化的：对端 agent 直接选，不用解析文本
+  const meta = (done.metadata as Record<string, unknown>)['dsh-roam'] as Record<string, unknown>;
+  const settleMeta = meta.settle as { needed?: boolean; options?: string[] } | undefined;
+  assert.equal(settleMeta?.needed, true);
+  assert.deepEqual(settleMeta?.options, ['ready', 'waiting', 'idle']);
   assert.equal(done.status.state, 'TASK_STATE_COMPLETED');
   assert.match(String(done.status.message?.parts[0].text ?? ''), /请给出结论/);
   assert.match(String(done.status.message?.parts[0].text ?? ''), /等你看/);
@@ -85,6 +90,7 @@ test('完成回执里要请对端给结论（settle），失败时的措辞不�
   // 还在跑的时候不该催结论：催了就是噪音
   const running = toA2ATask({ ...base, state: 'RUNNING' });
   assert.equal(running.status.message, undefined);
+  assert.equal(((running.metadata as Record<string, unknown>)['dsh-roam'] as Record<string, unknown>).settle, undefined);
 });
 
 test('等待原因带上 message，且 messageId 含版本（可去重）', () => {

@@ -219,7 +219,6 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       </div>
     </div>
 
-    <div class="row" style="justify-content:space-between;margin-top:16px">
       <div class="row" style="justify-content:space-between;margin-top:16px">
       <h2 style="margin:0">生成物</h2>
       <span class="hint" id="artifact-hint"></span>
@@ -827,7 +826,6 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       machineIds: (machines && machines.value ? machines.value : "").split(",").map(function (item) { return item.trim(); }).filter(Boolean),
     });
     await loadDefaults();
-    await loadContext().catch(function (error) { console.warn("上下文加载失败", error && error.message ? error.message : error); });
     ok("默认设置已保存（只影响之后新建的项目）");
   }
 
@@ -1127,6 +1125,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadMachines().catch(function (error) { console.warn("机器加载失败", error && error.message ? error.message : error); });
     await loadThreadModel().catch(function (error) { console.warn("模型策略加载失败", error && error.message ? error.message : error); });
     await loadPullRequests().catch(function (error) { console.warn("PR 加载失败", error && error.message ? error.message : error); });
+  await loadContext().catch(function (error) { console.warn("上下文加载失败", error && error.message ? error.message : error); });
     await loadConfig();
   }
 

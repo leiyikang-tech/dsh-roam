@@ -106,3 +106,29 @@ test('机器：没配置机器时只认 local，别的机器照样被拒', async
   const local = await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers(), payload: { title: '默认机器', projectId, machineId: 'local' } });
   assert.equal(local.statusCode, 201, local.body);
 });
+
+test('勾选一台已登记的机器：不会凭空多出一台同名机器', async () => {
+  const server = app();
+  const projectId = await makeProject(server);
+
+  await server.inject({
+    method: 'POST',
+    url: `/api/roam/v1/projects/${projectId}/machines`,
+    headers: headers(),
+    payload: { machineId: 'builder-2' },
+  });
+  const patched = await server.inject({
+    method: 'PATCH',
+    url: `/api/roam/v1/projects/${projectId}/machines/builder-2`,
+    headers: headers(),
+    payload: { ticked: true },
+  });
+  assert.equal(patched.statusCode, 200, patched.body);
+
+  const listed = await server.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/machines`, headers: headers() });
+  const items = listed.json().data.items as Array<{ machineId: string; ticked: boolean }>;
+  const same = items.filter((item) => item.machineId === 'builder-2');
+  // 曾经的 bug：更新时拿 machineId 当文档 id 去 put，于是新增了一条，页面上同名两台
+  assert.equal(same.length, 1, JSON.stringify(items));
+  assert.equal(same[0].ticked, true);
+});

@@ -43,6 +43,24 @@ async function rowsOf(input: HandlerInput, projectId: string): Promise<Array<Rec
     .sort((left, right) => String(left.machineId).localeCompare(String(right.machineId)));
 }
 
+/**
+ * 带文档 id 的行。
+ *
+ * 为什么需要：登记时文档 id 是随机生成的（`pmc_xxx`），而 machineId 只是 data 里的字段。
+ * 更新时如果拿 machineId 去 put，就会**新建一条**而不是改原来那条——
+ * 表现是页面上同一台机器出现两次（一次勾着、一次没勾）。这是看截图时发现的真 bug。
+ */
+async function rowsWithIdsOf(
+  input: HandlerInput,
+  projectId: string,
+): Promise<Array<{ id: string; row: Record<string, unknown> }>> {
+  const listed = await input.deps.store.list(input.ctx.tenantId, projectMachines.collection, { limit: 200 });
+  return listed.items
+    .filter((doc) => String((doc.data as Record<string, unknown>).projectId) === projectId && !(doc.data as Record<string, unknown>).deletedAt)
+    .map((doc) => ({ id: doc.id, row: doc.data as Record<string, unknown> }))
+    .sort((left, right) => String(left.row.machineId).localeCompare(String(right.row.machineId)));
+}
+
 /** 每个机器上还有多少没做完的线程（现算，不存计数器） */
 async function openThreadsByMachine(input: HandlerInput): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
@@ -120,23 +138,25 @@ export const updateProjectMachine: Handler = async (input) => {
   const machineId = param(input, 'machineId');
   await requireMember(input, projectId);
 
-  const rows = await rowsOf(input, projectId);
-  const row = rows.find((item) => String(item.machineId) === machineId);
-  if (!row) throw new RoamError('RESOURCE_NOT_FOUND', `项目 ${projectId} 里没有机器 ${machineId}`);
+  const rows = await rowsWithIdsOf(input, projectId);
+  const target = rows.find((item) => String(item.row.machineId) === machineId);
+  if (!target) throw new RoamError('RESOURCE_NOT_FOUND', `项目 ${projectId} 里没有机器 ${machineId}`);
+  const row = target.row;
 
   const body = (input.body ?? {}) as Record<string, unknown>;
   const nextTicked = typeof body.ticked === 'boolean' ? body.ticked : Boolean(row.ticked);
 
   // 至少要留一台：取消最后一台就等于让项目没法再启线程
   if (Boolean(row.ticked) && !nextTicked) {
-    const remaining = rows.filter((item) => String(item.machineId) !== machineId && Boolean(item.ticked));
+    const remaining = rows.filter((item) => String(item.row.machineId) !== machineId && Boolean(item.row.ticked));
     if (remaining.length === 0) {
       throw new RoamError('INVALID_ARGUMENT', '至少要留一台勾选的机器，否则线程没地方跑', { projectId });
     }
   }
 
   await input.deps.store.put({
-    id: String(row.machineId),
+    // 用文档自己的 id：拿 machineId 去 put 会新建一条，页面就会出现两台同名机器
+    id: target.id,
     tenantId: input.ctx.tenantId,
     collection: projectMachines.collection,
     data: {
