@@ -7,6 +7,10 @@
 
 ---
 
+
+> 想先看效果：`node tools/demo-fusion.mjs`（约 8 秒，12 步，每步说清证明了什么）。
+> 细节见 [fusion-demo.md](fusion-demo.md)。
+
 ## 一条命令看它到底绿不绿
 
 ```bash
