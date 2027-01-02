@@ -7911,6 +7911,42 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /projects/{projectId}/usage-trend:
+    get:
+      operationId: getProjectUsageTrend
+      summary: 按天看 token 用量趋势（默认 14 天，缺数据补 0）
+      description: "只回聚合值，不回提问内容。Contract: API-PL-USAGE. Requirements: D10. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - *a6
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /projects/{projectId}/push-deliveries:
     get:
       operationId: listPushDeliveries

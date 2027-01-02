@@ -35,6 +35,7 @@ import {
   getUsageSummary,
   listProjectBudgetBlocks,
   getProjectTokenUsage,
+  getProjectUsageTrend,
   recordUsage,
   setUsageQuota, assertBudgetAllows } from './usage.ts';
 import {
@@ -2765,6 +2766,7 @@ export function domainRoutes(): RouteSpec[] {
   r('getProjectTokenUsage', 'GET', '/projects/{projectId}/token-usage', 'API-PL-USAGE', scope('task', 'read'), getProjectTokenUsage),
   // 项目里最近的预算拦截（D10：解释「为什么这次没跑成」）
   r('listProjectBudgetBlocks', 'GET', '/projects/{projectId}/budget-blocks', 'API-PL-USAGE', scope('task', 'read'), listProjectBudgetBlocks),
+  r('getProjectUsageTrend', 'GET', '/projects/{projectId}/usage-trend', 'API-PL-USAGE', scope('task', 'read'), getProjectUsageTrend),
 
   // API-PL-NOTIFY：按人的站内通知（D8：关掉页面也知道发生了什么）
   r('listNotifications', 'GET', '/notifications', 'API-PL-NOTIFY', scope('task', 'read'), listNotifications),

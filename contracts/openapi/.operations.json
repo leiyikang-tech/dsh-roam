@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-01T22:43:03.912Z",
-  "total": 166,
+  "generatedAt": "2027-01-02T01:50:45.985Z",
+  "total": 167,
   "transport": {
-    "rest": 156,
+    "rest": 157,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -33,7 +33,7 @@
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
     "API-PL-CONFIG": 3,
-    "API-PL-USAGE": 6,
+    "API-PL-USAGE": 7,
     "API-PL-FEED": 3,
     "API-TH-LIFECYCLE": 2,
     "API-TH-SCHEMA": 4,
@@ -2509,6 +2509,45 @@
         {
           "name": "projectId",
           "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getProjectUsageTrend",
+      "method": "GET",
+      "path": "/projects/{projectId}/usage-trend",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-USAGE",
+      "summary": "按天看 token 用量趋势（默认 14 天，缺数据补 0）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
           "required": true
         }
       ],

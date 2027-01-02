@@ -79,7 +79,7 @@ const CAPABILITIES = [
   {
     id: 'D10',
     name: '治理与成本归集',
-    demo: '项目页成本表（按人/按任务/占比）、预算面板（月度/单任务/强制刹车）、触发后 422 + 页面写明原因、刹车记录可查',
+    demo: '项目页成本表（按人/按任务/占比）、14 天趋势柱、预算面板（月度/单任务/强制刹车）、触发后 422 + 页面写明原因、刹车记录可查',
     tools: ['apps/roam-api/test/usage.test.ts', 'tools/budget-drill.mjs', 'tools/ui-tour.mjs'],
     status: 'ok',
     limit: '只上传 token 计数，不上传提问内容（按用户要求）',

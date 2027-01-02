@@ -311,7 +311,15 @@ try {
       });
     })()`);
     const panelState = JSON.parse(panelVisible.value ?? '{}');
-    check('预算设置：管理员看得到面板', panelState.hidden === false, JSON.stringify(panelState));
+    // 成本趋势：光看当期总数看不出是不是在加速
+  const trendBlock = await evaluate(`JSON.stringify({
+    text: (document.getElementById('cost-trend')?.innerText ?? '').trim(),
+    bars: document.querySelectorAll('#cost-trend div div').length
+  })`);
+  const trend = JSON.parse(trendBlock?.value ?? trendBlock ?? '{}');
+  check('成本趋势：页面上有按天的柱子和一句话总结', /近 \d+ 天共/.test(String(trend.text)) && Number(trend.bars) >= 7, `柱 ${trend.bars} 根 ｜ ${String(trend.text).slice(0, 40)}`);
+
+  check('预算设置：管理员看得到面板', panelState.hidden === false, JSON.stringify(panelState));
 
     await evaluate(`(async function(){
       document.getElementById('budget-monthly').value = '5000';

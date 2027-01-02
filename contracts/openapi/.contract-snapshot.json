@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-01T22:43:04.308Z",
+  "generatedAt": "2027-01-02T01:50:46.356Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3642,6 +3642,25 @@
       "params": [
         "Idempotency-Key:header:required",
         "channelId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "getProjectUsageTrend": {
+      "method": "GET",
+      "path": "/projects/{projectId}/usage-trend",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
         "projectId:path:required"
       ],
       "enums": {}

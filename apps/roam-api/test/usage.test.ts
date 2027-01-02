@@ -301,3 +301,97 @@ test('预算面板的开关跟着权限走：能改的人才看得到', async ()
   const denied = await app.inject({ method: 'POST', url: '/api/roam/v1/usage/quota', headers: headers('tok-alice'), payload: { monthlyTokens: 10 } });
   assert.equal(denied.statusCode, 403, denied.body);
 });
+
+test('趋势：按天摊开、缺数据补 0，窗口外的记录单独计数', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  const project = await server.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '趋势项目' } });
+  const projectId = project.json().data.projectId;
+  const task = await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers('tok-alice'), payload: { title: '趋势任务', projectId } });
+  const taskId = task.json().data.taskId;
+
+  // 今天两条、昨天一条、很久以前一条（窗口外）
+  for (const [at, input] of [
+    ['2026-12-31T02:00:00.000Z', 100],
+    ['2026-12-31T05:00:00.000Z', 50],
+    ['2026-12-30T05:00:00.000Z', 30],
+    ['2026-01-01T05:00:00.000Z', 7],
+  ]) {
+    const recorded = await server.inject({
+      method: 'POST',
+      url: '/api/roam/v1/usage/records',
+      headers: headers('tok-alice'),
+      payload: { taskId, inputTokens: input, outputTokens: 0, at },
+    });
+    assert.equal(recorded.statusCode, 201, recorded.body);
+  }
+
+  const trend = await server.inject({
+    method: 'GET',
+    url: `/api/roam/v1/projects/${projectId}/usage-trend?days=7`,
+    headers: headers('tok-admin'),
+  });
+  assert.equal(trend.statusCode, 200, trend.body);
+  const data = trend.json().data;
+  assert.equal(data.items.length, 7, '要补满 7 天，不能缺格');
+  assert.equal(data.items[6].date, '2026-12-31', '最后一天是今天');
+  assert.equal(data.items[6].totalTokens, 150);
+  assert.equal(data.items[5].totalTokens, 30);
+  assert.equal(data.items[0].totalTokens, 0, '没有数据的那天是 0，不是缺格');
+  assert.equal(data.totalTokens, 180, '窗口外的那 7 个 token 不算进来');
+  assert.equal(data.outsideWindow, 1, '但要告诉你有多少条在窗口外');
+  assert.equal(data.peakDay, '2026-12-31');
+  assert.equal(data.peakTokens, 150);
+});
+
+test('趋势：没有 usage.read.all 的人只看得到自己的', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  const project = await server.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '趋势项目2' } });
+  const projectId = project.json().data.projectId;
+  const task = await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers('tok-alice'), payload: { title: '趋势任务2', projectId } });
+  const taskId = task.json().data.taskId;
+
+  for (const [token, input] of [['tok-alice', 100], ['tok-bob', 40]] as const) {
+    await server.inject({
+      method: 'POST',
+      url: '/api/roam/v1/usage/records',
+      headers: headers(token),
+      payload: { taskId, inputTokens: input, outputTokens: 0, at: '2026-12-31T03:00:00.000Z' },
+    });
+  }
+
+  const mine = await server.inject({
+    method: 'GET',
+    url: `/api/roam/v1/projects/${projectId}/usage-trend?days=3`,
+    headers: headers('tok-bob'),
+  });
+  assert.equal(mine.json().data.scope, 'mine');
+  assert.equal(mine.json().data.totalTokens, 40, mine.body);
+
+  const all = await server.inject({
+    method: 'GET',
+    url: `/api/roam/v1/projects/${projectId}/usage-trend?days=3`,
+    headers: headers('tok-admin'),
+  });
+  assert.equal(all.json().data.scope, 'project');
+  assert.equal(all.json().data.totalTokens, 140, all.body);
+});
+
+test('趋势：天数有上限，days 乱填不会把库扫穿', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  const project = await server.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '趋势项目3' } });
+  const projectId = project.json().data.projectId;
+
+  for (const days of ['0', '-5', '10000', 'abc']) {
+    const trend = await server.inject({
+      method: 'GET',
+      url: `/api/roam/v1/projects/${projectId}/usage-trend?days=${days}`,
+      headers: headers('tok-admin'),
+    });
+    assert.equal(trend.statusCode, 200, `days=${days} 不该 500：${trend.body}`);
+    const data = trend.json().data;
+    assert.ok(data.items.length >= 1 && data.items.length <= 90, `days=${days} 被夹到 1..90，实际 ${data.items.length}`);
+  }
+});

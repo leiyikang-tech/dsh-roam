@@ -189,6 +189,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       <span class="hint" id="usage-cost"></span>
     </div>
     <div id="cost-people"></div>
+    <div id="cost-trend"></div>
     <div class="hint" id="cost-blocked"></div>
     <div id="budget-panel" hidden>
       <div class="row" style="margin:8px 0">
@@ -515,6 +516,28 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       };
     });
   }
+  // 趋势：当期快照看不出"是不是在加速"，按天摊开才看得出
+  async function loadTrend() {
+    if (!state.current) return;
+    var box = el("cost-trend");
+    if (!box) return;
+    var trend = await api("GET", "/projects/" + state.current.projectId + "/usage-trend?days=14");
+    var items = trend.items || [];
+    var peak = 0;
+    items.forEach(function (item) { if (item.totalTokens > peak) peak = item.totalTokens; });
+    var bars = items.map(function (item) {
+      var height = peak > 0 ? Math.max(2, Math.round((item.totalTokens / peak) * 28)) : 2;
+      var color = item.totalTokens > 0 ? "#6aa9ff" : "#2a2f3a";
+      return '<div title="' + item.date + "：" + item.totalTokens + ' tokens" style="flex:1;height:' + height + 'px;background:' + color + ';border-radius:2px"></div>';
+    }).join("");
+    var parts = ["近 " + trend.days + " 天共 " + trend.totalTokens + " tokens"];
+    if (trend.peakTokens > 0) parts.push("峰值 " + trend.peakDay + "（" + trend.peakTokens + "）");
+    if (trend.averagePerActiveDay) parts.push("活跃日均 " + trend.averagePerActiveDay);
+    if (trend.outsideWindow) parts.push("另有 " + trend.outsideWindow + " 条在窗口外");
+    box.innerHTML = '<div style="display:flex;gap:2px;align-items:flex-end;height:30px;margin:6px 0">' + bars + "</div>" +
+      '<div class="hint">' + esc(parts.join(" · ")) + "</div>";
+  }
+
   async function loadCost() {
     if (!state.current) return;
     var data = await api("GET", "/projects/" + state.current.projectId + "/token-usage");
@@ -527,6 +550,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     parts.push(data.scope === "project" ? "全项目口径" : "只算我自己");
     el("usage-cost").textContent = "成本：" + parts.join(" · ");
 
+    await loadTrend().catch(function () {});
     var box = el("cost-people");
     if (!box) return;
     if (!data.byPrincipal || data.byPrincipal.length === 0) {

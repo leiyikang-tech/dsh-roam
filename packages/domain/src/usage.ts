@@ -281,6 +281,64 @@ export const getProjectTokenUsage: Handler = async (input) => {
   };
 };
 
+/**
+ * 按天看趋势：当期快照看不出"这个月是不是在加速"，只有按天摊开才看得出。
+ *
+ * 只回最近 N 天（默认 14），没数据的日期补 0——图上缺格会让人误读成"那天没人用"。
+ */
+export const getProjectUsageTrend: Handler = async (input) => {
+  const projectId = param(input, 'projectId');
+  const days = Math.min(Math.max(Number(input.query.days ?? 14) || 14, 1), 90);
+  const seeAll = (input.ctx.scopes ?? []).includes('usage.read.all');
+  const listed = await input.deps.store.list(input.ctx.tenantId, usageRecords.collection, { limit: 5000 });
+  const rows = listed.items
+    .map((doc) => doc.data as Record<string, unknown>)
+    .filter((row) => String(row.projectId ?? '') === projectId)
+    .filter((row) => (seeAll ? true : String(row.principalId) === input.ctx.principalId));
+
+  const today = new Date(input.deps.clock.now().toISOString().slice(0, 10));
+  const buckets = new Map<string, { date: string; totalTokens: number; records: number; people: Set<string> }>();
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    const day = new Date(today.getTime() - offset * 86_400_000).toISOString().slice(0, 10);
+    buckets.set(day, { date: day, totalTokens: 0, records: 0, people: new Set<string>() });
+  }
+
+  let outsideWindow = 0;
+  for (const row of rows) {
+    const at = String(row.at ?? row.recordedAt ?? '').slice(0, 10);
+    const bucket = buckets.get(at);
+    if (!bucket) { outsideWindow += 1; continue; }
+    bucket.totalTokens += Number(row.totalTokens ?? 0);
+    bucket.records += 1;
+    bucket.people.add(String(row.principalId ?? '未知'));
+  }
+
+  const items = [...buckets.values()].map((bucket) => ({
+    date: bucket.date,
+    totalTokens: bucket.totalTokens,
+    records: bucket.records,
+    people: bucket.people.size,
+  }));
+  const totalTokens = items.reduce((sum, item) => sum + item.totalTokens, 0);
+  const peak = items.reduce((best, item) => (item.totalTokens > best.totalTokens ? item : best), items[0] ?? { date: '', totalTokens: 0 });
+  const activeDays = items.filter((item) => item.totalTokens > 0).length;
+
+  return {
+    data: {
+      projectId,
+      scope: seeAll ? 'project' : 'mine',
+      days,
+      items,
+      totalTokens,
+      averagePerActiveDay: activeDays > 0 ? Math.round(totalTokens / activeDays) : 0,
+      peakDay: peak.date,
+      peakTokens: peak.totalTokens,
+      // 窗口外的记录数：让人知道"这个总数不是全部历史"
+      outsideWindow,
+    },
+  };
+};
+
 export const getUsageSummary: Handler = async (input) => {
   const from = q(input, 'from');
   const to = q(input, 'to');
