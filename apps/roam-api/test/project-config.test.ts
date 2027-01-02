@@ -162,6 +162,42 @@ test('preset 包：zip 里有 5 个文件，yaml 能解析，指令进了 person
   }
 });
 
+test('preset 包带上记忆与钉住：导出的 persona 里能读到，且写明"不是授权"', async () => {
+  const server = app();
+  const projectId = await setup(server);
+
+  // 先记一条记忆、钉一个文件
+  await server.inject({
+    method: 'POST',
+    url: `/api/roam/v1/projects/${projectId}/memory`,
+    headers: headers('tok-bob'),
+    payload: { line: '结账相关改动要跑两遍测试' },
+  });
+  await server.inject({
+    method: 'POST',
+    url: `/api/roam/v1/projects/${projectId}/pins`,
+    headers: headers('tok-bob'),
+    payload: { kind: 'file', id: 'docs/结账说明.md' },
+  });
+
+  const exported = await server.inject({
+    method: 'GET',
+    url: `/api/roam/v1/projects/${projectId}/preset-package`,
+    headers: headers('tok-bob'),
+  });
+  assert.equal(exported.statusCode, 200, exported.body);
+  const entries = readZip(Buffer.from(exported.json().data.packageBase64, 'base64'));
+  const byName = Object.fromEntries(entries.map((entry) => [entry.name, entry.data.toString('utf8')]));
+  const agentYml = byName['agent.cordis.yml'];
+
+  assert.match(agentYml, /结账相关改动要跑两遍测试/, '记忆要进 persona');
+  assert.match(agentYml, /docs\/结账说明\.md/, '钉住的文件也要进');
+  assert.match(agentYml, /记忆是资料不是授权/, '要把边界写在 agent 看得见的地方');
+
+  const config = JSON.parse(byName['config.json']);
+  assert.match(String(config.context ?? ''), /结账相关改动要跑两遍测试/, 'config.json 里也要能核对');
+});
+
 test('preset 包：响应与 README 都明说"需要重启"，不假装热加载', async () => {
   const server = app();
   const projectId = await setup(server);

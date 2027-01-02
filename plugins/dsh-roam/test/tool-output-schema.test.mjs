@@ -104,7 +104,7 @@ const FAILURES = [
 test('每个工具的错误返回都能通过它自己声明的输出 schema', async () => {
   const { tools, dispose } = await loadTools();
   try {
-    assert.equal(tools.size, 11, `工具数应为 11，实际 ${tools.size}`);
+    assert.equal(tools.size, 17, `工具数应为 17，实际 ${tools.size}`);
 
     for (const [name, args, expectedCode] of FAILURES) {
       const tool = tools.get(name);

@@ -1,0 +1,16 @@
+{
+  "guard": {
+    "status": "registered",
+    "tools": [
+      "pwsh",
+      "bash",
+      "write",
+      "edit",
+      "run_code"
+    ]
+  },
+  "updatedAt": "2027-01-02T11:53:40.270Z",
+  "http": {
+    "status": "no-inject-api"
+  }
+}

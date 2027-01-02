@@ -1,5 +1,5 @@
 /**
- * 11 个工具的输出渲染：每个都要"给人看时说的是人话"。
+ * 17 个工具的输出渲染：每个都要"给人看时说的是人话"。
  *
  * 为什么要有这组用例：
  *   roam_task_discuss / roam_task_thread 曾经把渲染器写成 function renderDiscussion(value)，
@@ -70,8 +70,8 @@ function assertClean(text, label) {
   }
 }
 
-test('注册到了 11 个工具，且每个都声明了 output.render', () => {
-  assert.equal(tools.size, 11, `实际注册 ${tools.size} 个：${[...tools.keys()].join(', ')}`);
+test('注册到了 17 个工具，且每个都声明了 output.render', () => {
+  assert.equal(tools.size, 17, `实际注册 ${tools.size} 个：${[...tools.keys()].join(', ')}`);
   for (const [name, definition] of tools) {
     assert.equal(typeof definition.output?.render, 'function', `${name} 没有 output.render`);
     assert.ok(definition.output?.schema, `${name} 没有 output.schema`);
@@ -185,7 +185,7 @@ test('每个工具的渲染都不出占位符', () => {
     assertClean(text, name);
     checked.push(name);
   }
-  assert.equal(checked.length, 11, `只检查了 ${checked.length} 个工具`);
+  assert.equal(checked.length, 17, `只检查了 ${checked.length} 个工具`);
 });
 
 test('讨论：追加成功要说清落在第几楼、谁写的', () => {

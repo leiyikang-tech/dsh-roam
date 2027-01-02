@@ -236,7 +236,8 @@ export const addProjectPin: Handler = async (input) => {
   if (kind !== 'artifact' && kind !== 'file') {
     throw new RoamError('INVALID_ARGUMENT', 'kind 只能是 artifact 或 file');
   }
-  const ref = String(body.ref ?? '').trim();
+    // ref 是正名；id 是 agent 工具与早期调用方的别名——同一个东西，不该因字段名叫错就失败
+  const ref = String(body.ref ?? body.id ?? '').trim();
   if (!ref) throw new RoamError('INVALID_ARGUMENT', 'ref 不能为空（artifact 用 artifactId，file 用路径）');
   if (ref.length > 300) throw new RoamError('INVALID_ARGUMENT', 'ref 最长 300 字');
 

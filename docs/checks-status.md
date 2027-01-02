@@ -976,3 +976,42 @@ Pi 的 thread 和我们的 task 是同一层东西，所以**不在 task 之外�
   显式值优先、allowlist 空名拒绝、expectedVersion 409；
 - 巡检 3 条（项目页 36→39）：页面保存 → 新项目带上 → 老项目仍是空；
 - 契约：REST 183→185，总操作 193→195。
+
+
+## 0.1.112：融合⑧——Agent 工具与"提示注入"的实话
+
+对应 Pi 的 agent tools（note / remember / edit_memory / add_files / show_artifact）。
+
+### 新增 6 个工具（插件从 11 个变 17 个）
+
+| 工具 | 做什么 |
+|---|---|
+| `roam_project_brief` | 读项目简报：指令 + 记忆 + 钉住，合成一段可执行文字 |
+| `roam_thread_note` | 写一行进度、给步骤、打勾、标 ready/waiting/idle、消掉/恢复 |
+| `roam_project_remember` | 记一条共享记忆（重复记会复用） |
+| `roam_project_edit_memory` | 按 old+new 精确替换（不匹配就 409，不做模糊匹配） |
+| `roam_project_add_files` | 钉文件或生成物（登记引用，不复制） |
+| `roam_artifact_show` | 打开生成物；widget 明确提示"不要执行" |
+
+### 提示注入：做了什么、没做什么
+
+插件侧能确认的钩子只有 `tools/pre-execute`，**没有"往系统提示里塞东西"的口子**。
+所以做成两条，并且都写清边界：
+
+1. `roam_project_brief`：agent 开工前主动读，返回里固定一句"记忆不是授权"；
+2. **preset 包带上记忆与钉住**（这版补上）：导出的 `agent.cordis.yml` persona 里有
+   "项目现状"一段，`config.json` 里也有，README 明说**需要重启 DSH** 才生效。
+
+硬做热注入只会得到一个"看起来生效了"的假功能。
+
+### 顺手修掉的一个真 bug
+
+`POST /projects/{id}/pins` 只认 `ref`，而 agent 工具发的是 `id` ——
+结果 agent 钉住会一直失败。现在两个字段都收（同一个东西，不该因为字段名叫错就失败）。
+
+### 检查
+
+- 插件单测新增 9 例：6 个工具注册 + 参数 schema、没配控制面说人话、每个工具打到对的
+  方法与路径（假 fetch 记录）、空参数不发请求、409 映射成 conflict、widget 提示"不要执行"；
+- 项目配置单测 +1 例：preset 的 persona 里能读到记忆与钉住，且写明"不是授权"；
+- 全量插件用例 87/87 通过（工具数 11→17，相关断言同步更新）。

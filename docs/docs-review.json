@@ -1,6 +1,6 @@
 {
   "note": "被 docs-audit 标记但已人工复核的文件。version 字段是审计当时的当前版本。",
-  "version": "0.1.101",
+  "version": "0.1.112",
   "entries": [
     {
       "file": "mandatory-checks.md",
@@ -165,6 +165,11 @@
     {
       "file": "known-gaps.md",
       "reason": "缺口台账：里面的版本号是「哪个版本修的/退掉的」，不是文档年龄；台账按缺口增删更新",
+      "reviewedAt": "2027-01-02"
+    },
+    {
+      "file": "project-collaboration-program.md",
+      "reason": "方案与分期计划：里面引用的版本号是各阶段立项时间，不是文档年龄；结论不随小版本变化",
       "reviewedAt": "2027-01-02"
     }
   ]
