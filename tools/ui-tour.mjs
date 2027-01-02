@@ -27,7 +27,7 @@ const server = spawn(process.execPath, ['--experimental-strip-types', 'apps/roam
   env: {
     ...process.env,
     PORT: String(PORT),
-    ROAM_TOKENS: 'tok-tour=alice|tenant-tour|task.read,task.write,task.read.all,usage.read.all; tok-other=bob|tenant-tour|task.read,task.write',
+    ROAM_TOKENS: 'tok-tour=alice|tenant-tour|task.read,task.write,task.read.all,usage.read.all,admin; tok-other=bob|tenant-tour|task.read,task.write',
     ROAM_BOARD_TOKEN: 'tok-tour',
     ROAM_STORE: 'memory',
   },
@@ -569,6 +569,40 @@ try {
         const prState = JSON.parse((prView && prView.value !== undefined) ? prView.value : prView);
         check('Pull requests：页面显示检查失败与剩余额度', /检查失败/.test(String(prState.list)) && /剩 4\/5/.test(String(prState.list)), String(prState.list).slice(0, 50));
       }
+    }
+  }
+
+  // 默认设置：页面保存 → 新建项目带默认值 → 老项目不受影响
+  {
+    const defHeaders = {
+      authorization: 'Bearer tok-tour',
+      'content-type': 'application/json',
+      'x-tenant-id': 'tenant-tour',
+      'x-scopes': 'task.read,task.write,admin',
+      'idempotency-key': 'def-' + Math.random().toString(36).slice(2, 12),
+    };
+    const beforeProject = await (await fetch(BASE + '/api/roam/v1/projects', {
+      method: 'POST',
+      headers: defHeaders,
+      body: JSON.stringify({ name: '默认值之前' }),
+    })).json();
+    await send('Page.navigate', { url: BASE + '/projects-ui' });
+    await sleep(1600);
+    await evaluate("(function(){ document.getElementById('def-instruction').value = '巡检写入的默认指令'; var m = document.getElementById('def-mode'); if (m) { m.value = 'same'; } })()");
+    await evaluate("(function(){ document.getElementById('def-save').click(); })()");
+    await sleep(1500);
+    const saved = await (await fetch(BASE + '/api/roam/v1/tenant/defaults', { headers: defHeaders })).json();
+    check('默认设置：页面上能保存', saved && saved.data && saved.data.instruction === '巡检写入的默认指令', JSON.stringify(saved && saved.data && saved.data.instruction));
+    const afterProject = await (await fetch(BASE + '/api/roam/v1/projects', {
+      method: 'POST',
+      headers: { ...defHeaders, 'idempotency-key': 'def2-' + Math.random().toString(36).slice(2, 12) },
+      body: JSON.stringify({ name: '默认值之后' }),
+    })).json();
+    check('默认设置：新项目带上默认指令', afterProject && afterProject.data && afterProject.data.instruction === '巡检写入的默认指令', JSON.stringify(afterProject && afterProject.data && afterProject.data.instruction));
+    const oldId = beforeProject && beforeProject.data ? beforeProject.data.projectId : '';
+    if (oldId) {
+      const reread = await (await fetch(BASE + '/api/roam/v1/projects/' + oldId, { headers: defHeaders })).json();
+      check('默认设置：老项目不被偷袭', (reread && reread.data ? reread.data.instruction : '') === '', JSON.stringify(reread && reread.data && reread.data.instruction));
     }
   }
 

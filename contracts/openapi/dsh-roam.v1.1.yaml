@@ -8200,6 +8200,96 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "409":
           $ref: "#/components/responses/Conflict"
+  /tenant/defaults:
+    get:
+      operationId: getTenantDefaults
+      summary: 租户级项目默认设置（只在建项目那刻复制）
+      description: "改这里不影响已有项目。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    put:
+      operationId: setTenantDefaults
+      summary: 改默认设置（租户管理员）
+      description: "allowlist 空名单拒绝；expectedVersion 不对 409。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: If-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                instruction:
+                  type: string
+                threadModel:
+                  type: object
+                machineIds:
+                  type: array
+                budgetMonthlyTokens:
+                  type: integer
+                allowShareComments:
+                  type: boolean
+                expectedVersion:
+                  type: integer
+              additionalProperties: true
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /projects/{projectId}/pull-requests:
     get:
       operationId: listPullRequests

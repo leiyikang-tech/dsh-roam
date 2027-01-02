@@ -92,7 +92,7 @@ Pi 的 thread 是子 agent 的一次运行，和我们的 task 是同一层东�
 
 | Pi 的行为 | DSH Roam 落地 | 状态 |
 |---|---|---|
-| 全局默认：线程模型、机器、PR 开关；新项目**复制**一份，之后各管各的 | `tenant_defaults` 集合（每租户一条）；创建项目时复制进 `project.*`，之后改默认值不影响老项目 | ⬜ |
+| 全局默认：线程模型、机器、PR 开关；新项目**复制**一份，之后各管各的 | `tenant_defaults` 集合（每租户一条）；创建项目时复制进 `project.*`，之后改默认值不影响老项目 | ✅ |
 | 谁能改：Editor 及以上；agent 不能改 | 权限判定沿用现有 RANK：admin/editor 可改，agent 令牌无此 scope | ⬜ |
 
 ---

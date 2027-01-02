@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T11:23:56.090Z",
+  "generatedAt": "2027-01-02T11:32:13.090Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3780,6 +3780,51 @@
         "Idempotency-Key:header:required",
         "artifactId:path:required",
         "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "getTenantDefaults": {
+      "method": "GET",
+      "path": "/tenant/defaults",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [],
+      "enums": {}
+    },
+    "setTenantDefaults": {
+      "method": "PUT",
+      "path": "/tenant/defaults",
+      "source": "paths",
+      "requestProps": [
+        "allowShareComments",
+        "budgetMonthlyTokens",
+        "expectedVersion",
+        "instruction",
+        "machineIds",
+        "threadModel"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional"
       ],
       "enums": {}
     },

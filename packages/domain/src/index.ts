@@ -7,6 +7,7 @@ import { noteThread, threadView } from './thread.ts';
 import { addProjectMachine, assertMachineAllowed, listProjectMachines, updateProjectMachine } from './machines.ts';
 import { assertModelAllowed, getProjectThreadModel, setProjectThreadModel } from './thread-model.ts';
 import { linkPullRequest, listPullRequests, pollPullRequest, unlinkPullRequest } from './pull-requests.ts';
+import { getTenantDefaults, setTenantDefaults } from './defaults.ts';
 import {
   addArtifactView,
   createArtifact,
@@ -2268,6 +2269,10 @@ export function domainRoutes(): RouteSpec[] {
 
     // Pull requests：只收结论/冲突/评审条数，绝不搬运评论正文
     r('listPullRequests', 'GET', '/projects/{projectId}/pull-requests', 'API-PL-PROJECT', scope('task', 'read'), listPullRequests),
+    // 项目默认设置：建项目时复制，之后各走各的
+    r('getTenantDefaults', 'GET', '/tenant/defaults', 'API-PL-CONFIG', scope('task', 'read'), getTenantDefaults),
+    r('setTenantDefaults', 'PUT', '/tenant/defaults', 'API-PL-CONFIG', scope('task', 'write'), setTenantDefaults),
+
     r('linkPullRequest', 'POST', '/projects/{projectId}/pull-requests', 'API-PL-PROJECT', scope('task', 'write'), linkPullRequest),
     r('pollPullRequest', 'POST', '/projects/{projectId}/pull-requests/{prId}/poll', 'API-PL-PROJECT', scope('task', 'write'), pollPullRequest),
     r('unlinkPullRequest', 'DELETE', '/projects/{projectId}/pull-requests/{prId}', 'API-PL-PROJECT', scope('task', 'write'), unlinkPullRequest),

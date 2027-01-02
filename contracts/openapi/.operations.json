@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-02T11:23:55.716Z",
-  "total": 193,
+  "generatedAt": "2027-01-02T11:32:12.688Z",
+  "total": 195,
   "transport": {
-    "rest": 183,
+    "rest": 185,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -12,7 +12,7 @@
     "API-DURABLE": 6,
     "API-PL-PROJECT": 31,
     "API-PL-ASSET": 6,
-    "API-PL-CONFIG": 11,
+    "API-PL-CONFIG": 13,
     "API-TS-BOARD": 8,
     "API-TS-CONTINUITY": 6,
     "API-WS-TEMPLATE": 4,
@@ -3236,6 +3236,35 @@
           "required": true
         }
       ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getTenantDefaults",
+      "method": "GET",
+      "path": "/tenant/defaults",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "租户级项目默认设置（只在建项目那刻复制）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [],
       "requestBodyRequired": false,
       "requestSchema": null,
       "responseSchema": null,
@@ -6933,6 +6962,47 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/SetTaskDeadlineRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "setTenantDefaults",
+      "method": "PUT",
+      "path": "/tenant/defaults",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "改默认设置（租户管理员）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

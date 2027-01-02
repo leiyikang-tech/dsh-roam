@@ -78,6 +78,24 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
 
 <main>
   <section class="card">
+    <details style="margin-bottom:12px">
+      <summary class="hint" style="cursor:pointer">默认设置（只影响之后新建的项目）</summary>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+        <textarea id="def-instruction" rows="3" placeholder="默认项目指令（建项目时复制）" style="padding:6px"></textarea>
+        <div class="row" style="align-items:center;gap:6px;flex-wrap:wrap">
+          <select id="def-mode" style="padding:4px 6px">
+            <option value="same">same</option>
+            <option value="orchestrator">orchestrator</option>
+            <option value="allowlist">allowlist</option>
+          </select>
+          <input id="def-models" placeholder="模型白名单，逗号分隔" style="flex:1;min-width:140px;padding:4px 6px" />
+          <input id="def-machines" placeholder="默认机器，逗号分隔" style="flex:1;min-width:140px;padding:4px 6px" />
+          <button class="ghost" id="def-save">保存默认设置</button>
+          <span class="hint" id="def-hint"></span>
+        </div>
+      </div>
+    </details>
+
     <h2>我参与的项目</h2>
     <div class="row" style="margin-bottom:10px">
       <button class="primary" id="btn-new">新建项目</button>
@@ -400,6 +418,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
 
   async function loadProjects() {
     var data = await api("GET", "/projects");
+    await loadDefaults().catch(function () {});
     state.projects = data.items || [];
     var box = el("projects");
     if (state.projects.length === 0) {
@@ -701,6 +720,37 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
         });
       };
     });
+  }
+
+  // 默认设置：只在建项目那一刻复制，所以这里保存后不影响已有项目
+  async function loadDefaults() {
+    var data = await api("GET", "/tenant/defaults");
+    var instruction = el("def-instruction");
+    var mode = el("def-mode");
+    var models = el("def-models");
+    var machines = el("def-machines");
+    var hint = el("def-hint");
+    if (instruction) instruction.value = data.instruction || "";
+    if (mode) mode.value = data.threadModel ? data.threadModel.mode : "same";
+    if (models) models.value = (data.threadModel && data.threadModel.models ? data.threadModel.models : []).join(",");
+    if (machines) machines.value = (data.machineIds || []).join(",");
+    if (hint) hint.textContent = data.version ? "第 " + data.version + " 版" : "还没设置过";
+  }
+  async function saveDefaults() {
+    var instruction = el("def-instruction");
+    var mode = el("def-mode");
+    var models = el("def-models");
+    var machines = el("def-machines");
+    await api("PUT", "/tenant/defaults", {
+      instruction: instruction ? instruction.value : "",
+      threadModel: {
+        mode: mode ? mode.value : "same",
+        models: (models && models.value ? models.value : "").split(",").map(function (item) { return item.trim(); }).filter(Boolean),
+      },
+      machineIds: (machines && machines.value ? machines.value : "").split(",").map(function (item) { return item.trim(); }).filter(Boolean),
+    });
+    await loadDefaults();
+    ok("默认设置已保存（只影响之后新建的项目）");
   }
 
   async function loadArtifacts() {
@@ -1014,6 +1064,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
 
   bind("btn-refresh", function () { loadProjects().catch(fail); });
   bind("btn-new", function () { loadSpaces().catch(function () {}); el("dlg-new").showModal(); });
+    bind("def-save", function () { saveDefaults().catch(fail); });
     bind("pr-link", function () { linkPullRequest().catch(fail); });
     bind("tm-save", function () { saveThreadModel().catch(fail); });
   bind("btn-activity", function () { loadActivity().catch(fail); });

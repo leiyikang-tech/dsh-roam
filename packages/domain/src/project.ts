@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
 import type { Handler, HandlerInput } from '../../api-runtime/src/index.ts';
 import { notify } from './notifications.ts';
+import { applyTenantDefaults } from './defaults.ts';
 
 export const projects = { collection: 'project', prefix: 'prj' };
 export const projectMembers = { collection: 'project_member', prefix: 'pmb' };
@@ -159,7 +160,7 @@ export const createProject: Handler = async (input) => {
     id: projectId,
     tenantId: input.ctx.tenantId,
     collection: projects.collection,
-    data: {
+    data: (await applyTenantDefaults(input, {
       projectId,
       name,
       // D2 的配置文档先留字段，注入能力在插件侧（见 docs/requirements-integration.md 5.1）
@@ -174,7 +175,8 @@ export const createProject: Handler = async (input) => {
       createdBy: input.ctx.principalId,
       createdAt: at,
       updatedAt: at,
-    },
+    })).project,
+    // 默认值是"复制"不是"继承"：改租户默认不影响已有项目
   });
 
   const ownerMemberId = newId(projectMembers.prefix);
