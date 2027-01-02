@@ -22,7 +22,7 @@ function nowIso(input: HandlerInput): string {
   return input.deps.clock.now().toISOString();
 }
 
-export type NotifyKind = 'invite.applied' | 'member.added' | 'invite.decided' | 'mention' | 'budget.blocked';
+export type NotifyKind = 'invite.applied' | 'member.added' | 'invite.decided' | 'mention' | 'budget.blocked' | 'budget.warn';
 
 /**
  * 给某个人写一条通知。

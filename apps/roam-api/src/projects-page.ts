@@ -547,6 +547,11 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       parts.push("本月已用 " + budget.spentThisMonth + " / " + budget.monthlyQuota + (budget.spentThisMonth > budget.monthlyQuota ? "（超配额）" : ""));
     }
     if (budget.enforce) parts.push("预算刹车：开");
+    if (budget.monthlyQuota > 0) {
+      var usedRatio = budget.spentThisMonth / budget.monthlyQuota;
+      if (usedRatio >= 0.8 && usedRatio < 1) parts.push("已过 80% 预警线（已提醒管理员）");
+      if (usedRatio >= 1) parts.push("已超配额，刹车已生效");
+    }
     parts.push(data.scope === "project" ? "全项目口径" : "只算我自己");
     el("usage-cost").textContent = "成本：" + parts.join(" · ");
 

@@ -17,11 +17,16 @@
 import { randomUUID } from 'node:crypto';
 import { RoamError } from '../../kernel/src/index.ts';
 import type { Handler, HandlerInput } from '../../api-runtime/src/index.ts';
+import { notify } from './notifications.ts';
 
 export const usageRecords = { collection: 'usage_record', prefix: 'usg' };
 export const usageQuotas = { collection: 'usage_quota', prefix: 'uq' };
 /** 被预算拦下的记录：让「为什么没跑成」能在界面上被解释，而不是只留一串 422 */
 export const budgetBlocks = { collection: 'budget_block', prefix: 'blk' };
+/** 预算预警：每个项目每月每档只提醒一次，所以要把"提醒过了"记下来 */
+export const budgetWarnings = { collection: 'budget_warning', prefix: 'bwn' };
+/** 花掉 80% 就先喊一声——等超了才拦，人已经在坑里了 */
+const WARN_RATIO = 0.8;
 
 /** 只允许这些字段；出现别的就拒——尤其不能有内容字段 */
 const ALLOWED_FIELDS = new Set([
@@ -121,6 +126,8 @@ export const recordUsage: Handler = async (input) => {
       month: monthOf(at),
     },
   });
+  // 预警是副作用：算出 80% 就提醒一次，提醒失败不能影响记账本身
+  await maybeWarnBudget(input, projectId).catch(() => undefined);
   return {
     status: 201,
     data: { usageId, totalTokens: inputTokens + outputTokens, projectId, at, version: doc.version },
@@ -164,6 +171,52 @@ async function budgetSummaryFor(input: HandlerInput): Promise<{ enforce: boolean
   return { enforce: budget.enforce, monthlyTokens: budget.monthlyTokens, perTaskTokens: budget.perTaskTokens, monthlyQuota, spentThisMonth };
 }
 
+
+/**
+ * 花到 80% 就先提醒一次。
+ *
+ * 为什么不等超了再拦：超了再拦，任务已经跑完、钱已经花了，人只能挨着。
+ * 提前一档提醒，人才有机会降模型/拆任务。
+ *
+ * 每个项目每月只提醒一次——不然每笔用量都提醒一遍，等于没提醒。
+ */
+async function maybeWarnBudget(input: HandlerInput, projectId: string | null): Promise<void> {
+  if (!projectId) return;
+  const summary = await budgetSummaryFor(input);
+  const quota = summary.monthlyQuota;
+  if (!quota || quota <= 0) return;
+  const ratio = summary.spentThisMonth / quota;
+  if (ratio < WARN_RATIO || ratio >= 1) return;
+
+  const month = nowIso(input).slice(0, 7);
+  const listed = await input.deps.store.list(input.ctx.tenantId, budgetWarnings.collection, { limit: 500 });
+  const already = listed.items.some((doc) => {
+    const data = doc.data as Record<string, unknown>;
+    return String(data.projectId) === projectId && String(data.month) === month;
+  });
+  if (already) return;
+
+  const warningId = newId(budgetWarnings.prefix);
+  await input.deps.store.put({
+    id: warningId,
+    tenantId: input.ctx.tenantId,
+    collection: budgetWarnings.collection,
+    data: { warningId, projectId, month, ratio: Math.round(ratio * 1000) / 10, spent: summary.spentThisMonth, quota, at: nowIso(input) },
+  });
+
+  // 提醒项目的 admin：他们才是能改预算/叫人降速的人
+  const members = await input.deps.store.list(input.ctx.tenantId, 'project_member', { limit: 200 });
+  for (const doc of members.items) {
+    const data = doc.data as Record<string, unknown>;
+    if (String(data.projectId) !== projectId || String(data.role) !== 'admin') continue;
+    await notify(input, {
+      principalId: String(data.principalId),
+      kind: 'budget.warn',
+      title: `预算已用 ${Math.round(ratio * 100)}%（${summary.spentThisMonth} / ${quota} tokens），再过一档就会刹车`,
+      projectId,
+    });
+  }
+}
 
 /** 记一条「被预算拦下」：只写计数与口径，不写任何内容 */
 async function recordBlock(

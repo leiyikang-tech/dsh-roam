@@ -395,3 +395,53 @@ test('趋势：天数有上限，days 乱填不会把库扫穿', async () => {
     assert.ok(data.items.length >= 1 && data.items.length <= 90, `days=${days} 被夹到 1..90，实际 ${data.items.length}`);
   }
 });
+
+test('预算预警：花到 80% 先提醒一次，不等到超了才拦', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  {
+    const server = app();
+    const project = await server.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '预警项目' } });
+    const projectId = project.json().data.projectId;
+    // 配额走接口设：环境变量会被 app() 清掉
+    const quota = await server.inject({ method: 'POST', url: '/api/roam/v1/usage/quota', headers: headers('tok-admin'), payload: { monthlyTokens: 1000 } });
+    assert.ok(quota.statusCode < 300, quota.body);
+    const task = await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers('tok-alice'), payload: { title: '预警任务', projectId } });
+    const taskId = task.json().data.taskId;
+
+    // 先用掉 500：50%，不该提醒
+    await server.inject({ method: 'POST', url: '/api/roam/v1/usage/records', headers: headers('tok-alice'), payload: { taskId, inputTokens: 500, outputTokens: 0 } });
+    let notes = await server.inject({ method: 'GET', url: '/api/roam/v1/notifications', headers: headers('tok-alice') });
+    assert.equal(notes.json().data.items.filter((item: any) => item.kind === 'budget.warn').length, 0, '没到 80% 不该提醒');
+
+    // 再用 350：85%，该提醒一次
+    await server.inject({ method: 'POST', url: '/api/roam/v1/usage/records', headers: headers('tok-alice'), payload: { taskId, inputTokens: 350, outputTokens: 0 } });
+    // 预警诊断：先看记账时 projectId 有没有反查出来、配额是多少
+    const usageNow = await server.inject({ method: 'GET', url: `/api/roam/v1/projects/${projectId}/token-usage`, headers: headers('tok-admin') });
+    const usageData = usageNow.json().data;
+    assert.ok(usageData.budget.monthlyQuota > 0, `配额应当是 1000，实际 ${usageData.budget.monthlyQuota}`);
+    assert.ok(usageData.budget.spentThisMonth >= 850, `本月已用应当 >=850，实际 ${usageData.budget.spentThisMonth}`);
+
+    notes = await server.inject({ method: 'GET', url: '/api/roam/v1/notifications', headers: headers('tok-alice') });
+    const warns = notes.json().data.items.filter((item: any) => item.kind === 'budget.warn');
+    assert.equal(warns.length, 1, notes.body);
+    assert.match(warns[0].title, /80%|85%|预算/);
+
+    // 继续用：不该重复提醒（每项目每月一次）
+    await server.inject({ method: 'POST', url: '/api/roam/v1/usage/records', headers: headers('tok-alice'), payload: { taskId, inputTokens: 50, outputTokens: 0 } });
+    notes = await server.inject({ method: 'GET', url: '/api/roam/v1/notifications', headers: headers('tok-alice') });
+    assert.equal(notes.json().data.items.filter((item: any) => item.kind === 'budget.warn').length, 1, '同一个月的提醒只该有一条');
+  }
+});
+
+test('预算预警：没有配额时什么都不发（别在没配额的项目上制造噪音）', async () => {
+  clock.mark = '2026-12-31T09:00:00.000Z';
+  const server = app();
+  const project = await server.inject({ method: 'POST', url: '/api/roam/v1/projects', headers: headers('tok-alice'), payload: { name: '无配额项目' } });
+  const projectId = project.json().data.projectId;
+  const task = await server.inject({ method: 'POST', url: '/api/roam/v1/tasks', headers: headers('tok-alice'), payload: { title: '无配额任务', projectId } });
+  const taskId = task.json().data.taskId;
+
+  await server.inject({ method: 'POST', url: '/api/roam/v1/usage/records', headers: headers('tok-alice'), payload: { taskId, inputTokens: 999999, outputTokens: 0 } });
+  const notes = await server.inject({ method: 'GET', url: '/api/roam/v1/notifications', headers: headers('tok-alice') });
+  assert.equal(notes.json().data.items.filter((item: any) => item.kind === 'budget.warn').length, 0, notes.body);
+});
