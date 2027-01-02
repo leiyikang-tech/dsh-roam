@@ -138,8 +138,8 @@ Pi 的 thread 是子 agent 的一次运行，和我们的 task 是同一层东�
 
 | 节 | 版本 | 证据 |
 |---|---|---|
-| 一 Context（instructions/memory/pins） | 0.1.105 | 8 条 API + 7 例单测；preset 包带上记忆与钉住（0.1.112） |
-| 二 Threads（分组/line/steps/quiet/resolve） | 0.1.106 | `POST /tasks/{id}/thread` + 7 例单测 + 看板巡检 |
+| 一 Context（instructions/memory/pins） | 0.1.105 / 0.1.113 | 8 条 API + 7 例单测；项目页上下文区（记忆与钉住可增删 + agent 预览，0.1.113）；preset 包带上记忆与钉住（0.1.112） |
+| 二 Threads（分组/line/steps/quiet/resolve） | 0.1.106 / 0.1.114 | `POST /tasks/{id}/thread` + 7 例单测；看板显示进度行与步骤，卡片上有「消掉/恢复」（0.1.114），巡检 3 条 |
 | 三 Thread models | 0.1.109 | 三档策略 + 6 例单测（含三种拒绝） |
 | 四 Pull requests | 0.1.110 | `wakeDecision` 纯函数 7 例 + 6 例 HTTP + 巡检 4 条 |
 | 五 Artifacts + Custom views | 0.1.107 | 7 例单测（含 sandbox/上限 12）+ 巡检 4 条 |
@@ -158,3 +158,22 @@ Pi 的 thread 是子 agent 的一次运行，和我们的 task 是同一层东�
    README 里明说"没有系统提示注入的钩子"。
 
 硬做热注入只会得到一个"看起来生效了"的假功能，所以选择说清楚。
+
+## 最后一轮复核（0.1.114）
+
+九节逐节对照"API + 页面 + 单测 + 巡检"，结果是八节齐、第九节是刻意不做：
+
+| 节 | API | 页面 | 单测 | 巡检 |
+|---|---|---|---|---|
+| Context | ✅ 8 条 | ✅ 记忆/钉住/预览 | ✅ 7 例 | ✅ 3 条 |
+| Threads | ✅ 1 条 | ✅ 进度行 + 消掉按钮 | ✅ 7 例 | ✅ 5 条 |
+| Thread models | ✅ 2 条 | ✅ 三档策略 | ✅ 6 例 | ✅ 3 条 |
+| Pull requests | ✅ 4 条 | ✅ 链接与状态 | ✅ 13 例 | ✅ 4 条 |
+| Artifacts | ✅ 7 条 | ✅ 列表 + iframe 沙箱 | ✅ 7 例 | ✅ 4 条 |
+| Machines | ✅ 3 条 | ✅ 勾选机器 | ✅ 5 例 | ✅ 3 条 |
+| 项目默认 | ✅ 2 条 | ✅ 默认设置 | ✅ 7 例 | ✅ 3 条 |
+| Agent 工具 | ✅ 6 个工具 | —（工具没有页面） | ✅ 9 例 | —（由插件单测覆盖） |
+| 刻意不做 | — | — | — | — |
+
+没做的只有一条，而且写在表里：orchestrator 收到线程结束报告后"被要求给出
+waiting/ready/idle 的判断"——现在是人看板子，没有那句提示词。
