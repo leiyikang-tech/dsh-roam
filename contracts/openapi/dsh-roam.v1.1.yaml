@@ -7952,6 +7952,363 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /projects/{projectId}/context:
+    get:
+      operationId: getProjectContext
+      summary: 项目的可注入上下文（指令 + 记忆 + 钉住）
+      description: "指令在前、记忆标注为笔记，供 preset 导出与提示使用。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+                schema:
+                  type: object
+                  properties:
+                    data: *a26
+                    meta: *a8
+                  required:
+                    - data
+                    - meta
+                  additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /projects/{projectId}/memory:
+    get:
+      operationId: listProjectMemory
+      summary: 项目的共享记忆（agent 之间的笔记）
+      description: "记忆不是授权：不参与任何权限判断。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+                schema:
+                  type: object
+                  properties:
+                    data: *a26
+                    meta: *a8
+                  required:
+                    - data
+                    - meta
+                  additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    post:
+      operationId: addProjectMemory
+      summary: 加一条共享记忆（重复行复用已有条目）
+      description: "项目成员都能加，包括 agent。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                source:
+                  type: string
+              additionalProperties: true
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+                schema:
+                  type: object
+                  properties:
+                    data: *a26
+                    meta: *a8
+                  required:
+                    - data
+                    - meta
+                  additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /projects/{projectId}/memory/{memoryId}:
+    patch:
+      operationId: editProjectMemory
+      summary: 改一条记忆（old 不一致返回 409，不做模糊匹配）
+      description: "并发下宁可让调用方重读，也不静默改错行。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: memoryId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                old:
+                  type: string
+                new:
+                  type: string
+                expectedVersion:
+                  type: integer
+              additionalProperties: true
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+                schema:
+                  type: object
+                  properties:
+                    data: *a26
+                    meta: *a8
+                  required:
+                    - data
+                    - meta
+                  additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    delete:
+      operationId: deleteProjectMemory
+      summary: 删一条记忆（软删，留痕在上下文事件里）
+      description: "软删以便追溯谁在什么时候去掉了一条要求。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: memoryId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+                schema:
+                  type: object
+                  properties:
+                    data: *a26
+                    meta: *a8
+                  required:
+                    - data
+                    - meta
+                  additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /projects/{projectId}/pins:
+    get:
+      operationId: listProjectPins
+      summary: 项目钉住了哪些文件与 artifact
+      description: "只登记先读什么，不复制文件。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+                schema:
+                  type: object
+                  properties:
+                    data: *a26
+                    meta: *a8
+                  required:
+                    - data
+                    - meta
+                  additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    post:
+      operationId: addProjectPin
+      summary: 钉住一个文件或 artifact（同一处幂等）
+      description: "kind 只允许 artifact 或 file。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                ref:
+                  type: string
+                note:
+                  type: string
+              additionalProperties: true
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+                schema:
+                  type: object
+                  properties:
+                    data: *a26
+                    meta: *a8
+                  required:
+                    - data
+                    - meta
+                  additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /projects/{projectId}/pins/{pinId}:
+    delete:
+      operationId: removeProjectPin
+      summary: 取消钉住（软删）
+      description: "取消钉住不影响文件本身。 Contract: API-PL-CONFIG. Requirements: D2. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: pinId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+                schema:
+                  type: object
+                  properties:
+                    data: *a26
+                    meta: *a8
+                  required:
+                    - data
+                    - meta
+                  additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
   /projects/{projectId}/usage-trend:
     get:
       operationId: getProjectUsageTrend
@@ -11609,6 +11966,12 @@ components:
             $ref: "#/components/schemas/ErrorEnvelope"
     Unauthorized:
       description: 身份缺失或失效
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    UnprocessableEntity:
+      description: 策略拒绝（例如不是项目成员）
       content:
         application/json:
           schema:

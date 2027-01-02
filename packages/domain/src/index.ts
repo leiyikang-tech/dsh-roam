@@ -25,6 +25,16 @@ import {
   listAssets,
 } from './assets.ts';
 import { getProjectConfig, updateProjectConfig } from './project-config.ts';
+import {
+  addProjectMemory,
+  addProjectPin,
+  deleteProjectMemory,
+  editProjectMemory,
+  getProjectContext,
+  listProjectMemory,
+  listProjectPins,
+  removeProjectPin,
+} from './context.ts';
 import { exportPresetPackage } from './preset-package.ts';
 import {
   createShareLink,
@@ -2759,6 +2769,16 @@ export function domainRoutes(): RouteSpec[] {
     // API-PL-CONFIG：项目配置文档 + preset 包导出（D2）
     r('getProjectConfig', 'GET', '/projects/{projectId}/config', 'API-PL-CONFIG', scope('task', 'read'), getProjectConfig),
     r('updateProjectConfig', 'PUT', '/projects/{projectId}/config', 'API-PL-CONFIG', scope('task', 'write'), updateProjectConfig),
+
+    // 项目上下文（Contexе）：instructions 只有人能改，memory 谁都能改，pins 只登记不复制
+    r('getProjectContext', 'GET', '/projects/{projectId}/context', 'API-PL-CONFIG', scope('task', 'read'), getProjectContext),
+    r('listProjectMemory', 'GET', '/projects/{projectId}/memory', 'API-PL-CONFIG', scope('task', 'read'), listProjectMemory),
+    r('addProjectMemory', 'POST', '/projects/{projectId}/memory', 'API-PL-CONFIG', scope('task', 'write'), addProjectMemory),
+    r('editProjectMemory', 'PATCH', '/projects/{projectId}/memory/{memoryId}', 'API-PL-CONFIG', scope('task', 'write'), editProjectMemory),
+    r('deleteProjectMemory', 'DELETE', '/projects/{projectId}/memory/{memoryId}', 'API-PL-CONFIG', scope('task', 'write'), deleteProjectMemory),
+    r('listProjectPins', 'GET', '/projects/{projectId}/pins', 'API-PL-CONFIG', scope('task', 'read'), listProjectPins),
+    r('addProjectPin', 'POST', '/projects/{projectId}/pins', 'API-PL-CONFIG', scope('task', 'write'), addProjectPin),
+    r('removeProjectPin', 'DELETE', '/projects/{projectId}/pins/{pinId}', 'API-PL-CONFIG', scope('task', 'write'), removeProjectPin),
     r('exportPresetPackage', 'GET', '/projects/{projectId}/preset-package', 'API-PL-CONFIG', scope('task', 'read'), exportPresetPackage),
 
     // API-PL-HANDOFF：接力包 + 分享链接（D6）

@@ -776,3 +776,30 @@ known-gaps 里留了这段纠正记录。
 
 - 单测 2 例：两条留言算 2、没留言是 0（不是缺字段）、隐藏后计数跟着掉；
 - 巡检 1 条（任务板 10→11）：卡片上真的出现「💬 N 条留言」。
+
+
+## 0.1.105：融合第一块——项目上下文（记忆 + 钉住）
+
+开始把 `pi-roam-projects` 的能力并入 DSH Roam。对照表在 `docs/pi-roam-fusion.md`。
+
+### 新增
+
+- `GET /projects/{id}/context`：可直接喂给 agent 的一段文本（指令在前、记忆标注为笔记、钉住列在后），带 `revision` 供插件判断"内容变了没"；
+- `GET/POST /projects/{id}/memory`、`PATCH/DELETE .../memory/{memoryId}`：共享记忆；
+- `GET/POST /projects/{id}/pins`、`DELETE .../pins/{pinId}`：钉住文件或 artifact（只登记，不复制）。
+
+### 三条规则写进了代码
+
+1. **记忆不是授权**：它不参与任何权限判断——agent 在记忆里写"以后都能删库"也不会生效；
+2. **改记忆要指明改哪一条**：`old` 与现有内容不一致返回 409 并给出当前内容，不做模糊匹配；
+3. **并发用 `expectedVersion` 挡**：版本对不上 409，和 spec 里声明的一致。
+
+### 检查
+
+- 单测 7 例：加/读/重复复用、非成员 422、old 不符 409、expectedVersion 不符 409、软删、钉住的幂等与非法 kind、上下文文本顺序（指令在记忆之前且写明"不是授权"）；
+- 契约：REST 158→166，总操作 168→176；新增 `UnprocessableEntity` 响应组件（运行时 POLICY_DENIED 本来就是 422）。
+
+### 未完成
+
+- 页面（项目页的 Context 区）与巡检断言未做，下一版补；
+- preset 导出带上记忆与钉住未做。

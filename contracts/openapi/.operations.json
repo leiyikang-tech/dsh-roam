@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-02T07:09:44.570Z",
-  "total": 168,
+  "generatedAt": "2027-01-02T10:44:48.775Z",
+  "total": 176,
   "transport": {
-    "rest": 158,
+    "rest": 166,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -12,6 +12,7 @@
     "API-DURABLE": 6,
     "API-PL-ASSET": 6,
     "API-PL-PROJECT": 15,
+    "API-PL-CONFIG": 11,
     "API-TS-BOARD": 8,
     "API-TS-CONTINUITY": 6,
     "API-WS-TEMPLATE": 4,
@@ -32,7 +33,6 @@
     "API-PL-HANDOFF": 4,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
-    "API-PL-CONFIG": 3,
     "API-PL-USAGE": 7,
     "API-PL-FEED": 3,
     "API-TH-LIFECYCLE": 2,
@@ -165,6 +165,86 @@
         {
           "name": "Idempotency-Key",
           "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "addProjectMemory",
+      "method": "POST",
+      "path": "/projects/{projectId}/memory",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "加一条共享记忆（重复行复用已有条目）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "addProjectPin",
+      "method": "POST",
+      "path": "/projects/{projectId}/pins",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "钉住一个文件或 artifact（同一处幂等）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
           "required": true
         }
       ],
@@ -1931,6 +2011,51 @@
       ]
     },
     {
+      "operationId": "deleteProjectMemory",
+      "method": "DELETE",
+      "path": "/projects/{projectId}/memory/{memoryId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "删一条记忆（软删，留痕在上下文事件里）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "memoryId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "detachWorkspaceResource",
       "method": "DELETE",
       "path": "/workspaces/{workspaceId}/resource-bindings/{bindingId}",
@@ -2058,6 +2183,52 @@
         }
       ],
       "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "editProjectMemory",
+      "method": "PATCH",
+      "path": "/projects/{projectId}/memory/{memoryId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "改一条记忆（old 不一致返回 409，不做模糊匹配）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "memoryId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
       "requestSchema": null,
       "responseSchema": null,
       "security": [
@@ -2435,6 +2606,41 @@
         401,
         403,
         404
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "getProjectContext",
+      "method": "GET",
+      "path": "/projects/{projectId}/context",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "项目的可注入上下文（指令 + 记忆 + 钉住）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
       ],
       "parameters": [
         {
@@ -3811,6 +4017,76 @@
       ],
       "contract": "API-PL-PROJECT",
       "summary": "成员列表（含已移除，状态字段区分）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listProjectMemory",
+      "method": "GET",
+      "path": "/projects/{projectId}/memory",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "项目的共享记忆（agent 之间的笔记）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listProjectPins",
+      "method": "GET",
+      "path": "/projects/{projectId}/pins",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "项目钉住了哪些文件与 artifact",
       "successStatus": 200,
       "errorStatuses": [
         400,
@@ -5544,6 +5820,51 @@
         {
           "name": "Idempotency-Key",
           "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "removeProjectPin",
+      "method": "DELETE",
+      "path": "/projects/{projectId}/pins/{pinId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-CONFIG",
+      "summary": "取消钉住（软删）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "pinId",
+          "in": "path",
           "required": true
         }
       ],

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T07:09:44.981Z",
+  "generatedAt": "2027-01-02T10:45:18.301Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3663,6 +3663,179 @@
         "Idempotency-Key:header:required",
         "commentId:path:required",
         "shareId:path:required"
+      ],
+      "enums": {}
+    },
+    "getProjectContext": {
+      "method": "GET",
+      "path": "/projects/{projectId}/context",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listProjectMemory": {
+      "method": "GET",
+      "path": "/projects/{projectId}/memory",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "addProjectMemory": {
+      "method": "POST",
+      "path": "/projects/{projectId}/memory",
+      "source": "paths",
+      "requestProps": [
+        "line",
+        "source"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "editProjectMemory": {
+      "method": "PATCH",
+      "path": "/projects/{projectId}/memory/{memoryId}",
+      "source": "paths",
+      "requestProps": [
+        "expectedVersion",
+        "line",
+        "new",
+        "old"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "memoryId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "deleteProjectMemory": {
+      "method": "DELETE",
+      "path": "/projects/{projectId}/memory/{memoryId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "memoryId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listProjectPins": {
+      "method": "GET",
+      "path": "/projects/{projectId}/pins",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "addProjectPin": {
+      "method": "POST",
+      "path": "/projects/{projectId}/pins",
+      "source": "paths",
+      "requestProps": [
+        "kind",
+        "note",
+        "ref"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "removeProjectPin": {
+      "method": "DELETE",
+      "path": "/projects/{projectId}/pins/{pinId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "pinId:path:required",
+        "projectId:path:required"
       ],
       "enums": {}
     },
