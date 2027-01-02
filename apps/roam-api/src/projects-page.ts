@@ -210,6 +210,12 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     <div id="artifact-list"></div>
     <div id="artifact-stage" hidden style="margin-top:8px"></div>
 
+    <div class="row" style="justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0">机器</h2>
+      <span class="hint" id="machine-hint"></span>
+    </div>
+    <div id="machine-list"></div>
+
     <h2 style="margin:0">动态</h2>
     </div>
     <div class="feed" id="activity"><div class="empty">还没加载</div></div>
@@ -580,6 +586,39 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await api("DELETE", "/projects/" + state.current.projectId + "/artifact-views/" + viewId);
     await loadArtifacts();
   }
+  // 机器：勾选的机器才能跑线程；至少留一台（服务端也拦）
+  async function toggleMachine(machineId, ticked) {
+    await api("PATCH", "/projects/" + state.current.projectId + "/machines/" + encodeURIComponent(machineId), { ticked: ticked });
+    await loadMachines();
+  }
+  async function loadMachines() {
+    if (!state.current) return;
+    var data = await api("GET", "/projects/" + state.current.projectId + "/machines");
+    var hint = el("machine-hint");
+    if (hint) hint.textContent = data.tickedCount + " 台可跑" + (data.leastBusy ? " · 最闲：" + data.leastBusy : "");
+    var box = el("machine-list");
+    if (!box) return;
+    if (data.items.length === 0) {
+      box.innerHTML = '<div class="empty">还没有登记机器：默认只认 local</div>';
+      return;
+    }
+    box.innerHTML = data.items.map(function (item) {
+      return '<label class="row" style="align-items:center;gap:8px;border-top:1px solid #2a2f3a;padding:6px 0">' +
+        '<input type="checkbox" data-machine="' + esc(item.machineId) + '"' + (item.ticked ? " checked" : "") + " />" +
+        '<span><strong>' + esc(item.machineId) + "</strong>" +
+        (item.folder ? ' <span class="hint">' + esc(item.folder) + "</span>" : "") +
+        ' <span class="hint">未完成 ' + item.openThreads + "</span></span></label>";
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("input[data-machine]"), function (node) {
+      node.onchange = function () {
+        toggleMachine(node.getAttribute("data-machine"), node.checked).catch(function (error) {
+          fail(error);
+          node.checked = !node.checked;
+        });
+      };
+    });
+  }
+
   async function loadArtifacts() {
     if (!state.current) return;
     var data = await api("GET", "/projects/" + state.current.projectId + "/artifacts");
@@ -873,6 +912,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadNotifications().catch(function () {});
     await loadCost();
     await loadArtifacts().catch(function (error) { console.warn("生成物加载失败", error && error.message ? error.message : error); });
+    await loadMachines().catch(function (error) { console.warn("机器加载失败", error && error.message ? error.message : error); });
     await loadConfig();
   }
 

@@ -1,16 +1,16 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-02T10:56:58.668Z",
-  "total": 184,
+  "generatedAt": "2027-01-02T11:10:47.657Z",
+  "total": 187,
   "transport": {
-    "rest": 174,
+    "rest": 177,
     "internal": 7,
     "sse": 2,
     "ws": 1
   },
   "contracts": {
     "API-DURABLE": 6,
-    "API-PL-PROJECT": 22,
+    "API-PL-PROJECT": 25,
     "API-PL-ASSET": 6,
     "API-PL-CONFIG": 11,
     "API-TS-BOARD": 8,
@@ -167,6 +167,46 @@
         {
           "name": "Idempotency-Key",
           "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "addProjectMachine",
+      "method": "POST",
+      "path": "/projects/{projectId}/machines",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "加一台机器（第一台默认勾选）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
           "required": true
         }
       ],
@@ -4198,6 +4238,41 @@
       ]
     },
     {
+      "operationId": "listProjectMachines",
+      "method": "GET",
+      "path": "/projects/{projectId}/machines",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "项目勾选的机器（含每台未完成线程数与最闲的一台）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "listProjectMembers",
       "method": "GET",
       "path": "/projects/{projectId}/members",
@@ -7250,6 +7325,51 @@
         {
           "name": "Idempotency-Key",
           "in": "header",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "updateProjectMachine",
+      "method": "PATCH",
+      "path": "/projects/{projectId}/machines/{machineId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "勾选/取消机器（不能取消最后一台）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "machineId",
+          "in": "path",
           "required": true
         }
       ],

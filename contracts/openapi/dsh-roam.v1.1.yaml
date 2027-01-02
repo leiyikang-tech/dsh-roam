@@ -8200,6 +8200,155 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "409":
           $ref: "#/components/responses/Conflict"
+  /projects/{projectId}/machines:
+    get:
+      operationId: listProjectMachines
+      summary: 项目勾选的机器（含每台未完成线程数与最闲的一台）
+      description: "openThreads 与 leastBusy 都是现算的。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    post:
+      operationId: addProjectMachine
+      summary: 加一台机器（第一台默认勾选）
+      description: "重复添加幂等。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                machineId:
+                  type: string
+                folder:
+                  type: string
+                ticked:
+                  type: boolean
+              additionalProperties: true
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /projects/{projectId}/machines/{machineId}:
+    patch:
+      operationId: updateProjectMachine
+      summary: 勾选/取消机器（不能取消最后一台）
+      description: "至少留一台可用的机器。 Contract: API-PL-PROJECT. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: 乐观并发（可选；勾选开关本身幂等）
+          schema:
+            type: string
+        - *a6
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: machineId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ticked:
+                  type: boolean
+                folder:
+                  type: string
+              additionalProperties: true
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
   /projects/{projectId}/artifact-views:
     get:
       operationId: listArtifactViews

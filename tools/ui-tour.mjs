@@ -446,6 +446,48 @@ try {
     }
   }
 
+  // 机器：勾选状态要在页面上看得见，取消最后一台要被挡住
+  {
+    const headers = {
+      authorization: 'Bearer tok-tour',
+      'content-type': 'application/json',
+      'x-tenant-id': 'tenant-tour',
+      'x-scopes': 'task.read,task.write',
+      'idempotency-key': 'mach-' + Math.random().toString(36).slice(2, 12),
+    };
+    const project = await (await fetch(`${BASE}/api/roam/v1/projects`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: '机器巡检项目' }),
+    })).json();
+    const machPid = project?.data?.projectId ?? '';
+    if (machPid) {
+      const added = await fetch(`${BASE}/api/roam/v1/projects/${machPid}/machines`, {
+        method: 'POST',
+        headers: { ...headers, 'idempotency-key': 'm1-' + Math.random().toString(36).slice(2, 12) },
+        body: JSON.stringify({ machineId: 'tour-machine', folder: '/work/tour' }),
+      });
+      check('机器：能登记一台（默认勾选）', added.status === 201, 'status=' + added.status);
+      const denied = await fetch(`${BASE}/api/roam/v1/projects/${machPid}/machines/tour-machine`, {
+        method: 'PATCH',
+        headers: { ...headers, 'idempotency-key': 'm2-' + Math.random().toString(36).slice(2, 12) },
+        body: JSON.stringify({ ticked: false }),
+      });
+      check('机器：取消最后一台被挡住（400）', denied.status === 400, 'status=' + denied.status);
+      await send('Page.navigate', { url: `${BASE}/projects-ui` });
+      await sleep(1600);
+      await evaluate(`(function(){ var item = document.querySelector('#projects li[data-id="${machPid}"]'); if (item) item.click(); })()`);
+      await sleep(1600);
+      const view = await evaluate(`JSON.stringify({
+        text: document.getElementById('machine-list')?.innerText ?? '',
+        hint: document.getElementById('machine-hint')?.textContent ?? '',
+        checked: document.querySelectorAll('#machine-list input[data-machine]:checked').length
+      })`);
+      const state = JSON.parse(view?.value ?? view ?? '{}');
+      check('机器：项目页列得出来且是勾选状态', /tour-machine/.test(String(state.text)) && state.checked === 1, String(state.hint).slice(0, 40));
+    }
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;

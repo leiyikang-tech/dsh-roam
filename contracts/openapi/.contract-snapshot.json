@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T10:56:59.046Z",
+  "generatedAt": "2027-01-02T11:11:04.485Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3779,6 +3779,74 @@
       "params": [
         "Idempotency-Key:header:required",
         "artifactId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listProjectMachines": {
+      "method": "GET",
+      "path": "/projects/{projectId}/machines",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "addProjectMachine": {
+      "method": "POST",
+      "path": "/projects/{projectId}/machines",
+      "source": "paths",
+      "requestProps": [
+        "folder",
+        "machineId",
+        "ticked"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "updateProjectMachine": {
+      "method": "PATCH",
+      "path": "/projects/{projectId}/machines/{machineId}",
+      "source": "paths",
+      "requestProps": [
+        "folder",
+        "ticked"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "If-Match:header:optional",
+        "machineId:path:required",
         "projectId:path:required"
       ],
       "enums": {}

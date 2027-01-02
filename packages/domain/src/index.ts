@@ -4,6 +4,7 @@
  *       状态迁移一律经 packages/state-machines 的 apply()，非法迁移抛 STATE_CONFLICT。
  */
 import { noteThread, threadView } from './thread.ts';
+import { addProjectMachine, assertMachineAllowed, listProjectMachines, updateProjectMachine } from './machines.ts';
 import {
   addArtifactView,
   createArtifact,
@@ -2253,6 +2254,11 @@ export function domainRoutes(): RouteSpec[] {
     r('getArtifact', 'GET', '/projects/{projectId}/artifacts/{artifactId}', 'API-PL-PROJECT', scope('task', 'read'), getArtifact),
     r('updateArtifact', 'PATCH', '/projects/{projectId}/artifacts/{artifactId}', 'API-PL-PROJECT', scope('task', 'write'), updateArtifact),
     r('listArtifactViews', 'GET', '/projects/{projectId}/artifact-views', 'API-PL-PROJECT', scope('task', 'read'), listArtifactViews),
+
+    // 机器：项目可以勾多台，线程只在勾选的机器上跑；至少留一台
+    r('listProjectMachines', 'GET', '/projects/{projectId}/machines', 'API-PL-PROJECT', scope('task', 'read'), listProjectMachines),
+    r('addProjectMachine', 'POST', '/projects/{projectId}/machines', 'API-PL-PROJECT', scope('task', 'write'), addProjectMachine),
+    r('updateProjectMachine', 'PATCH', '/projects/{projectId}/machines/{machineId}', 'API-PL-PROJECT', scope('task', 'write'), updateProjectMachine),
     r('addArtifactView', 'POST', '/projects/{projectId}/artifact-views', 'API-PL-PROJECT', scope('task', 'write'), addArtifactView),
     r('removeArtifactView', 'DELETE', '/projects/{projectId}/artifact-views/{viewId}', 'API-PL-PROJECT', scope('task', 'write'), removeArtifactView),
 
@@ -2521,6 +2527,9 @@ export function domainRoutes(): RouteSpec[] {
           const role = await projectRoleOf(input, projectId, input.ctx.principalId);
           if (!role) throw new RoamError('POLICY_DENIED', `不是项目 ${projectId} 的成员，不能往项目里建任务`, { projectId });
         }
+        // 机器护栏：没勾的机器不能启线程（护栏在写入口，不靠提示词劝）
+        const machineId = typeof body.machineId === 'string' ? body.machineId.trim() : '';
+        if (projectId.length > 0 && machineId.length > 0) await assertMachineAllowed(input, projectId, machineId);
         const parentTaskId = typeof body.parentTaskId === 'string' ? body.parentTaskId.trim() : '';
         if (parentTaskId.length > 0) await assertParentAcceptable(input, parentTaskId, id);
         const doc = await input.deps.store.put({
@@ -2535,6 +2544,7 @@ export function domainRoutes(): RouteSpec[] {
             version: 1,
             taskId: id,
             ...(projectId.length > 0 ? { projectId } : {}),
+            ...(machineId.length > 0 ? { machineId } : {}),
             tenantId: input.ctx.tenantId,
             contextId:
               typeof body.contextId === 'string' && body.contextId.length > 0
