@@ -165,6 +165,13 @@ try {
   const collabState = JSON.parse(collabPage?.value ?? collabPage ?? '{}');
   check('协作链接：页面看得到留言，且给了输入框', String(collabState.text).includes('这条验收标准要再具体一点') && Number(collabState.inputs) >= 2, `输入框=${collabState.inputs}`);
 
+  // 实时：页面接了 SSE，且流真的能建立
+  const collabHtml = (await (await fetch(`${BASE}/share/${collabToken}`)).text());
+  const streamResponse = await fetch(`${BASE}/share/${collabToken}/comments.stream`);
+  const streamType = String(streamResponse.headers.get('content-type') ?? '');
+  if (streamResponse.body) { try { await streamResponse.body.cancel(); } catch {} }
+  check('协作链接：页面接了实时通道（SSE）', collabHtml.includes('comments.stream') && /text\/event-stream/.test(streamType), `content-type=${streamType.slice(0, 30)}`);
+
   // 只读链接仍然一句话都不给写
   await open(`${BASE}/share/${token}`);
   const roBody = await evaluate(`document.body.innerText`);

@@ -130,11 +130,40 @@ ${view.allowComment ? `
         .then(function(result){
           if (!result.ok) { hint.textContent = (result.body && result.body.error ? result.body.error.message : "没发出去"); return; }
           document.getElementById("c-text").value = "";
-          hint.textContent = "已发表";
-          load();
+          hint.textContent = "已发表（其他人会实时看到）";
+            if (!stream) load();
+
         }).catch(function(){ hint.textContent = "网络不对，稍后再试"; });
     };
   }
+          // 实时：别人刚说的话直接出现在页面上，不用刷新
+  var stream = null;
+  function connect(){
+    if (typeof EventSource === "undefined") return;
+    stream = new EventSource(location.pathname + "/comments.stream");
+    stream.addEventListener("comment", function(event){
+      var item = null;
+      try { item = JSON.parse(event.data); } catch (error) { return; }
+      var box = document.getElementById("comments");
+      if (!box) return;
+      if (box.querySelector(".empty")) box.innerHTML = "";
+      var row = document.createElement("div");
+      row.style.cssText = "border-top:1px solid #2a2f3a;padding:8px 0";
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = item.author + " · " + String(item.at).replace("T", " ").slice(0, 16);
+      var body = document.createElement("div");
+      body.textContent = item.text;
+      row.appendChild(meta);
+      row.appendChild(body);
+      box.appendChild(row);
+      var hint = document.getElementById("c-hint");
+      if (hint) hint.textContent = "有新留言";
+    });
+    stream.onerror = function(){ if (stream) { stream.close(); stream = null; } setTimeout(connect, 3000); };
+  }
+  connect();
+
   load();
 })();
 </script>

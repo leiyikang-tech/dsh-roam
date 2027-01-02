@@ -15,7 +15,8 @@ import { BOARD_HTML } from './board-page.ts';
 import { PROJECTS_HTML } from './projects-page.ts';
 import { renderShareError, renderSharedPage } from './share-page.ts';
 import { buildSharedView, resolveShareToken } from '../../../packages/domain/src/handoff.ts';
-import { addComment, hideComment, listComments } from '../../../packages/domain/src/share-comments.ts';
+import { addComment, hideComment, linkOfToken, listComments } from '../../../packages/domain/src/share-comments.ts';
+import { publishComment, subscribeComments } from './comment-stream.ts';
 import { notify } from '../../../packages/domain/src/notifications.ts';
 import { auditedTaskPort, withA2AIdentity } from './a2a-audit.ts';
 import { contextOf, tokenBoundIdentity } from '../../../packages/api-runtime/src/index.ts';
@@ -60,7 +61,7 @@ const escapeHtml = (value: string): string =>
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.102';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.103';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -370,6 +371,43 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     return reply.code(200).header('cache-control', 'no-store').send({ data: result });
   });
 
+  // 留言实时推送：页面开着就能看到别人刚说的话，不用刷新
+  app.get('/share/:token/comments.stream', async (req: any, reply) => {
+    const token = String((req.params as Record<string, string>).token ?? '');
+    const link = await linkOfToken(bundle.store as any, bundle.deps.clock, token);
+    if (!link) return reply.code(404).send({ error: { code: 'RESOURCE_NOT_FOUND', message: '链接不存在' } });
+
+    reply.raw.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+
+    const send = (event: string, data: unknown) => {
+      reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    send('ready', { shareId: link.shareId, allowComment: link.allowComment });
+
+    const unsubscribe = subscribeComments(link.shareId, send);
+    // 心跳：中间有代理时，长时间没数据会被掐断
+    const heartbeat = setInterval(() => {
+      try {
+        reply.raw.write(': ping\n\n');
+      } catch {
+        /* 连接已断，等 close 处理 */
+      }
+    }, 25_000);
+
+    const close = () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    };
+    req.raw.on('close', close);
+    req.raw.on('error', close);
+    return reply;
+  });
+
   app.post('/share/:token/comments', async (req: any, reply) => {
     const token = String((req.params as Record<string, string>).token ?? '');
     const result = await addComment(bundle.store as any, bundle.deps.clock, token, (req.body ?? {}) as any);
@@ -390,6 +428,8 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
         // 通知失败不影响留言本身
       }
     }
+    // 先广播给正在看这个页面的人，再返回——订阅者看到的顺序和写的人一致
+    publishComment(result.shareId, { commentId: result.commentId, author: result.author, text: result.text, at: new Date().toISOString() });
     return reply.code(201).send({ data: { commentId: result.commentId } });
   });
 
