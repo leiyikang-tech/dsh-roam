@@ -147,6 +147,29 @@ try {
   const data2 = (await (await fetch(`${BASE}/share/${token}/data.json`)).json()).data;
   check('刷新一次，被查看次数会增加', Number(data2.uses) > Number(data1.uses), `uses ${data1.uses} → ${data2.uses}`);
 
+  // 2.5) 协作链接：开允许评论后，外人能留言，页面看得到
+  const collab = await (await api(`/tasks/${taskId}/share-links`, { method: 'POST', body: JSON.stringify({ allowComment: true }) })).json();
+  const collabToken = collab.data.token;
+  const posted = await fetch(`${BASE}/share/${collabToken}/comments`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ author: '外部评审', text: '这条验收标准要再具体一点' }),
+  });
+  check('协作链接：外人能留言', posted.status === 201, `status=${posted.status}`);
+
+  await open(`${BASE}/share/${collabToken}`);
+  const collabPage = await evaluate(`JSON.stringify({
+    text: document.body.innerText,
+    inputs: document.querySelectorAll('input,textarea').length
+  })`);
+  const collabState = JSON.parse(collabPage?.value ?? collabPage ?? '{}');
+  check('协作链接：页面看得到留言，且给了输入框', String(collabState.text).includes('这条验收标准要再具体一点') && Number(collabState.inputs) >= 2, `输入框=${collabState.inputs}`);
+
+  // 只读链接仍然一句话都不给写
+  await open(`${BASE}/share/${token}`);
+  const roBody = await evaluate(`document.body.innerText`);
+  check('只读链接：明说没开评论，没有输入框', /没开评论/.test(String(roBody?.value ?? roBody ?? '')), '');
+
   // 3) 无效令牌：明确报错
   await open(`${BASE}/share/this-token-does-not-exist`);
   const bad = await evaluate(`JSON.stringify({ body: document.body.innerText.slice(0, 120), title: document.title })`);

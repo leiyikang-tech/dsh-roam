@@ -71,10 +71,10 @@ const CAPABILITIES = [
   {
     id: 'D6',
     name: '分享与多人协作',
-    demo: '生成只读分享链接 `/share/:token`（零按钮零输入）；多人接力包 + 跨机去重演练',
+    demo: '生成只读分享链接 `/share/:token`（零按钮零输入）；可另开「允许评论」的协作链接，外人在页面上留言；多人接力包 + 跨机去重演练',
     tools: ['tools/ui-tour-share.mjs', 'tools/relay-drill.mjs', 'tools/dedupe-drill.mjs'],
     status: 'ok',
-    limit: '分享是只读快照，不支持在线协同编辑',
+    limit: '分享默认只读；可开协作链接留言（昵称 + 每链接每小时 30 条配额），但仍是「留言 + 刷新」，不做实时协同编辑',
   },
   {
     id: 'D10',

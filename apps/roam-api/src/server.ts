@@ -15,6 +15,7 @@ import { BOARD_HTML } from './board-page.ts';
 import { PROJECTS_HTML } from './projects-page.ts';
 import { renderShareError, renderSharedPage } from './share-page.ts';
 import { buildSharedView, resolveShareToken } from '../../../packages/domain/src/handoff.ts';
+import { addComment, listComments } from '../../../packages/domain/src/share-comments.ts';
 import { auditedTaskPort, withA2AIdentity } from './a2a-audit.ts';
 import { contextOf, tokenBoundIdentity } from '../../../packages/api-runtime/src/index.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
@@ -58,7 +59,7 @@ const escapeHtml = (value: string): string =>
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.98';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.99';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -351,12 +352,28 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
       return reply.code(resolved.status).type('text/html; charset=utf-8').send(renderShareError(resolved.status, resolved.message));
     }
     const view = await buildSharedView(bundle.store as any, resolved.tenantId, resolved.taskId);
+    // 评论随页面一起给，省一次往返；没有评论就是空列表
+    const comments = await listComments(bundle.store as any, bundle.deps.clock, token);
     return reply
       .code(200)
       .type('text/html; charset=utf-8')
       .header('cache-control', 'no-store')
       .header('referrer-policy', 'no-referrer')
-      .send(renderSharedPage({ ...view, expiresAt: resolved.expiresAt, uses: resolved.uses }, token));
+      .send(renderSharedPage({ ...view, expiresAt: resolved.expiresAt, uses: resolved.uses, comments: comments.items, allowComment: comments.allowComment }, token));
+  });
+
+  // 分享页评论：公开读，写要链接显式允许 + 昵称 + 每链接每小时配额
+  app.get('/share/:token/comments.json', async (req: any, reply) => {
+    const token = String((req.params as Record<string, string>).token ?? '');
+    const result = await listComments(bundle.store as any, bundle.deps.clock, token);
+    return reply.code(200).header('cache-control', 'no-store').send({ data: result });
+  });
+
+  app.post('/share/:token/comments', async (req: any, reply) => {
+    const token = String((req.params as Record<string, string>).token ?? '');
+    const result = await addComment(bundle.store as any, bundle.deps.clock, token, (req.body ?? {}) as any);
+    if (!result.ok) return reply.code(result.status).send({ error: { code: result.code, message: result.message } });
+    return reply.code(201).send({ data: { commentId: result.commentId } });
   });
 
   app.get('/share/:token/data.json', async (req: any, reply) => {

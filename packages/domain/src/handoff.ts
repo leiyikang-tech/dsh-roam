@@ -188,6 +188,8 @@ export const createShareLink: Handler = async (input) => {
   if (!task) throw new RoamError('RESOURCE_NOT_FOUND', `任务 ${taskId} 不存在`);
 
   const body = (input.body ?? {}) as Record<string, unknown>;
+  // 默认只读：要评论必须显式开，别让"顺手一转发"变成写入口
+  const allowComment = body.allowComment === true;
   const minutes = Number(body.expiresInMinutes ?? 1440);
   if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 60 * 24 * 30) {
     throw new RoamError('INVALID_ARGUMENT', 'expiresInMinutes 必须在 1 到 43200（30 天）之间');
@@ -216,6 +218,7 @@ export const createShareLink: Handler = async (input) => {
       taskId,
       tokenHash,
       permission: 'read',
+      allowComment,
       createdBy: input.ctx.principalId,
       createdAt: at,
       expiresAt,
@@ -226,7 +229,7 @@ export const createShareLink: Handler = async (input) => {
 
   return {
     status: 201,
-    data: { shareId, taskId, token, expiresAt, url: `/share/${token}`, permission: 'read' },
+    data: { shareId, taskId, token, expiresAt, url: `/share/${token}`, permission: 'read', allowComment },
   };
 };
 

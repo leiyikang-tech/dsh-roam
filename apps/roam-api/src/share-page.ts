@@ -13,9 +13,15 @@ export function renderSharedPage(view: {
   artifacts: Array<{ name: string; size: number; sha256: string; createdAt: string }>;
   expiresAt: string;
   uses: number;
+  comments?: Array<{ commentId: string; author: string; text: string; at: string }>;
+  allowComment?: boolean;
 }, token: string): string {
   const esc = (value: unknown): string =>
     String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+  const comments = view.comments ?? [];
+  const commentHtml = comments.length === 0
+    ? '<div class="empty">还没有人留言</div>'
+    : comments.map((item) => '<div style="border-top:1px solid #2a2f3a;padding:8px 0"><div class="meta">' + esc(item.author) + ' · ' + String(item.at).replace('T', ' ').slice(0, 16) + '</div><div>' + esc(item.text) + '</div></div>').join('');
   const stateClass = view.task.state === 'COMPLETED' ? 'ok' : view.task.state === 'FAILED' ? 'bad' : 'warn';
   return `<!doctype html>
 <html lang="zh-CN">
@@ -73,12 +79,66 @@ export function renderSharedPage(view: {
     </table>`}
   </div>
 
+  <div class="card" id="comment-box">
+    <h2>讨论${view.allowComment ? '' : '（只读）'}</h2>
+    <div id="comments">${commentHtml}</div>
+${view.allowComment ? `
+      <div style="display:grid;gap:8px;margin-top:10px">
+        <input id="c-author" placeholder="你的昵称（必填，别人才知道是谁说的）" maxlength="40" />
+        <textarea id="c-text" rows="3" maxlength="500" placeholder="说点什么（500 字以内）"></textarea>
+        <div><button id="c-send">发表</button> <span class="meta" id="c-hint"></span></div>
+      </div>` : '<div class="empty">组织者没开评论；有意见请直接回给分享链接给你的人。</div>'}
+  </div>
+
   <div class="note">
     这是一个只读页面：不含事件链、不含产物内容，也无法在此修改任何东西。<br />
     链接由任务创建者分享，可随时撤销；过期或被撤销后此页会明确告知。<br />
     页面不记录访问者身份，只累计被查看次数。
   </div>
 </main>
+<script>
+(function(){
+  var TOKEN = '';
+  var list = document.getElementById("comments");
+  function esc(value){ return String(value == null ? "" : value).replace(/[&<>"\']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","\'":"&#39;"})[c]; }); }
+  function paint(items){
+    if (!items || items.length === 0) { list.innerHTML = '<div class="empty">还没有人留言</div>'; return; }
+    list.innerHTML = items.map(function(item){
+      return '<div style="border-top:1px solid #2a2f3a;padding:8px 0">' +
+        '<div class="meta">' + esc(item.author) + " · " + String(item.at).replace("T"," ").slice(0,16) + "</div>" +
+        '<div>' + esc(item.text) + "</div></div>";
+    }).join("");
+  }
+  function load(){
+    fetch(location.pathname + "/comments.json").then(function(r){ return r.json(); }).then(function(body){
+      paint(body && body.data ? body.data.items : []);
+    }).catch(function(){});
+  }
+  var send = document.getElementById("c-send");
+  if (send) {
+    send.onclick = function(){
+      var author = document.getElementById("c-author").value.trim();
+      var text = document.getElementById("c-text").value.trim();
+      var hint = document.getElementById("c-hint");
+      if (!author) { hint.textContent = "先填昵称"; return; }
+      if (text.length < 2) { hint.textContent = "太短了"; return; }
+      fetch(location.pathname + "/comments", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ author: author, text: text })
+      }).then(function(r){ return r.json().then(function(body){ return { ok: r.ok, body: body }; }); })
+        .then(function(result){
+          if (!result.ok) { hint.textContent = (result.body && result.body.error ? result.body.error.message : "没发出去"); return; }
+          document.getElementById("c-text").value = "";
+          hint.textContent = "已发表";
+          load();
+        }).catch(function(){ hint.textContent = "网络不对，稍后再试"; });
+    };
+  }
+  load();
+})();
+</script>
+
 </body>
 </html>`;
 }
