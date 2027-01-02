@@ -219,3 +219,70 @@ test('推送：地址非法/密钥太短一律拒绝，不让坏配置进库', a
     assert.ok(response.statusCode >= 400, `应当拒绝 ${JSON.stringify(payload)}：${response.statusCode}`);
   }
 });
+
+test('推送：通道可以选钉钉/企微格式，报文按各家要求套壳', async () => {
+  const hook = await receiver();
+  try {
+    const server = app();
+    const projectId = await makeProject(server);
+    await server.inject({
+      method: 'POST',
+      url: `/api/roam/v1/projects/${projectId}/push-channels`,
+      headers: headers('tok-alice'),
+      payload: { url: hook.url, secret: 'topsecret-123', format: 'dingtalk' },
+    });
+
+    await server.inject({
+      method: 'POST',
+      url: `/api/roam/v1/projects/${projectId}/members`,
+      headers: headers('tok-alice'),
+      payload: { principalId: 'carol', role: 'viewer' },
+    });
+
+    assert.equal(hook.received.length, 1, '应该收到一条');
+    const payload = JSON.parse(hook.received[0].body);
+    // 钉钉机器人要 msgtype + text.content，不是我们的内部结构
+    assert.equal(payload.msgtype, 'text');
+    assert.match(String(payload.text?.content), /加入项目/);
+    assert.equal(payload.deliveryId, undefined, '不该把内部字段原样丢给钉钉');
+  } finally {
+    await hook.close();
+  }
+});
+
+test('推送：一分钟内同类型只真发一条，其余记 skipped（不刷屏，也不悄悄丢）', async () => {
+  const hook = await receiver();
+  try {
+    const server = app();
+    const projectId = await makeProject(server);
+    await server.inject({
+      method: 'POST',
+      url: `/api/roam/v1/projects/${projectId}/push-channels`,
+      headers: headers('tok-alice'),
+      payload: { url: hook.url, secret: 'topsecret-123' },
+    });
+
+    // 两次"加人"→ 两条 member.added → 应只真发一条
+    for (const principalId of ['carol', 'dave']) {
+      const added = await server.inject({
+        method: 'POST',
+        url: `/api/roam/v1/projects/${projectId}/members`,
+        headers: headers('tok-alice'),
+        payload: { principalId, role: 'viewer' },
+      });
+      assert.equal(added.statusCode, 201, added.body);
+    }
+
+    assert.equal(hook.received.length, 1, `接收端只该被惊动一次，实际 ${hook.received.length} 次`);
+    const deliveries = await server.inject({
+      method: 'GET',
+      url: `/api/roam/v1/projects/${projectId}/push-deliveries`,
+      headers: headers('tok-alice'),
+    });
+    const data = deliveries.json().data;
+    assert.equal(data.items.filter((item: { status: string }) => item.status === 'sent').length, 1);
+    assert.equal(data.skipped, 1, '被降噪的那条要留痕，否则"为什么没收到"查不清');
+  } finally {
+    await hook.close();
+  }
+});

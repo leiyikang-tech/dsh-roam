@@ -222,6 +222,11 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
         <span class="hint">配了 webhook 之后，通知也会推到钉钉/企微/自建地址；带 HMAC 签名，失败会重试 3 次并留记录</span>
         <input id="cfg-push-url" placeholder="https://oapi.dingtalk.com/robot/send?access_token=..." />
         <input id="cfg-push-secret" placeholder="签名密钥（至少 8 位）" />
+        <select id="cfg-push-format">
+          <option value="generic">通用 JSON（自建接收端）</option>
+          <option value="dingtalk">钉钉机器人（msgtype=text）</option>
+          <option value="wecom">企业微信机器人（msgtype=text）</option>
+        </select>
         <div class="row" style="justify-content:flex-end">
           <button id="btn-push-test">发测试</button>
           <button class="primary" id="btn-push-save">保存通道</button>
@@ -830,8 +835,12 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     parts.push(channels.items && channels.items.length ? ("已配 " + channels.items.length + " 个通道") : "还没配通道（通知只在页面里）");
     if (last) parts.push("最近投递：" + (last.status === "sent" ? "已送达" : "失败 " + (last.lastError || "")) + "（试了 " + last.attempts + " 次）");
     if (deliveries.failed) parts.push("失败 " + deliveries.failed + " 条");
+    if (deliveries.skipped) parts.push("降噪 " + deliveries.skipped + " 条（一分钟内同类型只发一条）");
     hint.textContent = parts.join(" ｜ ");
-    if (channels.items && channels.items.length) el("cfg-push-url").value = channels.items[0].url;
+    if (channels.items && channels.items.length) {
+      el("cfg-push-url").value = channels.items[0].url;
+      el("cfg-push-format").value = channels.items[0].format || "generic";
+    }
   }
 
   async function savePushChannel() {
@@ -840,7 +849,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     var secret = (el("cfg-push-secret").value || "").trim();
     if (!url) { el("push-hint").textContent = "先填推送地址"; return; }
     if (secret.length < 8) { el("push-hint").textContent = "签名密钥至少 8 位"; return; }
-    await api("POST", "/projects/" + state.current.projectId + "/push-channels", { url: url, secret: secret });
+    await api("POST", "/projects/" + state.current.projectId + "/push-channels", { url: url, secret: secret, format: el("cfg-push-format").value });
     el("push-hint").textContent = "通道已保存，点「发测试」验证通不通";
     await loadPush();
   }
