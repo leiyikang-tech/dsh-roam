@@ -331,6 +331,29 @@ function card(task) {
     meta.textContent = bits.join(" · ");
     el.appendChild(meta);
   }
+    // 消掉/恢复：线程视图里唯一需要人动手的动作
+    if (thread) {
+      const toggle = document.createElement('button');
+      toggle.className = 'ghost';
+      toggle.setAttribute('data-thread-resolve', String(task.taskId));
+      toggle.textContent = thread.resolved ? '恢复' : '消掉';
+      toggle.onclick = async () => {
+        toggle.disabled = true;
+        try {
+          await api('/tasks/' + encodeURIComponent(task.taskId) + '/thread', {
+            method: 'POST',
+            body: JSON.stringify(thread.resolved ? { reopen: true } : { resolve: true }),
+          });
+          await load();
+        } finally {
+          toggle.disabled = false;
+        }
+      };
+      const wrap = document.createElement('div');
+      wrap.className = 'row';
+      wrap.appendChild(toggle);
+      el.appendChild(wrap);
+    }
 
   const title = document.createElement('h3');
   title.textContent = task.title || '(无标题)';

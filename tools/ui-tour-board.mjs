@@ -207,7 +207,7 @@ try {
         body: JSON.stringify({ author: '外部评审', text: '看板上能看出这条有讨论吗' }),
       });
       await send('Page.navigate', { url: `${BASE}/board` });
-      await sleep(1500);
+      await sleep(2000);
       const badge = await evaluate(`JSON.stringify({
         text: [...document.querySelectorAll('.card-comments')].map((node) => node.textContent).join(' | ')
       })`);
@@ -233,6 +233,26 @@ try {
       const state = JSON.parse(view?.value ?? view ?? '{}');
       check('看板显示线程进度行', /正在核对结账逻辑/.test(String(state.lines)), String(state.lines).slice(0, 40));
       check('看板显示步骤与状态', /步骤 1\/2|步骤/.test(String(state.metas)), String(state.metas).slice(0, 40));
+    }
+  }
+
+  // 线程消掉：卡片上有按钮；接口消掉之后，卡片真的显示"已消掉"
+  {
+    const target = (seeded?.data?.items ?? []).find((item) => item?.taskId);
+    if (target) {
+      const buttons = await evaluate("(function(){ var nodes = document.querySelectorAll('[data-thread-resolve]'); return JSON.stringify({ count: nodes.length, text: nodes.length ? nodes[0].textContent : '' }); })()");
+      const found = JSON.parse(String(buttons?.value ?? '{}'));
+      check('任务板：卡片上有消掉按钮', found.count > 0 && /消掉|恢复/.test(String(found.text)), JSON.stringify(found));
+
+      const h = { authorization: 'Bearer tok-board', 'x-scopes': 'task.read,task.write', 'x-tenant-id': 'tenant-board', 'content-type': 'application/json', 'idempotency-key': 'tour-resolve-' + Date.now() };
+      const posted = await fetch(BASE + '/api/roam/v1/tasks/' + target.taskId + '/thread', { method: 'POST', headers: h, body: JSON.stringify({ resolve: true }) });
+      const postedBody = await posted.json().catch(() => ({}));
+      check('任务板：接口消掉线程返回 resolved', posted.ok && postedBody?.data?.group === 'resolved', 'status=' + posted.status);
+
+      await evaluate('(function(){ var button = document.getElementById("refresh"); if (button) button.click(); })()');
+      await sleep(1800);
+      const shown = await evaluate("(function(){ var metas = document.querySelectorAll('.thread-meta'); var hit = 0; for (var i = 0; i < metas.length; i += 1) { if (/已消掉/.test(metas[i].textContent)) hit += 1; } return hit; })()");
+      check('任务板：消掉之后卡片显示已消掉', Number(shown?.value ?? 0) > 0, 'hits=' + (shown?.value ?? 0));
     }
   }
 
