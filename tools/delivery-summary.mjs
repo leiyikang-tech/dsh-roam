@@ -85,6 +85,62 @@ const CAPABILITIES = [
     limit: '只上传 token 计数，不上传提问内容（按用户要求）',
   },
   {
+    id: 'P1',
+    name: '项目上下文（指令 / 记忆 / 钉住）',
+    demo: '项目页「上下文」：记一条记忆、钉一个文件、展开「看 agent 会读到的那段文字」——预览里写明记忆不是授权',
+    tools: ['tools/ui-tour.mjs', 'apps/roam-api/test/project-context.test.ts'],
+    status: 'ok',
+    limit: 'preset 包能把记忆与钉住带进 Host，但需要重启 DSH；插件没有系统提示注入的钩子',
+  },
+  {
+    id: 'P2',
+    name: '线程视图（进度 / 步骤 / 静默 / 消掉）',
+    demo: '看板卡片显示一行进度、步骤 N/M、安静 N 分钟、等你判断；卡片上有「消掉/恢复」',
+    tools: ['tools/ui-tour-board.mjs', 'apps/roam-api/test/thread.test.ts'],
+    status: 'ok',
+    limit: '',
+  },
+  {
+    id: 'P3',
+    name: '线程模型策略（same / orchestrator / 白名单）',
+    demo: '项目页「线程模型」选模式与允许的模型；不在白名单的模型建任务时被拒',
+    tools: ['tools/ui-tour.mjs', 'apps/roam-api/test/thread-model.test.ts'],
+    status: 'ok',
+    limit: '没有模型可用性数据源，列表不做假过滤',
+  },
+  {
+    id: 'P4',
+    name: 'Pull requests 唤醒（带额度与安全边界）',
+    demo: '项目页「Pull requests」贴 repo#编号；检查失败/冲突/评审时唤醒线程，唤醒文本不含评论正文',
+    tools: ['tools/ui-tour.mjs', 'apps/roam-api/test/pull-requests.test.ts'],
+    status: 'ok',
+    limit: '轮询由 agent/脚本触发，服务端不内置定时器',
+  },
+  {
+    id: 'P5',
+    name: '生成物与自定义视图',
+    demo: '项目页「生成物」：文档/看板直接看，widget 只在沙箱 iframe 里跑；最多 12 个自定义视图',
+    tools: ['tools/ui-tour.mjs', 'apps/roam-api/test/artifacts.test.ts'],
+    status: 'ok',
+    limit: 'widget 不带 allow-same-origin，拿不到页面身份（刻意的）',
+  },
+  {
+    id: 'P6',
+    name: '机器与项目默认',
+    demo: '项目页勾选可跑任务的机器（没勾的会被拒）；租户默认设置新建项目时复制，显式填的不被覆盖',
+    tools: ['tools/ui-tour.mjs', 'apps/roam-api/test/machines.test.ts', 'apps/roam-api/test/defaults.test.ts'],
+    status: 'ok',
+    limit: '',
+  },
+  {
+    id: 'P7',
+    name: 'Agent 工具（6 个）与结论提示',
+    demo: '插件 17 个工具：读简报、写进度、记/改记忆、钉文件、看生成物；线程停下时工具返回 settle（问题 + 三个选项）',
+    tools: ['plugins/dsh-roam/test/fusion-tools.test.mjs', 'tools/ui-tour-board.mjs'],
+    status: 'ok',
+    limit: '没有系统提示注入：靠工具主动读 + preset 导出（需重启）',
+  },
+  {
     id: '—',
     name: '任务生命周期 / 断点续跑 / 无人值守',
     demo: '看板 10 个操作巡检；断点续跑、接力包、无人值守、预算刹车、跨机去重五个演练',
@@ -112,7 +168,9 @@ for (const capability of CAPABILITIES) {
     }
     // apps/ 与 packages/ 下的 *.test.ts 由「核心单测」整体跑；只有 tools/ 下的脚本需要被点名
     const coveredByCore = /^(apps|packages)\/.+\.test\.ts$/.test(tool);
-    if (!coveredByCore && !verifyAll.includes(tool.replace('tools/', ''))) {
+    // 插件目录下的用例由「插件单测」整体跑（verify-all 用 readdir 枚举，静态文本里看不到文件名）
+    const coveredByPlugin = /^plugins\/dsh-roam\/test\/.+\.test\.mjs$/.test(tool);
+    if (!coveredByCore && !coveredByPlugin && !verifyAll.includes(tool.replace('tools/', ''))) {
       broken.push(`${capability.id} → ${tool}（没在 verify-all 里跑）`);
     }
   }
