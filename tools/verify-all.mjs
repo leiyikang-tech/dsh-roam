@@ -70,6 +70,7 @@ const steps = [
   { id: 'static', label: '清单·一致性', cmd: [process.execPath, 'tools/checklist-static.mjs'] },
     { id: 'coverage', label: '清单·覆盖报告', cmd: [process.execPath, 'tools/coverage-report.mjs', '--check'], parse: (out) => (out.match(/清单 \d+ 项[^\n]*/)?.[0] ?? '') },
     { id: 'sheet', label: '清单·验收单', cmd: [process.execPath, 'tools/acceptance-sheet.mjs', '--check'], parse: (out) => (out.match(/验收单覆盖：[^\n]*/)?.[0] ?? '') },
+    { id: 'demo', label: '演示·融合八块', cmd: [process.execPath, 'tools/demo-fusion.mjs'], parse: (out) => (out.match(/结果：(\d+\/\d+) 步通过/)?.[1] ?? '') },
     { id: 'delivery', label: '清单·交付说明', cmd: [process.execPath, 'tools/delivery-summary.mjs', '--check'], parse: (out) => (out.match(/交付说明：[^\n]*/)?.[0] ?? '') },
     ...(HAS_CHROME ? [{ id: 'offline', label: '巡检·断网与慢网', cmd: [process.execPath, '--experimental-strip-types', 'tools/offline-check.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   { id: 'docs', label: '文档审计', cmd: [process.execPath, 'tools/docs-audit.mjs', '--check'], parse: (out) => (out.match(/文档审计：([^\n]+)/)?.[1] ?? '') },
