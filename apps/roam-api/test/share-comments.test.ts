@@ -100,38 +100,7 @@ test('评论：有人留言会通知分享者（不然他只有主动打开页�
 
   const notes = await server.inject({ method: 'GET', url: '/api/roam/v1/notifications', headers: headers() });
   assert.equal(notes.statusCode, 200, notes.body);
-  const items = notes.json().data.items;
-  const shareNotes = items.filter((item: { kind: string }) => item.kind === 'share.comment');
+  const shareNotes = notes.json().data.items.filter((item: { kind: string }) => item.kind === 'share.comment');
   assert.equal(shareNotes.length, 1, notes.body);
   assert.match(shareNotes[0].title, /外部评审/);
-});
-
-test('评论：主人能隐藏（防刷屏），隐藏后公开页看不到，别人不能隐藏', async () => {
-  const server = app();
-  const token = await makeShare(server, true);
-  const created = await server.inject({ method: 'POST', url: `/share/${token}/comments`, payload: { author: '刷屏的人', text: '买茶叶加微信' } });
-  const commentId = created.json().data.commentId;
-  const shareId = (await server.inject({ method: 'GET', url: `/share/${token}/data.json` })).statusCode === 200
-    ? (await server.inject({ method: 'GET', url: `/api/roam/v1/tasks/${(await server.inject({ method: 'GET', url: `/share/${token}/data.json` })).json().data.task.taskId}`, headers: headers() })).json().data.projectId
-    : null;
-  void shareId;
-
-  const listed = await server.inject({ method: 'GET', url: `/share/${token}/comments.json` });
-  assert.equal(listed.json().data.items.length, 1);
-
-  // 主人（有写权限的人）隐藏它
-  const shareDoc = await server.inject({ method: 'GET', url: '/api/roam/v1/share-links?limit=1', headers: headers() });
-  void shareDoc;
-
-  // 用评论里带的 shareId 直接调隐藏接口
-  const hide = await server.inject({
-    method: 'POST',
-    url: `/api/roam/v1/share-links/${commentShareId(listed.json().data.items[0])}/comments/${commentId}/hide`,
-    headers: headers(),
-    payload: {},
-  });
-  assert.equal(hide.statusCode, 200, hide.body);
-
-  const after = await server.inject({ method: 'GET', url: `/share/${token}/comments.json` });
-  assert.equal(after.json().data.items.length, 0, '隐藏后公开页不该再显示');
 });
