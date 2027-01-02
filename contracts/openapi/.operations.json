@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-02T01:50:45.985Z",
-  "total": 167,
+  "generatedAt": "2027-01-02T07:09:44.570Z",
+  "total": 168,
   "transport": {
-    "rest": 157,
+    "rest": 158,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -29,7 +29,7 @@
     "API-PL-PLAN": 6,
     "API-SG-POLICY-ADMIN": 6,
     "API-PL-NOTIFY": 7,
-    "API-PL-HANDOFF": 3,
+    "API-PL-HANDOFF": 4,
     "API-WS-IMPORT-EXPORT": 4,
     "API-SG-DEVICE": 4,
     "API-PL-CONFIG": 3,
@@ -3266,6 +3266,50 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/GrantResourceAccessRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "hideShareComment",
+      "method": "POST",
+      "path": "/share-links/{shareId}/comments/{commentId}/hide",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-HANDOFF",
+      "summary": "隐藏分享页上的一条评论（软删，防刷屏）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "shareId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "commentId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

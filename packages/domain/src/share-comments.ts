@@ -12,6 +12,8 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
+import type { Handler, HandlerInput } from '../../api-runtime/src/index.ts';
+import { RoamError } from '../../kernel/src/index.ts';
 
 export const shareComments = { collection: 'share_comment', prefix: 'cmt' };
 export const shareLinksCollection = 'share_link';
@@ -37,7 +39,7 @@ function newId(prefix: string): string {
   return `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
 }
 
-type LinkContext = { tenantId: string; shareId: string; taskId: string; allowComment: boolean; expiresAt: string };
+type LinkContext = { tenantId: string; shareId: string; taskId: string; allowComment: boolean; expiresAt: string; createdBy: string };
 
 /** 解析 token → 链接信息（失败一律当作不存在，不区分"没有"和"不该给你"） */
 export async function linkOfToken(store: Store, clock: Clock, token: string): Promise<LinkContext | null> {
@@ -56,6 +58,7 @@ export async function linkOfToken(store: Store, clock: Clock, token: string): Pr
     taskId: String(data.taskId),
     allowComment: Boolean(data.allowComment),
     expiresAt: String(data.expiresAt),
+    createdBy: String(data.createdBy ?? ''),
   };
 }
 
@@ -65,6 +68,7 @@ async function commentsOf(store: Store, tenantId: string, shareId: string): Prom
   return items
     .map((doc) => doc.data)
     .filter((row) => String(row.shareId) === shareId)
+    .filter((row) => !row.hiddenAt)
     .sort((left, right) => String(left.at).localeCompare(String(right.at)));
 }
 
@@ -84,8 +88,34 @@ export async function listComments(store: Store, clock: Clock, token: string): P
 }
 
 export type AddCommentResult =
-  | { ok: true; commentId: string }
+  | { ok: true; commentId: string; shareId: string; taskId: string; tenantId: string; createdBy: string; author: string; text: string }
   | { ok: false; status: number; code: string; message: string };
+
+/**
+ * 隐藏一条评论（软删）：内容还在库里，只是公开展示时不再出现。
+ *
+ * 为什么需要它：协作链接是匿名写入口，被刷屏时**主人必须能收拾**——
+ * 否则唯一的办法是撤销整条链接，等于把正常讨论也一起关掉。
+ */
+export async function hideComment(
+  store: Store,
+  clock: Clock,
+  input: { shareId: string; commentId: string; tenantId: string },
+): Promise<{ ok: boolean; status: number; code?: string; message?: string }> {
+  const doc = await store.get(input.tenantId, shareComments.collection, input.commentId);
+  if (!doc) return { ok: false, status: 404, code: 'RESOURCE_NOT_FOUND', message: '评论不存在' };
+  const data = doc.data as Record<string, unknown>;
+  if (String(data.shareId) !== input.shareId) return { ok: false, status: 404, code: 'RESOURCE_NOT_FOUND', message: '评论不属于这条链接' };
+  if (data.hiddenAt) return { ok: true, status: 200 };
+  await store.put({
+    id: doc.id,
+    tenantId: input.tenantId,
+    collection: shareComments.collection,
+    expectedVersion: doc.version,
+    data: { ...data, hiddenAt: clock.now().toISOString() },
+  });
+  return { ok: true, status: 200 };
+}
 
 export async function addComment(
   store: Store,
@@ -125,5 +155,22 @@ export async function addComment(
       at: clock.now().toISOString(),
     },
   });
-  return { ok: true, commentId };
+  return { ok: true, commentId, shareId: link.shareId, taskId: link.taskId, tenantId: link.tenantId, createdBy: link.createdBy, author, text };
 }
+
+/**
+ * 隐藏评论（需要任务写权限：分享者是任务的创建者/协作者）。
+ *
+ * 放在 API 侧而不是分享页上：分享页没有身份，能删评论的必须是"有账号的人"。
+ */
+export const hideShareComment: Handler = async (input: HandlerInput) => {
+  const shareId = String(input.params.shareId ?? '');
+  const commentId = String(input.params.commentId ?? '');
+  const result = await hideComment(input.deps.store as never, input.deps.clock, {
+    shareId,
+    commentId,
+    tenantId: input.ctx.tenantId,
+  });
+  if (!result.ok) throw new RoamError('RESOURCE_NOT_FOUND', result.message ?? '评论不存在');
+  return { data: { shareId, commentId, hidden: true } };
+};

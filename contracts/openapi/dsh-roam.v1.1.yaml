@@ -7911,6 +7911,47 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /share-links/{shareId}/comments/{commentId}/hide:
+    post:
+      operationId: hideShareComment
+      summary: 隐藏分享页上的一条评论（软删，防刷屏）
+      description: "协作链接是匿名写入口，被刷时主人必须能收拾，否则只能整条撤销。Contract: API-PL-HANDOFF. Requirements: D6. Implementation classification: ROAM_NEW."
+      tags:
+        - PL
+      parameters:
+        - *a6
+        - name: shareId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /projects/{projectId}/usage-trend:
     get:
       operationId: getProjectUsageTrend

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T01:50:46.356Z",
+  "generatedAt": "2027-01-02T07:09:44.981Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3643,6 +3643,26 @@
         "Idempotency-Key:header:required",
         "channelId:path:required",
         "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "hideShareComment": {
+      "method": "POST",
+      "path": "/share-links/{shareId}/comments/{commentId}/hide",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "commentId:path:required",
+        "shareId:path:required"
       ],
       "enums": {}
     },

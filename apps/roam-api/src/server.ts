@@ -15,7 +15,8 @@ import { BOARD_HTML } from './board-page.ts';
 import { PROJECTS_HTML } from './projects-page.ts';
 import { renderShareError, renderSharedPage } from './share-page.ts';
 import { buildSharedView, resolveShareToken } from '../../../packages/domain/src/handoff.ts';
-import { addComment, listComments } from '../../../packages/domain/src/share-comments.ts';
+import { addComment, hideComment, listComments } from '../../../packages/domain/src/share-comments.ts';
+import { notify } from '../../../packages/domain/src/notifications.ts';
 import { auditedTaskPort, withA2AIdentity } from './a2a-audit.ts';
 import { contextOf, tokenBoundIdentity } from '../../../packages/api-runtime/src/index.ts';
 import { ServiceRegistry, REGISTRY_SIGNATURE_HEADER } from '../../../packages/comm/src/registry-server.ts';
@@ -59,7 +60,7 @@ const escapeHtml = (value: string): string =>
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 // 版本只有一个来源：A2A 卡片与发布文档都读它，避免两处写死不同版本（曾出现 0.1.0 与 0.5.1 并存）
-const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.99';
+const ROAM_SERVICE_VERSION = process.env.ROAM_VERSION ?? '0.1.100';
 
 function toApiRequest(req: any): ApiRequest {
   const url = String(req.raw?.url ?? req.url ?? '');
@@ -373,6 +374,22 @@ export function buildServer(options: RuntimeOptions = {}): FastifyInstance {
     const token = String((req.params as Record<string, string>).token ?? '');
     const result = await addComment(bundle.store as any, bundle.deps.clock, token, (req.body ?? {}) as any);
     if (!result.ok) return reply.code(result.status).send({ error: { code: result.code, message: result.message } });
+    // 留言要能触达分享者：不然他只有主动打开页面才知道有人说话
+    if (result.createdBy) {
+      try {
+        await notify(
+          { deps: bundle.deps, ctx: { tenantId: result.tenantId, principalId: result.createdBy }, query: {}, params: {}, body: {} } as never,
+          {
+            principalId: result.createdBy,
+            kind: 'share.comment',
+            title: `分享链接有新留言（${result.author}）：${result.text.slice(0, 60)}`,
+            taskId: result.taskId,
+          },
+        );
+      } catch {
+        // 通知失败不影响留言本身
+      }
+    }
     return reply.code(201).send({ data: { commentId: result.commentId } });
   });
 

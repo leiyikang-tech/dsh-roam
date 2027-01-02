@@ -15,6 +15,7 @@ import { advance as advanceWorkflow, type WorkflowDoc } from './durable.ts';
 import { projectRoleOf } from './project.ts';
 import { listNotifications, readAllNotifications, readNotification } from './notifications.ts';
 import { createPushChannel, listPushChannels, listPushDeliveries, testPushChannel } from './push.ts';
+import { hideShareComment } from './share-comments.ts';
 import {
   addAssetVersion,
   createAsset,
@@ -2735,6 +2736,7 @@ export function domainRoutes(): RouteSpec[] {
     r('exportHandoffPackage', 'GET', '/tasks/{taskId}/handoff-package', 'API-PL-HANDOFF', scope('task', 'read'), exportHandoffPackage),
     r('createShareLink', 'POST', '/tasks/{taskId}/share-links', 'API-PL-HANDOFF', scope('task', 'write'), createShareLink),
     r('revokeShareLink', 'POST', '/share-links/{shareId}/revoke', 'API-PL-HANDOFF', scope('task', 'write'), revokeShareLink),
+  r('hideShareComment', 'POST', '/share-links/{shareId}/comments/{commentId}/hide', 'API-PL-HANDOFF', scope('task', 'write'), hideShareComment),
 
     // API-PL-USAGE：成本归集（只收 token 计数，不收内容）
     r('recordUsage', 'POST', '/usage/records', 'API-PL-USAGE', scope('task', 'write'), recordUsage),
