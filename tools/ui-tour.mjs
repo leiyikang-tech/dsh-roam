@@ -400,6 +400,52 @@ try {
     }
   }
 
+  // 生成物：用 API 建一个带生成物的项目，再在页面上打开它
+  {
+    const headers = {
+      authorization: 'Bearer tok-tour',
+      'content-type': 'application/json',
+      'x-tenant-id': 'tenant-tour',
+      'x-scopes': 'task.read,task.write',
+      'idempotency-key': 'art-' + Math.random().toString(36).slice(2, 12),
+    };
+    const project = await (await fetch(`${BASE}/api/roam/v1/projects`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: '生成物巡检项目' }),
+    })).json();
+    const artPid = project?.data?.projectId ?? '';
+    if (artPid) {
+      const created = await fetch(`${BASE}/api/roam/v1/projects/${artPid}/artifacts`, {
+        method: 'POST',
+        headers: { ...headers, 'idempotency-key': 'art2-' + Math.random().toString(36).slice(2, 12) },
+        body: JSON.stringify({ kind: 'widget', title: '巡检 widget', content: '<div>巡检生成物</div>' }),
+      });
+      const createdBody = await created.json();
+      check('生成物：接口能建（widget）', created.status === 201, 'status=' + created.status);
+      if (created.status === 201) {
+        const artifactId = createdBody.data.artifactId;
+        const pinned = await fetch(`${BASE}/api/roam/v1/projects/${artPid}/artifact-views`, {
+          method: 'POST',
+          headers: { ...headers, 'idempotency-key': 'avw-' + Math.random().toString(36).slice(2, 12) },
+          body: JSON.stringify({ artifactId }),
+        });
+        check('生成物：能钉成标签页（接口）', pinned.status === 201, 'status=' + pinned.status);
+        await send('Page.navigate', { url: `${BASE}/projects-ui` });
+        await sleep(1600);
+        await evaluate(`(function(){ var item = document.querySelector('#projects li[data-id="${artPid}"]'); if (item) item.click(); })()`);
+        await sleep(1600);
+        const view = await evaluate(`JSON.stringify({
+          list: document.getElementById('artifact-list')?.innerText ?? '',
+          tabs: document.getElementById('artifact-view-tabs')?.innerText ?? ''
+        })`);
+        const state = JSON.parse(view?.value ?? view ?? '{}');
+        check('生成物：项目页列得出来', /巡检 widget/.test(String(state.list)), String(state.list).slice(0, 40));
+        check('生成物：标签页上有它', /巡检 widget/.test(String(state.tabs)), String(state.tabs).slice(0, 40));
+      }
+    }
+  }
+
   const failed = checks.filter((item) => !item.ok);
   console.log(`\n  ${checks.length - failed.length}/${checks.length} 项通过`);
   if (failed.length > 0) process.exitCode = 1;

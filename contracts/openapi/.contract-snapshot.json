@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T10:50:24.832Z",
+  "generatedAt": "2027-01-02T10:56:59.046Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3690,6 +3690,158 @@
       "params": [
         "Idempotency-Key:header:required",
         "taskId:path:required"
+      ],
+      "enums": {}
+    },
+    "listArtifacts": {
+      "method": "GET",
+      "path": "/projects/{projectId}/artifacts",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "createArtifact": {
+      "method": "POST",
+      "path": "/projects/{projectId}/artifacts",
+      "source": "paths",
+      "requestProps": [
+        "content",
+        "kind",
+        "taskId",
+        "title"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "getArtifact": {
+      "method": "GET",
+      "path": "/projects/{projectId}/artifacts/{artifactId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "artifactId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "updateArtifact": {
+      "method": "PATCH",
+      "path": "/projects/{projectId}/artifacts/{artifactId}",
+      "source": "paths",
+      "requestProps": [
+        "content",
+        "expectedVersion",
+        "title"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "artifactId:path:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "listArtifactViews": {
+      "method": "GET",
+      "path": "/projects/{projectId}/artifact-views",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "addArtifactView": {
+      "method": "POST",
+      "path": "/projects/{projectId}/artifact-views",
+      "source": "paths",
+      "requestProps": [
+        "artifactId"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required"
+      ],
+      "enums": {}
+    },
+    "removeArtifactView": {
+      "method": "DELETE",
+      "path": "/projects/{projectId}/artifact-views/{viewId}",
+      "source": "paths",
+      "requestProps": [],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "projectId:path:required",
+        "viewId:path:required"
       ],
       "enums": {}
     },

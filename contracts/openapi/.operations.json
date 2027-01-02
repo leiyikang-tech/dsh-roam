@@ -1,17 +1,17 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-02T10:51:16.576Z",
-  "total": 177,
+  "generatedAt": "2027-01-02T10:56:58.668Z",
+  "total": 184,
   "transport": {
-    "rest": 167,
+    "rest": 174,
     "internal": 7,
     "sse": 2,
     "ws": 1
   },
   "contracts": {
     "API-DURABLE": 6,
+    "API-PL-PROJECT": 22,
     "API-PL-ASSET": 6,
-    "API-PL-PROJECT": 15,
     "API-PL-CONFIG": 11,
     "API-TS-BOARD": 8,
     "API-TS-CONTINUITY": 6,
@@ -85,6 +85,46 @@
         }
       ],
       "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "addArtifactView",
+      "method": "POST",
+      "path": "/projects/{projectId}/artifact-views",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "把一个生成物钉成视图（重复钉幂等）",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
       "requestSchema": null,
       "responseSchema": null,
       "security": [
@@ -1066,6 +1106,46 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/CompleteMediaUploadRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "createArtifact",
+      "method": "POST",
+      "path": "/projects/{projectId}/artifacts",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "新建一个生成物",
+      "successStatus": 201,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {
@@ -2393,6 +2473,46 @@
       ]
     },
     {
+      "operationId": "getArtifact",
+      "method": "GET",
+      "path": "/projects/{projectId}/artifacts/{artifactId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "打开生成物（widget 标 sandboxed）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "artifactId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "getAsset",
       "method": "GET",
       "path": "/projects/{projectId}/assets/{assetId}",
@@ -3555,6 +3675,76 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/IssueCredentialLeaseRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listArtifactViews",
+      "method": "GET",
+      "path": "/projects/{projectId}/artifact-views",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "自定义视图（钉成标签的生成物）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "listArtifacts",
+      "method": "GET",
+      "path": "/projects/{projectId}/artifacts",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "项目里的生成物（文档/widget/看板）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {
@@ -5828,6 +6018,51 @@
       ]
     },
     {
+      "operationId": "removeArtifactView",
+      "method": "DELETE",
+      "path": "/projects/{projectId}/artifact-views/{viewId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "取消视图（不删生成物）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "viewId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": false,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
       "operationId": "removeMember",
       "method": "POST",
       "path": "/projects/{projectId}/members/{principalId}/remove",
@@ -6794,6 +7029,52 @@
           "name": "Idempotency-Key",
           "in": "header",
           "required": false
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "updateArtifact",
+      "method": "PATCH",
+      "path": "/projects/{projectId}/artifacts/{artifactId}",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "PL"
+      ],
+      "contract": "API-PL-PROJECT",
+      "summary": "改标题或内容（内容变了换 contentHash）",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        422
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true
+        },
+        {
+          "name": "artifactId",
+          "in": "path",
+          "required": true
         }
       ],
       "requestBodyRequired": true,

@@ -70,9 +70,9 @@ Pi 的 thread 是子 agent 的一次运行，和我们的 task 是同一层东�
 
 | Pi 的行为 | DSH Roam 落地 | 状态 |
 |---|---|---|
-| 项目里的文档、widget、board 列在面板里 | `artifact` 集合：`kind`（document/widget/board）、`title`、`content`（HTML 或 Markdown）、`taskId` | ⬜ |
-| 任何一个可以钉成自己的标签页（Custom view），最多 12 个 | `artifact_view` 集合：`artifactId`、`order`；上限 12，超出报 409 | ⬜ |
-| widget 有脚本，**打开才运行**；被改过就等一次点击 | widget 用 `srcdoc` + sandbox 渲染；`contentHash` 变了则视图显示"已更新，点一下重载" | ⬜ |
+| 项目里的文档、widget、board 列在面板里 | `artifact` 集合：`kind`（document/widget/board）、`title`、`content`（HTML 或 Markdown）、`taskId` | ✅ |
+| 任何一个可以钉成自己的标签页（Custom view），最多 12 个 | `artifact_view` 集合：`artifactId`、`order`；上限 12，超出报 409 | ✅ |
+| widget 有脚本，**打开才运行**；被改过就等一次点击 | widget 用 `srcdoc` + sandbox 渲染；`contentHash` 变了则视图显示"已更新，点一下重载" | ✅ |
 | 文档给开头小图，board 给整张图，其它给图标 | 我们只做"文档=正文前 N 字、board=标题+尺寸、其它=图标"的降级约定，不截图 | 🟡 |
 
 ---

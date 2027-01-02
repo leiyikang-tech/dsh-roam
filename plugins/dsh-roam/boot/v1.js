@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const name = 'dsh-roam';
 export const inject = ['tools'];
-export const BOOTSTRAP_VERSION = '0.1.106';
+export const BOOTSTRAP_VERSION = '0.1.107';
 
 // 包根目录：**优先用引导层自己所在的包**。
 //

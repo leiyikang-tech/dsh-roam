@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-roam",
-  "version": "0.1.106",
+  "version": "0.1.107",
   "type": "module",
   "description": "DSH Roam：跨会话、跨设备存活的任务板（8 个工具 + 工具守卫 + 只读 HTTP 面 + 会话面板 + 免重启热升级）",
   "engines": {

@@ -202,7 +202,15 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     </div>
 
     <div class="row" style="justify-content:space-between;margin-top:16px">
-      <h2 style="margin:0">动态</h2>
+      <div class="row" style="justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0">生成物</h2>
+      <span class="hint" id="artifact-hint"></span>
+    </div>
+    <div id="artifact-view-tabs" class="row" style="flex-wrap:wrap;gap:6px;margin:6px 0"></div>
+    <div id="artifact-list"></div>
+    <div id="artifact-stage" hidden style="margin-top:8px"></div>
+
+    <h2 style="margin:0">动态</h2>
     </div>
     <div class="feed" id="activity"><div class="empty">还没加载</div></div>
   </section>
@@ -538,6 +546,78 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
       '<div class="hint">' + esc(parts.join(" · ")) + "</div>";
   }
 
+  // 生成物：文档直接显示，widget 用 sandbox iframe（它带脚本，不能读控制面的 DOM/cookie）
+  var artifactState = { current: null };
+  function renderStage(artifact) {
+    var stage = el("artifact-stage");
+    if (!stage) return;
+    if (!artifact) { stage.hidden = true; stage.innerHTML = ""; return; }
+    stage.hidden = false;
+    var head = '<div class="row" style="justify-content:space-between;align-items:center">' +
+      '<strong>' + esc(artifact.title) + "</strong>" +
+      '<button class="ghost" id="artifact-close">收起</button></div>';
+    var body;
+    if (artifact.sandboxed) {
+      // sandbox 留空：不给 allow-same-origin，脚本拿不到本页的 cookie 与 DOM
+      body = '<iframe sandbox="" style="width:100%;height:320px;border:1px solid #2a2f3a;border-radius:6px;background:#0d1117" srcdoc="' + esc(artifact.content) + '"></iframe>';
+    } else {
+      body = '<pre style="white-space:pre-wrap;background:#0d1117;border:1px solid #2a2f3a;border-radius:6px;padding:10px;max-height:320px;overflow:auto">' + esc(artifact.content) + "</pre>";
+    }
+    stage.innerHTML = head + body;
+    var close = el("artifact-close");
+    if (close) close.onclick = function () { artifactState.current = null; renderStage(null); };
+  }
+  async function openArtifact(artifactId) {
+    var artifact = await api("GET", "/projects/" + state.current.projectId + "/artifacts/" + artifactId);
+    artifactState.current = artifact;
+    renderStage(artifact);
+  }
+  async function pinArtifact(artifactId) {
+    await api("POST", "/projects/" + state.current.projectId + "/artifact-views", { artifactId: artifactId });
+    await loadArtifacts();
+  }
+  async function unpinArtifact(viewId) {
+    await api("DELETE", "/projects/" + state.current.projectId + "/artifact-views/" + viewId);
+    await loadArtifacts();
+  }
+  async function loadArtifacts() {
+    if (!state.current) return;
+    var data = await api("GET", "/projects/" + state.current.projectId + "/artifacts");
+    var views = await api("GET", "/projects/" + state.current.projectId + "/artifact-views");
+    var hint = el("artifact-hint");
+    if (hint) hint.textContent = data.count + " 个 · 标签 " + views.count + "/" + views.maxViews;
+    var tabs = el("artifact-view-tabs");
+    if (tabs) {
+      tabs.innerHTML = views.items.map(function (view) {
+        return '<button class="ghost" data-open="' + esc(view.artifactId) + '">' + esc(view.title) + ' ✕</button>';
+      }).join("");
+      Array.prototype.forEach.call(tabs.querySelectorAll("button"), function (node) {
+        var artifactId = node.getAttribute("data-open");
+        node.onclick = function () { openArtifact(artifactId); };
+      });
+    }
+    var box = el("artifact-list");
+    if (box) {
+      if (data.items.length === 0) {
+        box.innerHTML = '<div class="empty">还没有生成物：agent 在项目里做的文档、看板、widget 会出现在这里</div>';
+      } else {
+        box.innerHTML = data.items.map(function (item) {
+          return '<div class="row" style="justify-content:space-between;align-items:center;border-top:1px solid #2a2f3a;padding:6px 0">' +
+            '<div><strong>' + esc(item.title) + '</strong> <span class="hint">' + esc(item.kind) + (item.pinned ? " · 已钉" : "") + "</span>" +
+            (item.preview ? '<div class="hint">' + esc(item.preview) + "</div>" : "") + "</div>" +
+            '<div><button class="ghost" data-open-artifact="' + esc(item.artifactId) + '">打开</button>' +
+            (item.pinned ? "" : ' <button class="ghost" data-pin="' + esc(item.artifactId) + '">钉成标签</button>') + "</div></div>";
+        }).join("");
+        Array.prototype.forEach.call(box.querySelectorAll("button[data-open-artifact]"), function (node) {
+          node.onclick = function () { openArtifact(node.getAttribute("data-open-artifact")); };
+        });
+        Array.prototype.forEach.call(box.querySelectorAll("button[data-pin]"), function (node) {
+          node.onclick = function () { pinArtifact(node.getAttribute("data-pin")); };
+        });
+      }
+    }
+  }
+
   async function loadCost() {
     if (!state.current) return;
     var data = await api("GET", "/projects/" + state.current.projectId + "/token-usage");
@@ -792,6 +872,7 @@ export const PROJECTS_HTML = String.raw`<!doctype html>
     await loadUnread();
     await loadNotifications().catch(function () {});
     await loadCost();
+    await loadArtifacts().catch(function (error) { console.warn("生成物加载失败", error && error.message ? error.message : error); });
     await loadConfig();
   }
 

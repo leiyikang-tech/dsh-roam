@@ -4,6 +4,15 @@
  *       状态迁移一律经 packages/state-machines 的 apply()，非法迁移抛 STATE_CONFLICT。
  */
 import { noteThread, threadView } from './thread.ts';
+import {
+  addArtifactView,
+  createArtifact,
+  getArtifact,
+  listArtifactViews,
+  listArtifacts,
+  removeArtifactView,
+  updateArtifact,
+} from './artifacts.ts';
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -2237,6 +2246,15 @@ export function domainRoutes(): RouteSpec[] {
 
     // 线程更新：一行进度、步骤、打勾、ready/waiting、消掉/恢复
     r('noteThread', 'POST', '/tasks/{taskId}/thread', 'API-TS-LIFECYCLE', scope('task', 'write'), noteThread),
+
+    // 生成物与自定义视图：widget 用 sandbox 打开，视图上限 12
+    r('listArtifacts', 'GET', '/projects/{projectId}/artifacts', 'API-PL-PROJECT', scope('task', 'read'), listArtifacts),
+    r('createArtifact', 'POST', '/projects/{projectId}/artifacts', 'API-PL-PROJECT', scope('task', 'write'), createArtifact),
+    r('getArtifact', 'GET', '/projects/{projectId}/artifacts/{artifactId}', 'API-PL-PROJECT', scope('task', 'read'), getArtifact),
+    r('updateArtifact', 'PATCH', '/projects/{projectId}/artifacts/{artifactId}', 'API-PL-PROJECT', scope('task', 'write'), updateArtifact),
+    r('listArtifactViews', 'GET', '/projects/{projectId}/artifact-views', 'API-PL-PROJECT', scope('task', 'read'), listArtifactViews),
+    r('addArtifactView', 'POST', '/projects/{projectId}/artifact-views', 'API-PL-PROJECT', scope('task', 'write'), addArtifactView),
+    r('removeArtifactView', 'DELETE', '/projects/{projectId}/artifact-views/{viewId}', 'API-PL-PROJECT', scope('task', 'write'), removeArtifactView),
 
     // ---------------------------------------------------------------- durable 工作流
     // 一个大任务拆成多个子任务，按依赖推进；跨人必须授权；推进幂等、可恢复。

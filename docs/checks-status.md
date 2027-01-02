@@ -829,3 +829,33 @@ Pi 的 thread 和我们的 task 是同一层东西，所以**不在 task 之外�
   消掉/恢复/幂等、ready 优先于状态、静默分钟数、列表带线程视图；
 - 巡检 2 条（任务板 11→13）：进度行与步骤/状态真的显示在卡片上；
 - 契约：REST 166→167，总操作 176→177，契约包 41→42（登记 API-TS-LIFECYCLE）。
+
+
+## 0.1.107：融合③——生成物与自定义视图
+
+对应 Pi 的 Artifacts + Custom views。项目里做出来的文档、widget、看板列在项目页，
+任何一个都能钉成标签页。
+
+### 新增
+
+- `GET/POST /projects/{id}/artifacts`、`GET/PATCH /projects/{id}/artifacts/{artifactId}`
+- `GET/POST /projects/{id}/artifact-views`、`DELETE .../artifact-views/{viewId}`
+
+### 三条边界
+
+1. **widget 是别人的脚本**：接口返回 `sandboxed: true`，页面用 `<iframe sandbox="">`（不给
+   `allow-same-origin`）渲染，脚本拿不到控制面的 cookie 与 DOM；
+2. **视图只是指向**：删视图不删生成物（有单测守着）；
+3. **视图上限 12**：第 13 个报错并说清原因——没有上限的"钉住"最后会变成一面墙。
+
+### 检查
+
+- 单测 7 例：列表/预览（widget 不给预览）、非成员 422、非法 kind、contentHash 随内容变、
+  钉标签幂等 + 删视图不删生成物、上限 12、跨项目钉别人的生成物 404；
+- 巡检 4 条（项目页 22→26）：接口能建、能钉、项目页列得出来、标签页上有它。
+
+### 过程中真正的坑
+
+`loadArtifacts()` 写完了、页面元素也渲染了，但**从来没被调用**——插入调用点的脚本
+打印了"已加"却没有真加，而我先信了它，直到巡检连续两次报"页面上什么都没有"。
+最后靠"页面里 hint 为空 + 控制台无报错"定位到：没有调用，所以没有报错。
