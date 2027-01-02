@@ -321,6 +321,13 @@ function card(task) {
     el.appendChild(goal);
   }
 
+  if (Number(task.commentCount) > 0) {
+    const badge = document.createElement('div');
+    badge.className = 'hint card-comments';
+    badge.textContent = '💬 ' + Number(task.commentCount) + ' 条留言';
+    el.appendChild(badge);
+  }
+
   const id = document.createElement('div');
   id.className = 'id';
   id.textContent = task.taskId || task.id || '';

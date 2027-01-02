@@ -15,7 +15,7 @@ import { advance as advanceWorkflow, type WorkflowDoc } from './durable.ts';
 import { projectRoleOf } from './project.ts';
 import { listNotifications, readAllNotifications, readNotification } from './notifications.ts';
 import { createPushChannel, listPushChannels, listPushDeliveries, testPushChannel } from './push.ts';
-import { hideShareComment } from './share-comments.ts';
+import { hideShareComment, shareComments } from './share-comments.ts';
 import {
   addAssetVersion,
   createAsset,
@@ -2047,6 +2047,26 @@ export interface RouteSpec {
   public?: boolean;
 }
 
+/**
+ * 每条任务有多少条公开留言。
+ *
+ * 为什么不存计数器：计数器和真实数据会走散（隐藏、删链接、并发写）。
+ * 一次列出来分组，成本是 O(留言数)，换来的是"显示的数字永远是真的"。
+ * 隐藏的评论不算——公开页看不到的，看板也不该拿它当热度。
+ */
+async function commentCountsOf(input: HandlerInput): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const listed = await input.deps.store.list(input.ctx.tenantId, shareComments.collection, { limit: 5000 });
+  for (const doc of listed.items as Array<{ data: Record<string, unknown> }>) {
+    const row = doc.data;
+    if (row.hiddenAt) continue;
+    const taskId = String(row.taskId ?? '');
+    if (!taskId) continue;
+    counts.set(taskId, (counts.get(taskId) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export function domainRoutes(): RouteSpec[] {
   const r = (operationId: string, method: string, path: string, contract: string, scopes: string[], handler: Handler): RouteSpec => ({
     operationId,
@@ -2175,6 +2195,7 @@ export function domainRoutes(): RouteSpec[] {
     // API-TS-QUERY —— 跨机共享任务板的读面。
     // 任务只能由 A2A 或插件创建（没有 REST 建任务入口），但"另一台机器要看同一批任务"
     // 必须有 REST 读面：面板不是 A2A 客户端。
+
     r('listTasks', 'GET', '/tasks', 'API-TS-QUERY', scope('task', 'read'),
       async (input) => {
         // 看板被打开时顺带回收过期租约：4 秒一次的轮询就是天然的回收节拍
@@ -2182,9 +2203,17 @@ export function domainRoutes(): RouteSpec[] {
         const result = await listHandler(tasks.collection, {
           filterKeys: ['state', 'parentTaskId', 'owner', 'approval', 'assignee'],
         })(input);
-        if (requeued === 0) return result;
+        const counts = await commentCountsOf(input);
+        const data = result.data as Record<string, unknown>;
+        const items = Array.isArray(data.items) ? data.items : [];
+        const withCounts = items.map((item) => {
+          const row = item as Record<string, unknown>;
+          return { ...row, commentCount: counts.get(String(row.taskId ?? '')) ?? 0 };
+        });
+        const decorated = { ...result, data: { ...data, items: withCounts } };
+        if (requeued === 0) return decorated;
         // 回收条数放在 data 里，不塞 meta——meta 由运行时统一生成，handler 不该改它
-        return { ...result, data: { ...(result.data as Record<string, unknown>), requeued } };
+        return { ...decorated, data: { ...(decorated.data as Record<string, unknown>), requeued } };
       }),
     r('getTask', 'GET', '/tasks/{taskId}', 'API-TS-QUERY', scope('task', 'read'),
       getHandler(tasks.collection, 'taskId')),

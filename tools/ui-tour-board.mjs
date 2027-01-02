@@ -196,6 +196,26 @@ try {
   await evaluate(`document.getElementById('refresh')?.click()`);
   await sleep(1500);
   const errText = await evaluate(`document.getElementById('toast')?.textContent ?? ''`);
+  // 分享页有人留言 → 看板卡片上要能看到"有几条留言"
+  {
+    const targetTask = (seeded?.data?.items ?? []).find((item) => item?.taskId);
+    if (targetTask) {
+      const share = await (await api(`/tasks/${targetTask.taskId}/share-links`, { method: 'POST', body: JSON.stringify({ allowComment: true }) })).json();
+      await fetch(`${BASE}/share/${share.data.token}/comments`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ author: '外部评审', text: '看板上能看出这条有讨论吗' }),
+      });
+      await send('Page.navigate', { url: `${BASE}/board` });
+      await sleep(1500);
+      const badge = await evaluate(`JSON.stringify({
+        text: [...document.querySelectorAll('.card-comments')].map((node) => node.textContent).join(' | ')
+      })`);
+      const badgeState = JSON.parse(badge?.value ?? badge ?? '{}');
+      check('看板卡片上显示留言数', /条留言/.test(String(badgeState.text)), String(badgeState.text).slice(0, 40));
+    }
+  }
+
   check('刷新：不报错', !/错误|失败/.test(errText.value ?? ''), String(errText.value ?? '').slice(0, 40));
 
 
