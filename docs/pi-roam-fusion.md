@@ -32,11 +32,11 @@ Pi 的 thread 是子 agent 的一次运行，和我们的 task 是同一层东�
 
 | Pi 的行为 | DSH Roam 落地 | 状态 |
 |---|---|---|
-| 七个分组：Waiting on you / Ready for review / Failed / Working / On hold / Idle / Resolved | `task.threadGroup` 由状态 + 标记推导：WAITING+question → waiting；RUNNING → working；FAILED → failed；PAUSED → hold；COMPLETED 且未 resolve → idle；命中 `readyForReview` → ready；`resolvedAt` 有值 → resolved | ⬜ |
-| 一行「进度说明」（line）+ 步骤与已完成数 | `task.line`、`task.steps[]`、`task.stepsDone`；`POST /tasks/{id}/thread` 更新 | ⬜ |
-| 十分钟没动静就说「quiet for 38 min」，但仍然算 Working | `task.lastNewsAt`：任何 line/steps/事件更新都刷新；`quietMinutes` 由读接口现算（不存派生值） | ⬜ |
-| 从来没说过话 → 「No news since it started」，归 Idle | `lastNewsAt` 为空且创建超过 2 分钟 → quiet + 归 idle | ⬜ |
-| **Resolve / Reopen**：消掉不删任何东西；resolve 后不再听 PR 的检查与评审 | `task.resolvedAt`；resolve 后 `pr_watch` 停止唤醒；页面有「消掉/恢复」 | ⬜ |
+| 七个分组：Waiting on you / Ready for review / Failed / Working / On hold / Idle / Resolved | `task.threadGroup` 由状态 + 标记推导：WAITING+question → waiting；RUNNING → working；FAILED → failed；PAUSED → hold；COMPLETED 且未 resolve → idle；命中 `readyForReview` → ready；`resolvedAt` 有值 → resolved | ✅ |
+| 一行「进度说明」（line）+ 步骤与已完成数 | `task.line`、`task.steps[]`、`task.stepsDone`；`POST /tasks/{id}/thread` 更新 | ✅ |
+| 十分钟没动静就说「quiet for 38 min」，但仍然算 Working | `task.lastNewsAt`：任何 line/steps/事件更新都刷新；`quietMinutes` 由读接口现算（不存派生值） | ✅ |
+| 从来没说过话 → 「No news since it started」，归 Idle | `lastNewsAt` 为空且创建超过 2 分钟 → quiet + 归 idle | ✅ |
+| **Resolve / Reopen**：消掉不删任何东西；resolve 后不再听 PR 的检查与评审 | `task.resolvedAt`；resolve 后 `pr_watch` 停止唤醒；页面有「消掉/恢复」 | ✅ |
 | orchestrator 收到每次线程结束的报告，并被要求"settle it" | A2A 任务完成事件里带上分组与 line，提示词要求给出 waiting/ready/idle 的判断 | ⬜ |
 
 ---

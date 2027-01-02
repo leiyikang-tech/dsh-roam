@@ -526,11 +526,11 @@ export const rules: Rule[] = [
           });
         }
       };
-      expect('REST 操作', rest, 166);
+      expect('REST 操作', rest, 167);
       expect('内部契约操作', internal, 7);
       expect('SSE 操作', sse, 2);
       expect('WS 操作', ws, 1);
-      expect('总操作', rest + internal + sse + ws, 176);
+      expect('总操作', rest + internal + sse + ws, 177);
       expect('契约包', contracts.size, EXPECTED_CONTRACTS.length);
 
       const missing = EXPECTED_CONTRACTS.filter((c) => !contracts.has(c));
@@ -577,6 +577,8 @@ export const rules: Rule[] = [
 export const EXPECTED_CONTRACTS: readonly string[] = [
   // 执行过程同步与接续（事件流 + 产物 + 断点）：0.1.61 新增
   'API-TS-CONTINUITY',
+  // 任务生命周期写入面（线程更新）：0.1.106 新增
+  'API-TS-LIFECYCLE',
   // 项目容器 / 成员邀请 / 角色：0.1.62 新增
   'API-PL-PROJECT',
   // 项目资产库（配额/版本）：0.1.64 新增

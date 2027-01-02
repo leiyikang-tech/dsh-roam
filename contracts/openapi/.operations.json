@@ -1,9 +1,9 @@
 {
   "spec": "1.1.0",
-  "generatedAt": "2027-01-02T10:44:48.775Z",
-  "total": 176,
+  "generatedAt": "2027-01-02T10:51:16.576Z",
+  "total": 177,
   "transport": {
-    "rest": 166,
+    "rest": 167,
     "internal": 7,
     "sse": 2,
     "ws": 1
@@ -45,6 +45,7 @@
     "API-RB-ACL": 4,
     "API-SG-CREDENTIAL": 3,
     "API-TS-RETRY": 2,
+    "API-TS-LIFECYCLE": 1,
     "API-TH-USAGE": 2,
     "API-RM-TELEMETRY": 2,
     "API-MB-003": 1,
@@ -4817,6 +4818,46 @@
       ],
       "requestBodyRequired": true,
       "requestSchema": "#/components/schemas/MoveWorkspaceRequest",
+      "responseSchema": null,
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ]
+    },
+    {
+      "operationId": "noteThread",
+      "method": "POST",
+      "path": "/tasks/{taskId}/thread",
+      "source": "paths",
+      "transport": null,
+      "tags": [
+        "TS"
+      ],
+      "contract": "API-TS-LIFECYCLE",
+      "summary": "更新线程：一行进度、步骤、打勾、ready/waiting、消掉或恢复",
+      "successStatus": 200,
+      "errorStatuses": [
+        400,
+        401,
+        403,
+        404,
+        409
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true
+        },
+        {
+          "name": "taskId",
+          "in": "path",
+          "required": true
+        }
+      ],
+      "requestBodyRequired": true,
+      "requestSchema": null,
       "responseSchema": null,
       "security": [
         {

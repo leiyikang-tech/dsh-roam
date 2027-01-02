@@ -803,3 +803,29 @@ known-gaps 里留了这段纠正记录。
 
 - 页面（项目页的 Context 区）与巡检断言未做，下一版补；
 - preset 导出带上记忆与钉住未做。
+
+
+## 0.1.106：融合②——线程视图（分组 / 进度 / 静默 / 消掉）
+
+Pi 的 thread 和我们的 task 是同一层东西，所以**不在 task 之外再造实体**，
+只在 task 上补它有的字段，并把派生值全部**现算**。
+
+### 新增
+
+- `POST /tasks/{taskId}/thread`：一行进度、步骤、打勾（`done: n` = 再打勾 n 个）、
+  `status: ready|waiting|idle`、`resolve` / `reopen`；
+- `GET /tasks` 与 `GET /tasks/{id}` 的每条任务多一个 `thread` 对象：`group`、`line`、
+  `steps`、`stepsDone`、`quietMinutes`、`noNews`、`resolved`、`readyForReview`；
+- 看板卡片显示进度行与「步骤 1/2 · 安静 38 分钟 · 已消掉」。
+
+### 为什么派生值不存
+
+分组和静默由「状态 + 标记 + 时间」推出来。存下来就要保证每次状态变化都同步改它们——
+那是给自己埋一个必然走散的不一致。现算的成本是 O(1)。
+
+### 检查
+
+- 单测 7 例：新建归 hold 且 noNews、写进度与打勾、只打勾没步骤要拒绝、
+  消掉/恢复/幂等、ready 优先于状态、静默分钟数、列表带线程视图；
+- 巡检 2 条（任务板 11→13）：进度行与步骤/状态真的显示在卡片上；
+- 契约：REST 166→167，总操作 176→177，契约包 41→42（登记 API-TS-LIFECYCLE）。

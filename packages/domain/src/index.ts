@@ -3,6 +3,7 @@
  * 约定：id 由服务端生成；data 里不保存 tenantId/id/version（存于文档行）；
  *       状态迁移一律经 packages/state-machines 的 apply()，非法迁移抛 STATE_CONFLICT。
  */
+import { noteThread, threadView } from './thread.ts';
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -2216,9 +2217,10 @@ export function domainRoutes(): RouteSpec[] {
         const counts = await commentCountsOf(input);
         const data = result.data as Record<string, unknown>;
         const items = Array.isArray(data.items) ? data.items : [];
+        const nowMs = input.deps.clock.now().getTime();
         const withCounts = items.map((item) => {
           const row = item as Record<string, unknown>;
-          return { ...row, commentCount: counts.get(String(row.taskId ?? '')) ?? 0 };
+          return { ...row, commentCount: counts.get(String(row.taskId ?? '')) ?? 0, thread: threadView(row, nowMs) };
         });
         const decorated = { ...result, data: { ...data, items: withCounts } };
         if (requeued === 0) return decorated;
@@ -2226,7 +2228,15 @@ export function domainRoutes(): RouteSpec[] {
         return { ...decorated, data: { ...(decorated.data as Record<string, unknown>), requeued } };
       }),
     r('getTask', 'GET', '/tasks/{taskId}', 'API-TS-QUERY', scope('task', 'read'),
-      getHandler(tasks.collection, 'taskId')),
+      async (input) => {
+        const result = await getHandler(tasks.collection, 'taskId')(input);
+        const data = result.data as Record<string, unknown>;
+        const row = (data.item ?? data) as Record<string, unknown>;
+        return { ...result, data: { ...row, thread: threadView(row, input.deps.clock.now().getTime()) } };
+      }),
+
+    // 线程更新：一行进度、步骤、打勾、ready/waiting、消掉/恢复
+    r('noteThread', 'POST', '/tasks/{taskId}/thread', 'API-TS-LIFECYCLE', scope('task', 'write'), noteThread),
 
     // ---------------------------------------------------------------- durable 工作流
     // 一个大任务拆成多个子任务，按依赖推进；跨人必须授权；推进幂等、可恢复。

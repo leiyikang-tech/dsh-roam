@@ -311,6 +311,27 @@ function card(task) {
   el.className = 'card';
   el.dataset.taskId = task.taskId || task.id || '';
 
+  // 线程视图：分组、一行进度、步骤、静默——都是服务端现算的，页面不重算
+  const thread = task.thread || null;
+  if (thread && thread.line) {
+    const line = document.createElement('p');
+    line.className = 'thread-line';
+    line.textContent = thread.line;
+    el.appendChild(line);
+  }
+  if (thread && (thread.stepsTotal > 0 || thread.quietMinutes || thread.noNews)) {
+    const meta = document.createElement('div');
+    meta.className = 'hint thread-meta';
+    const bits = [];
+    if (thread.stepsTotal > 0) bits.push('步骤 ' + thread.stepsDone + '/' + thread.stepsTotal);
+    if (thread.quietMinutes) bits.push('安静 ' + thread.quietMinutes + ' 分钟');
+    if (thread.noNews) bits.push('没有任何新消息');
+    if (thread.group === 'resolved') bits.push('已消掉');
+    else if (thread.group === 'ready') bits.push('等你看');
+    meta.textContent = bits.join(" · ");
+    el.appendChild(meta);
+  }
+
   const title = document.createElement('h3');
   title.textContent = task.title || '(无标题)';
   el.appendChild(title);

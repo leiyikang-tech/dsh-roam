@@ -216,6 +216,26 @@ try {
     }
   }
 
+  // 线程视图：给一条任务写进度，看板上要能看到这一行
+  {
+    const targetTask = (seeded?.data?.items ?? []).find((item) => item?.taskId);
+    if (targetTask) {
+      await api(`/tasks/${targetTask.taskId}/thread`, {
+        method: 'POST',
+        body: JSON.stringify({ line: '巡检写入的进度：正在核对结账逻辑', steps: [{ title: '读代码', done: true }, { title: '写补丁' }] }),
+      });
+      await send('Page.navigate', { url: `${BASE}/board` });
+      await sleep(1500);
+      const view = await evaluate(`JSON.stringify({
+        lines: [...document.querySelectorAll('.thread-line')].map((node) => node.textContent).join(' | '),
+        metas: [...document.querySelectorAll('.thread-meta')].map((node) => node.textContent).join(' | ')
+      })`);
+      const state = JSON.parse(view?.value ?? view ?? '{}');
+      check('看板显示线程进度行', /正在核对结账逻辑/.test(String(state.lines)), String(state.lines).slice(0, 40));
+      check('看板显示步骤与状态', /步骤 1\/2|步骤/.test(String(state.metas)), String(state.metas).slice(0, 40));
+    }
+  }
+
   check('刷新：不报错', !/错误|失败/.test(errText.value ?? ''), String(errText.value ?? '').slice(0, 40));
 
 

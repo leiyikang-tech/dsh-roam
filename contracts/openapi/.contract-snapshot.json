@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-02T10:45:18.301Z",
+  "generatedAt": "2027-01-02T10:50:24.832Z",
   "operations": {
     "getSessionEvents": {
       "method": "GET",
@@ -3663,6 +3663,33 @@
         "Idempotency-Key:header:required",
         "commentId:path:required",
         "shareId:path:required"
+      ],
+      "enums": {}
+    },
+    "noteThread": {
+      "method": "POST",
+      "path": "/tasks/{taskId}/thread",
+      "source": "paths",
+      "requestProps": [
+        "done",
+        "line",
+        "reopen",
+        "resolve",
+        "status",
+        "steps"
+      ],
+      "requestRequired": [],
+      "responseStatuses": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409"
+      ],
+      "params": [
+        "Idempotency-Key:header:required",
+        "taskId:path:required"
       ],
       "enums": {}
     },

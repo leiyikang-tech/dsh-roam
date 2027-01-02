@@ -7952,6 +7952,64 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /tasks/{taskId}/thread:
+    post:
+      operationId: noteThread
+      summary: 更新线程：一行进度、步骤、打勾、ready/waiting、消掉或恢复
+      description: "分组与静默都是现算的派生值，只存 agent 写进来的事实。 Contract: API-TS-LIFECYCLE. Requirements: D3. Implementation classification: ROAM_NEW."
+      tags:
+        - TS
+      parameters:
+        - *a6
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line:
+                  type: string
+                steps:
+                  type: array
+                done:
+                  type: integer
+                status:
+                  type: string
+                resolve:
+                  type: boolean
+                reopen:
+                  type: boolean
+              additionalProperties: true
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: *a26
+                  meta: *a8
+                required:
+                  - data
+                  - meta
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /projects/{projectId}/context:
     get:
       operationId: getProjectContext
