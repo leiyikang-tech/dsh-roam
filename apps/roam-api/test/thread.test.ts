@@ -144,3 +144,45 @@ test('线程：列表里每条任务都带线程视图（看板才有东西显�
   assert.equal(row.thread.stepsDone, 1);
   assert.ok(['waiting', 'ready', 'failed', 'working', 'hold', 'idle', 'resolved'].includes(row.thread.group));
 });
+
+test('线程干完但没结论：thread 里要带 settle（三个选项）', async () => {
+  const server = app();
+  const taskId = await makeTask(server, '任务干完');
+
+  await server.inject({ method: 'POST', url: `/api/roam/v1/tasks/${taskId}/transition`, headers: headers(), payload: { to: 'RUNNING' } });
+  const done = await server.inject({ method: 'POST', url: `/api/roam/v1/tasks/${taskId}/transition`, headers: headers(), payload: { to: 'COMPLETED' } });
+  assert.equal(done.statusCode, 200, done.body);
+
+  const detail = await server.inject({ method: 'GET', url: `/api/roam/v1/tasks/${taskId}`, headers: headers() });
+  const thread = detail.json().data.thread;
+  assert.equal(thread.settle.needed, true);
+  assert.deepEqual(thread.settle.options.map((item: { value: string }) => item.value), ['ready', 'waiting', 'idle']);
+  assert.equal(thread.settle.options.length, 3);
+  assert.match(thread.settle.ask, /还没说下一步/);
+});
+
+test('已经给了结论：不再催（settle.needed = false）', async () => {
+  const server = app();
+  const taskId = await makeTask(server, '任务已经给过结论');
+
+  await server.inject({ method: 'POST', url: `/api/roam/v1/tasks/${taskId}/transition`, headers: headers(), payload: { to: 'RUNNING' } });
+  await server.inject({ method: 'POST', url: `/api/roam/v1/tasks/${taskId}/transition`, headers: headers(), payload: { to: 'COMPLETED' } });
+
+  const noted = await note(server, taskId, { status: 'ready', line: '可以看了' });
+  assert.equal(noted.statusCode, 200, noted.body);
+  assert.equal(noted.json().data.settle.needed, false);
+  assert.equal(noted.json().data.group, 'ready');
+});
+
+test('失败的线程也催结论，但措辞指向"怎么办"', async () => {
+  const server = app();
+  const taskId = await makeTask(server, '任务失败');
+
+  await server.inject({ method: 'POST', url: `/api/roam/v1/tasks/${taskId}/transition`, headers: headers(), payload: { to: 'RUNNING' } });
+  await server.inject({ method: 'POST', url: `/api/roam/v1/tasks/${taskId}/transition`, headers: headers(), payload: { to: 'FAILED' } });
+
+  const detail = await server.inject({ method: 'GET', url: `/api/roam/v1/tasks/${taskId}`, headers: headers() });
+  const settle = detail.json().data.thread.settle;
+  assert.equal(settle.needed, true);
+  assert.match(settle.ask, /失败了/);
+});

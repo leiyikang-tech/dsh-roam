@@ -208,3 +208,51 @@ test('roam_artifact_show：widget 要明确提示"不要执行"', async () => {
     fake.restore();
   }
 });
+
+test('roam_thread_note：线程干完会带 settle（问题 + 三个选项）', async () => {
+  const fake = withFakeControlPlane({
+    body: {
+      data: {
+        group: 'idle',
+        line: '做完了',
+        settle: {
+          needed: true,
+          ask: '这条线程干完了，还没说下一步：等你看、在等人，还是没事了？',
+          options: [
+            { value: 'ready', label: '等你看', how: 'status=ready' },
+            { value: 'waiting', label: '在等人', how: 'status=waiting' },
+            { value: 'idle', label: '没事了', how: 'resolve=true' },
+          ],
+        },
+      },
+    },
+  });
+  try {
+    const toolsAgain = registerTools();
+    const result = await toolsAgain.get('roam_thread_note').execute({ taskId: 't_9', line: '做完了' }, {});
+    assert.equal(result.settle.needed, true);
+    assert.equal(result.settle.options.length, 3);
+
+    const rendered = toolsAgain.get('roam_thread_note').output.render({}, result);
+    const text = rendered.map((part) => part.text).join('\n');
+    assert.match(text, /该给结论了/);
+    assert.match(text, /等你看/);
+  } finally {
+    fake.restore();
+  }
+});
+
+test('roam_thread_note：没有结论可给时，输出里不该多出这一段', async () => {
+  const fake = withFakeControlPlane({
+    body: { data: { group: 'working', line: '在改', settle: { needed: false, ask: '', options: [] } } },
+  });
+  try {
+    const toolsAgain = registerTools();
+    const result = await toolsAgain.get('roam_thread_note').execute({ taskId: 't_10', line: '在改' }, {});
+    assert.equal(result.settle, undefined);
+    const text = toolsAgain.get('roam_thread_note').output.render({}, result).map((part) => part.text).join('\n');
+    assert.doesNotMatch(text, /该给结论了/);
+  } finally {
+    fake.restore();
+  }
+});

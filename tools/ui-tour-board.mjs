@@ -256,6 +256,26 @@ try {
     }
   }
 
+  // 干完但没给结论：卡片上要出现「等你判断」（由服务端 settle 现算出来的）
+  {
+    const h = { authorization: 'Bearer tok-board', 'x-scopes': 'task.read,task.write', 'x-tenant-id': 'tenant-board', 'content-type': 'application/json' };
+    const created = await (await fetch(BASE + '/api/roam/v1/tasks', { method: 'POST', headers: { ...h, 'idempotency-key': 'tour-settle-a-' + Date.now() }, body: JSON.stringify({ title: '干完没结论的任务' }) })).json();
+    const taskId = created?.data?.taskId ?? '';
+    if (taskId) {
+      const move = (to, key) => fetch(BASE + '/api/roam/v1/tasks/' + taskId + '/transition', { method: 'POST', headers: { ...h, 'idempotency-key': key + Date.now() }, body: JSON.stringify({ to }) });
+      await move('RUNNING', 'tour-settle-b-');
+      await move('COMPLETED', 'tour-settle-c-');
+      const detail = await (await fetch(BASE + '/api/roam/v1/tasks/' + taskId, { headers: h })).json();
+      const settle = detail?.data?.thread?.settle ?? null;
+      check('线程干完没有结论时，服务端说要判断', settle?.needed === true, JSON.stringify(settle).slice(0, 60));
+
+      await evaluate("(function () { var button = document.getElementById('refresh'); if (button) button.click(); })()");
+      await sleep(1800);
+      const label = await evaluate("(function () { var metas = document.querySelectorAll('.thread-meta'); for (var i = 0; i < metas.length; i += 1) { if (/等你判断/.test(metas[i].textContent)) return 'yes'; } return 'no'; })()");
+      check('看板：该判断的线程标出等你判断', String(label?.value ?? label) === 'yes', String(label?.value ?? label));
+    }
+  }
+
   check('刷新：不报错', !/错误|失败/.test(errText.value ?? ''), String(errText.value ?? '').slice(0, 40));
 
 

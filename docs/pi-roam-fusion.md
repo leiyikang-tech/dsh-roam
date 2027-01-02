@@ -37,7 +37,7 @@ Pi 的 thread 是子 agent 的一次运行，和我们的 task 是同一层东�
 | 十分钟没动静就说「quiet for 38 min」，但仍然算 Working | `task.lastNewsAt`：任何 line/steps/事件更新都刷新；`quietMinutes` 由读接口现算（不存派生值） | ✅ |
 | 从来没说过话 → 「No news since it started」，归 Idle | `lastNewsAt` 为空且创建超过 2 分钟 → quiet + 归 idle | ✅ |
 | **Resolve / Reopen**：消掉不删任何东西；resolve 后不再听 PR 的检查与评审 | `task.resolvedAt`；resolve 后 `pr_watch` 停止唤醒；页面有「消掉/恢复」 | ✅ |
-| orchestrator 收到每次线程结束的报告，并被要求"settle it" | A2A 任务完成事件里已带分组与 line；线程视图把人该看的东西显式标出来（waiting/ready/idle） | ⬜ "要求模型给出判断"的提示词没有单独做，靠人看板子 |
+| orchestrator 收到每次线程结束的报告，并被要求"settle it" | 线程停下（COMPLETED/FAILED）但没人给结论时，`threadView` 现算 `settle`：一句问题 + 三个选项（等你看/在等人/没事了），看板标「等你判断」，插件工具原样返回并渲染，A2A 完成回执里也带上同一句（0.1.115） | ✅ 提示是算出来的、可断言；但"由模型来写这段判断"没有做——那是模型的事，不是管道的事 |
 
 ---
 
@@ -177,3 +177,15 @@ Pi 的 thread 是子 agent 的一次运行，和我们的 task 是同一层东�
 
 没做的只有一条，而且写在表里：orchestrator 收到线程结束报告后"被要求给出
 waiting/ready/idle 的判断"——现在是人看板子，没有那句提示词。
+
+### 关于 settle（0.1.115）
+
+Pi 里 orchestrator 收到"线程结束"的报告后，会被要求把这条线程 settle 掉。
+我们把它做成**可断言的数据**，不是一句提示词：
+
+- 判据是状态机现状：`state` 是 COMPLETED 或 FAILED、没标 ready、没说在等谁、也没消掉 → `settle.needed = true`；
+- 内容是三个选项（等你看 / 在等人 / 没事了），每个都带"怎么表达"（`status=ready` 等）；
+- 出口有四个：任务详情与线程接口的响应、看板上的「等你判断」、`roam_thread_note` 的返回值与渲染、A2A 完成回执的文字。
+
+没做的：让模型自己写这段判断。判断"该由谁做什么"是状态机的职责；模型该做的是**选**，
+而不是替系统决定"现在是不是该有结论"。

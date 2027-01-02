@@ -13,6 +13,39 @@
 import { spawn } from 'node:child_process';
 
 import { readdirSync, existsSync } from 'node:fs';
+/** 核心单测的根目录：显式列出，避免把插件测试也扫进来跑第二遍（并行时还会互相抢临时目录） */
+/**
+ * 核心单测的文件清单：显式从目录读，不手写。
+ * 为什么不直接 `node --test`：不带参数会把 plugins/ 也扫进来跑第二遍，
+ * 两组用例并行时互相抢临时目录，会出现"本地红、CI 绿"的偶发失败。
+ * 为什么不传目录：node --test 不认目录，会把目录当模块 require 然后报错。
+ */
+const coreTestRoots = [
+  'apps/roam-api/test',
+  'apps/roam-canvas/test',
+  'db/test',
+  'packages/a2a/test',
+  'packages/api-runtime/test',
+  'packages/approval/test',
+  'packages/comm/test',
+  'packages/domain/test',
+  'packages/kernel/test',
+  'packages/security/test',
+  'packages/state-machines/test',
+  'tools/contract-gate/test',
+  'tools/dsh-verify/test',
+];
+
+function coreTestFiles() {
+  const files = [];
+  for (const root of coreTestRoots) {
+    for (const name of readdirSync(root)) {
+      if (/\.test\.(ts|mjs|js)$/.test(name)) files.push(`${root}/${name}`);
+    }
+  }
+  return files;
+}
+
 
 /** 插件测试文件清单：从目录读，不手写——手写迟早漏掉新加的 */
 function pluginTestFiles() {
@@ -32,7 +65,7 @@ const fast = args.includes('--fast');
 const steps = [
   { id: 'typecheck', label: '类型检查', cmd: ['npx', 'tsc', '-p', 'tsconfig.json'], parse: (out, code) => (code === 0 ? '0 错误' : `${out.split('\n').filter(Boolean).length} 条错误`) },
   { id: 'contract', label: '契约门禁', cmd: [process.execPath, '--experimental-strip-types', 'tools/contract-gate/src/cli.ts'], parse: (out) => (out.match(/操作统计：([^\n]+)/)?.[1] ?? '') },
-  ...(fast ? [] : [{ id: 'core', label: '核心单测', cmd: [process.execPath, '--experimental-strip-types', '--test', '--test-force-exit', '--test-reporter=tap'], parse: (out) => `${out.match(/^# pass (\d+)/m)?.[1] ?? '?'} 通过 / ${out.match(/^# fail (\d+)/m)?.[1] ?? '?'} 失败` }]),
+  ...(fast ? [] : [{ id: 'core', label: '核心单测', cmd: [process.execPath, '--experimental-strip-types', '--test', '--test-force-exit', '--test-reporter=tap', ...coreTestFiles()], parse: (out) => `${out.match(/^# pass (\d+)/m)?.[1] ?? '?'} 通过 / ${out.match(/^# fail (\d+)/m)?.[1] ?? '?'} 失败` }]),
   { id: 'plugin', label: '插件单测', cmd: [process.execPath, '--test', ...pluginTestFiles()], parse: (out) => `${out.match(/^ℹ pass (\d+)/m)?.[1] ?? '?'} 通过 / ${out.match(/^ℹ fail (\d+)/m)?.[1] ?? '?'} 失败` },
   { id: 'static', label: '清单·一致性', cmd: [process.execPath, 'tools/checklist-static.mjs'] },
     { id: 'coverage', label: '清单·覆盖报告', cmd: [process.execPath, 'tools/coverage-report.mjs', '--check'], parse: (out) => (out.match(/清单 \d+ 项[^\n]*/)?.[0] ?? '') },
@@ -48,7 +81,7 @@ const steps = [
   { id: 'dedupe', label: '演练·跨机去重', cmd: [process.execPath, '--experimental-strip-types', 'tools/dedupe-drill.mjs'] },
   { id: 'toollayer', label: '检查·工具渲染', cmd: [process.execPath, '--experimental-strip-types', 'tools/tool-layer-check.mjs'] },
   ...(HAS_CHROME ? [{ id: 'share', label: '巡检·公开分享页', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-tour-share.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
-  ...(HAS_CHROME ? [{ id: 'board', label: '巡检·任务板 16 个操作', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-tour-board.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
+  ...(HAS_CHROME ? [{ id: 'board', label: '巡检·任务板 18 个操作', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-tour-board.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   ...(HAS_CHROME ? [{ id: 'tour', label: '巡检·项目页 42 项', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-tour.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   ...(HAS_CHROME ? [{ id: 'ui', label: '真点一遍·项目页', cmd: [process.execPath, '--experimental-strip-types', 'tools/ui-click-check.mjs'], parse: (out) => (out.match(/(\d+)\/(\d+) 项通过/)?.[0] ?? '') }] : []),
   // 这一项要一个活的服务：用到时起，跑完关（见 runStep 里的特殊处理）

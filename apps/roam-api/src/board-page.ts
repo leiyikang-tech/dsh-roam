@@ -319,7 +319,7 @@ function card(task) {
     line.textContent = thread.line;
     el.appendChild(line);
   }
-  if (thread && (thread.stepsTotal > 0 || thread.quietMinutes || thread.noNews)) {
+  if (thread && (thread.stepsTotal > 0 || thread.quietMinutes || thread.noNews || (thread.settle && thread.settle.needed))) {
     const meta = document.createElement('div');
     meta.className = 'hint thread-meta';
     const bits = [];
@@ -328,6 +328,7 @@ function card(task) {
     if (thread.noNews) bits.push('没有任何新消息');
     if (thread.group === 'resolved') bits.push('已消掉');
     else if (thread.group === 'ready') bits.push('等你看');
+    else if (thread.settle && thread.settle.needed) bits.push('等你判断');
     meta.textContent = bits.join(" · ");
     el.appendChild(meta);
   }

@@ -87,7 +87,14 @@ export interface A2ATask {
 export function toA2ATask(task: RoamTaskLike, contextId?: string): A2ATask {
   const state = TO_A2A[task.state];
   const paused = task.state === 'PAUSED';
-  const note = task.waitingOn ?? task.lastNote;
+  // 线程停了但没人给结论：回执里要带上"要判断什么"，否则对端只知道"完成了"
+  const settle =
+    task.state === 'COMPLETED' || task.state === 'FAILED'
+      ? (task.state === 'FAILED'
+          ? '这条线程失败了，请给出结论：等你看 / 在等人 / 就这样算了'
+          : '这条线程干完了，请给出结论：等你看 / 在等人 / 没事了')
+      : '';
+  const note = [task.waitingOn ?? task.lastNote, settle].filter(Boolean).join('\n') || undefined;
 
   return {
     id: task.taskId,

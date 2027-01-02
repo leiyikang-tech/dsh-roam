@@ -64,6 +64,29 @@ test('缺扩展元数据时按枚举映射：REJECTED→FAILED、AUTH_REQUIRED�
   assert.equal(fromA2ATask({ id: 'x' }).state, null);
 });
 
+test('完成回执里要请对端给结论（settle），失败时的措辞不一样', () => {
+  const base = {
+    taskId: 'task_9',
+    title: '结账重构',
+    state: 'COMPLETED' as const,
+    version: 5,
+    createdAt: '2027-01-01T00:00:00.000Z',
+    updatedAt: '2027-01-02T00:00:00.000Z',
+  };
+  const done = toA2ATask(base);
+  assert.equal(done.status.state, 'TASK_STATE_COMPLETED');
+  assert.match(String(done.status.message?.parts[0].text ?? ''), /请给出结论/);
+  assert.match(String(done.status.message?.parts[0].text ?? ''), /等你看/);
+
+  const failed = toA2ATask({ ...base, state: 'FAILED' });
+  assert.equal(failed.status.state, 'TASK_STATE_FAILED');
+  assert.match(String(failed.status.message?.parts[0].text ?? ''), /失败了/);
+
+  // 还在跑的时候不该催结论：催了就是噪音
+  const running = toA2ATask({ ...base, state: 'RUNNING' });
+  assert.equal(running.status.message, undefined);
+});
+
 test('等待原因带上 message，且 messageId 含版本（可去重）', () => {
   const mapped = toA2ATask(task('WAITING', { waitingOn: '等审批决定' }));
   assert.equal(mapped.status.message?.parts[0].text, '等审批决定');

@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const IMPL_VERSION = '0.1.114';
+export const IMPL_VERSION = '0.1.115';
 export const name = 'dsh-roam';
 export const inject = ['tools'];
 
@@ -1626,15 +1626,24 @@ function stripUndefined(value) {
       return { code, message: `更新线程失败：${apiError.message ?? `HTTP ${result.status}`}` };
     }
     const data = result.payload?.data ?? {};
-    return {
-      taskId,
-      group: String(data.group ?? ''),
-      line: String(data.line ?? ''),
-      stepsDone: Number(data.stepsDone ?? 0),
-      stepsTotal: Number(data.stepsTotal ?? 0),
-      quietMinutes: data.quietMinutes ?? null,
-      resolved: Boolean(data.resolved),
-    };
+      // settle 是服务端现算的"该给结论了"：原样带出去，让模型看见问题与三个选项
+      const settle = data.settle && data.settle.needed
+        ? {
+            needed: true,
+            ask: String(data.settle.ask ?? ''),
+            options: Array.isArray(data.settle.options) ? data.settle.options : [],
+          }
+        : undefined;
+      return {
+        taskId,
+        group: String(data.group ?? ''),
+        line: String(data.line ?? ''),
+        stepsDone: Number(data.stepsDone ?? 0),
+        stepsTotal: Number(data.stepsTotal ?? 0),
+        quietMinutes: data.quietMinutes ?? null,
+        resolved: Boolean(data.resolved),
+        ...(settle ? { settle } : {}),
+      };
   }
 
   async function rememberForProject(args) {
@@ -1745,6 +1754,29 @@ function stripUndefined(value) {
     required: ['projectId', 'text'],
   };
 
+  const SETTLE_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      needed: { type: 'boolean' },
+      ask: { type: 'string' },
+      options: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            value: { type: 'string' },
+            label: { type: 'string' },
+            how: { type: 'string' },
+          },
+          required: ['value', 'label'],
+        },
+      },
+    },
+    required: ['needed'],
+  };
+
   const NOTE_SCHEMA = {
     type: 'object',
     additionalProperties: false,
@@ -1756,6 +1788,7 @@ function stripUndefined(value) {
       stepsTotal: { type: 'integer' },
       quietMinutes: { type: ['integer', 'null'] },
       resolved: { type: 'boolean' },
+      settle: SETTLE_SCHEMA,
     },
     required: ['taskId', 'group'],
   };
@@ -1838,6 +1871,13 @@ function stripUndefined(value) {
     if (value?.resolved) parts.push('这条线程已消掉');
     const lines = [parts.join(' · ')];
     if (value?.line) lines.push(`进度：${value.line}`);
+    if (value?.settle?.needed) {
+      lines.push('');
+      lines.push(`该给结论了：${value.settle.ask}`);
+      for (const option of value.settle.options ?? []) {
+        lines.push(`  · ${option.label}（${option.how ?? option.value}）`);
+      }
+    }
     return [{ type: 'text', text: lines.join('\n') }];
   }
 

@@ -38,6 +38,7 @@ export function threadView(data: Record<string, unknown>, nowMs: number): {
   noNews: boolean;
   resolved: boolean;
   readyForReview: boolean;
+  settle: ThreadSettle;
 } {
   const state = String(data.state ?? 'QUEUED');
   const resolved = Boolean(data.resolvedAt);
@@ -79,6 +80,43 @@ export function threadView(data: Record<string, unknown>, nowMs: number): {
     noNews,
     resolved,
     readyForReview,
+    settle: settleOf(state, group, resolved),
+  };
+}
+
+/**
+ * 线程结束时要有人"给个结论"（Pi 里叫 settle it）。
+ *
+ * 什么时候需要：活已经停了（COMPLETED / FAILED），但没人说下一步是什么——
+ * 既没标 ready、也没说在等谁、也没消掉。这时线程既不算完成、也不算卡住，
+ * 看板上它就是一条"悬着"的记录。
+ *
+ * 为什么由代码算而不是由模型写：判断标准是状态机的现状，不是文风。
+ * 算出来的东西可以断言、可以是按钮、也可以在 A2A 回执里原样带给对端。
+ */
+export interface ThreadSettle {
+  needed: boolean;
+  ask: string;
+  options: Array<{ value: 'ready' | 'waiting' | 'idle'; label: string; how: string }>;
+}
+
+const SETTLE_OPTIONS: ThreadSettle['options'] = [
+  { value: 'ready', label: '等你看', how: '有东西要人过目：status=ready' },
+  { value: 'waiting', label: '在等人', how: '等外部依赖：status=waiting' },
+  { value: 'idle', label: '没事了', how: '可以消掉：status=idle，或者直接 resolve=true' },
+];
+
+function settleOf(state: string, group: ThreadGroup, resolved: boolean): ThreadSettle {
+  const stopped = state === 'COMPLETED' || state === 'FAILED';
+  const needed = !resolved && stopped && group !== 'ready' && group !== 'waiting';
+  if (!needed) return { needed: false, ask: '', options: [] };
+  return {
+    needed: true,
+    ask:
+      state === 'FAILED'
+        ? '这条线程失败了，还没说接下来怎么办：等你看、在等人，还是就这样算了？'
+        : '这条线程干完了，还没说下一步：等你看、在等人，还是没事了？',
+    options: SETTLE_OPTIONS,
   };
 }
 
